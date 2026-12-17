@@ -1,0 +1,191 @@
+Report whether a cartridge's secure area decoded to the expected ID.
+Recognize ordinary BIOS-marked dumps and plaintext IDs during cartridge
+preparation. An undumped block is usable when startup runs outside it.
+
+diff --git a/src/NDSCart.cpp b/src/NDSCart.cpp
+index 35394c9..2c5a563 100644
+--- a/src/NDSCart.cpp
++++ b/src/NDSCart.cpp
+@@ -331,35 +331,105 @@ bool ReadROMParams(u32 gamecode, ROMListEntry* params)
+ }
+ 
+ 
+-void NDSCartSlot::DecryptSecureArea(u8* out) noexcept
++static constexpr u32 SecureAreaBiosMarker = 0xE7FFDEFF;
++static constexpr char SecureAreaId[] = "encryObj";
++
++enum class SecureAreaForm
++{
++    Encrypted,
++    Plain,
++    Undumped,
++};
++
++static bool HasBiosMarker(const u8* data) noexcept
++{
++    return memcmp(data, &SecureAreaBiosMarker, sizeof(SecureAreaBiosMarker)) == 0;
++}
++
++static SecureAreaForm GetSecureAreaForm(const u8* data) noexcept
++{
++    if (memcmp(data, SecureAreaId, sizeof(SecureAreaId) - 1) == 0)
++        return SecureAreaForm::Plain;
++
++    if (HasBiosMarker(data))
++    {
++        // Retain the existing handling of dumped blocks and blocks left as BIOS traps.
++        if (!HasBiosMarker(data + 0x10))
++            return SecureAreaForm::Plain;
++        if (HasBiosMarker(data + sizeof(SecureAreaBiosMarker)))
++        {
++            for (u32 i = 2 * sizeof(SecureAreaBiosMarker); i < SecureAreaSize;
++                 i += sizeof(SecureAreaBiosMarker))
++            {
++                if (!HasBiosMarker(data + i))
++                    return SecureAreaForm::Plain;
++            }
++            return SecureAreaForm::Undumped;
++        }
++    }
++
++    return SecureAreaForm::Encrypted;
++}
++
++static bool SecureAreaFits(const CartCommon& cart) noexcept
++{
++    const u32 offset = cart.GetHeader().ARM9ROMOffset;
++    const u32 length = cart.GetROMLength();
++    return offset <= length && length - offset >= SecureAreaSize;
++}
++
++bool HasPlainSecureArea(const CartCommon& cart) noexcept
+ {
++    const auto& header = cart.GetHeader();
++    return HasSecureArea(header) && SecureAreaFits(cart) &&
++        GetSecureAreaForm(cart.GetROM() + header.ARM9ROMOffset) != SecureAreaForm::Encrypted;
++}
++
++bool NDSCartSlot::DecryptSecureArea(u8* out) noexcept
++{
++    if (!Cart || !SecureAreaFits(*Cart))
++    {
++        for (u32 i = 0; i < SecureAreaSize; i += sizeof(SecureAreaBiosMarker))
++            memcpy(out + i, &SecureAreaBiosMarker, sizeof(SecureAreaBiosMarker));
++        return false;
++    }
++
+     const NDSHeader& header = Cart->GetHeader();
+     const u8* cartrom = Cart->GetROM();
+ 
+     u32 gamecode = header.GameCodeAsU32();
+     u32 arm9base = header.ARM9ROMOffset;
+ 
+-    memcpy(out, &cartrom[arm9base], 0x800);
++    memcpy(out, &cartrom[arm9base], SecureAreaSize);
++    const auto form = GetSecureAreaForm(out);
++    if (form == SecureAreaForm::Undumped)
++    {
++        const u32 entry = header.ARM9EntryAddress & ~1u;
++        return entry < header.ARM9RAMAddress || entry - header.ARM9RAMAddress >= SecureAreaSize;
++    }
+ 
+-    Key1_InitKeycode(false, gamecode, 2, 2);
+-    Key1_Decrypt((u32*)&out[0]);
++    if (form == SecureAreaForm::Encrypted)
++    {
++        Key1_InitKeycode(false, gamecode, 2, 2);
++        Key1_Decrypt((u32*)&out[0]);
+ 
+-    Key1_InitKeycode(false, gamecode, 3, 2);
+-    for (u32 i = 0; i < 0x800; i += 8)
+-        Key1_Decrypt((u32*)&out[i]);
++        Key1_InitKeycode(false, gamecode, 3, 2);
++        for (u32 i = 0; i < SecureAreaSize; i += 8)
++            Key1_Decrypt((u32*)&out[i]);
+ 
+-    if (!strncmp((const char*)out, "encryObj", 8))
+-    {
++        if (memcmp(out, SecureAreaId, sizeof(SecureAreaId) - 1) != 0)
++        {
++            Log(LogLevel::Warn, "Secure area decryption failed\n");
++            for (u32 i = 0; i < SecureAreaSize; i += sizeof(SecureAreaBiosMarker))
++                memcpy(out + i, &SecureAreaBiosMarker, sizeof(SecureAreaBiosMarker));
++            return false;
++        }
+         Log(LogLevel::Info, "Secure area decryption OK\n");
+-        *(u32*)&out[0] = 0xE7FFDEFF;
+-        *(u32*)&out[4] = 0xE7FFDEFF;
+-    }
+-    else
+-    {
+-        Log(LogLevel::Warn, "Secure area decryption failed\n");
+-        for (u32 i = 0; i < 0x800; i += 4)
+-            *(u32*)&out[i] = 0xE7FFDEFF;
+     }
++
++    memcpy(out, &SecureAreaBiosMarker, sizeof(SecureAreaBiosMarker));
++    memcpy(out + sizeof(SecureAreaBiosMarker), &SecureAreaBiosMarker, sizeof(SecureAreaBiosMarker));
++    return true;
+ }
+ 
+ bool ValidateROM(u32 romlen, NDSHeader& header)
+@@ -527,17 +597,19 @@ void NDSCartSlot::SetCart(std::unique_ptr<CartCommon>&& cart) noexcept
+     const NDSHeader& header = Cart->GetHeader();
+     const ROMListEntry romparams = Cart->GetROMParams();
+     const u8* cartrom = Cart->GetROM();
+-    if (header.ARM9ROMOffset >= 0x4000 && header.ARM9ROMOffset < 0x8000)
++    if (HasSecureArea(header) && SecureAreaFits(*Cart))
+     {
++        const u8* securearea = cartrom + header.ARM9ROMOffset;
++        const bool hasLegacyTrapPadding = HasBiosMarker(securearea) && HasBiosMarker(securearea + 0x10);
+         // reencrypt secure area if needed
+-        if (*(u32*)&cartrom[header.ARM9ROMOffset] == 0xE7FFDEFF && *(u32*)&cartrom[header.ARM9ROMOffset + 0x10] != 0xE7FFDEFF)
++        if (!hasLegacyTrapPadding && GetSecureAreaForm(securearea) == SecureAreaForm::Plain)
+         {
+             Log(LogLevel::Debug, "Re-encrypting cart secure area\n");
+ 
+-            strncpy((char*)&cartrom[header.ARM9ROMOffset], "encryObj", 8);
++            memcpy((char*)&cartrom[header.ARM9ROMOffset], SecureAreaId, sizeof(SecureAreaId) - 1);
+ 
+             Key1_InitKeycode(false, romparams.GameCode, 3, 2);
+-            for (u32 i = 0; i < 0x800; i += 8)
++            for (u32 i = 0; i < SecureAreaSize; i += 8)
+                 Key1_Encrypt((u32*)&cartrom[header.ARM9ROMOffset + i]);
+ 
+             Key1_InitKeycode(false, romparams.GameCode, 2, 2);
+@@ -1135,4 +1207,4 @@ void NDSCartSlot::Interface::SPITransferDone(u32 param)
+ 
+ }
+ 
+-}
+\ No newline at end of file
++}
+diff --git a/src/NDSCart.h b/src/NDSCart.h
+index d61806f..7227e72 100644
+--- a/src/NDSCart.h
++++ b/src/NDSCart.h
+@@ -41,6 +41,15 @@ namespace melonDS::NDSCart
+ 
+ class NDSCartSlot;
+ 
++inline constexpr u32 SecureAreaSize = 0x800;
++
++inline bool HasSecureArea(const NDSHeader& header) noexcept
++{
++    return header.ARM9ROMOffset >= 0x4000 && header.ARM9ROMOffset < 0x8000;
++}
++
++bool HasPlainSecureArea(const CartCommon& cart) noexcept;
++
+ /// Arguments used to create and populate an NDS cart of unknown type.
+ /// Different carts take different subsets of these arguments,
+ /// but we won't know which ones to use
+@@ -71,7 +80,7 @@ public:
+     void Reset() noexcept;
+     void DoSavestate(Savestate* file) noexcept;
+ 
+-    void DecryptSecureArea(u8* out) noexcept;
++    bool DecryptSecureArea(u8* out) noexcept;
+ 
+     /// Loads a Nintendo DS cart object into the cart slot.
+     /// The cart slot takes ownership of the cart object and its underlying resources

@@ -1,0 +1,77 @@
+--- a/src/common/thread_worker.h
++++ b/src/common/thread_worker.h
+@@ -51,8 +51,8 @@
+                             wait_condition.notify_all();
+                         }
+                         Common::CondvarWait(condition, lock, stop_token,
+-                                            [this] { return !requests.empty(); });
+-                        if (stop_token.stop_requested()) {
++                                            [this] { return stopping || !requests.empty(); });
++                        if (stopping || stop_token.stop_requested()) {
+                             break;
+                         }
+                         task = std::move(requests.front());
+@@ -66,7 +66,10 @@
+                     ++work_done;
+                 }
+             }
+-            ++workers_stopped;
++            {
++                std::lock_guard lock{queue_mutex};
++                ++workers_stopped;
++            }
+             wait_condition.notify_all();
+         };
+         threads.reserve(num_workers);
+@@ -75,6 +78,10 @@
+         }
+     }
+ 
++    ~StatefulThreadWorker() {
++        StopWorkers();
++    }
++
+     StatefulThreadWorker& operator=(const StatefulThreadWorker&) = delete;
+     StatefulThreadWorker(const StatefulThreadWorker&) = delete;
+ 
+@@ -91,11 +98,7 @@
+     }
+ 
+     void WaitForRequests(std::stop_token stop_token = {}) {
+-        std::stop_callback callback(stop_token, [this] {
+-            for (auto& thread : threads) {
+-                thread.request_stop();
+-            }
+-        });
++        std::stop_callback callback(stop_token, [this] { StopWorkers(); });
+         std::unique_lock lock{queue_mutex};
+         wait_condition.wait(lock, [this] {
+             return workers_stopped >= workers_queued || work_done >= work_scheduled;
+@@ -107,7 +110,16 @@
+     }
+ 
+ private:
++    void StopWorkers() {
++        {
++            std::lock_guard lock{queue_mutex};
++            stopping = true;
++        }
++        condition.notify_all();
++    }
++
+     std::queue<Task> requests;
++    bool stopping = false;
+     std::mutex queue_mutex;
+     std::condition_variable_any condition;
+     std::condition_variable wait_condition;
+--- a/src/citra_libretro/environment.cpp
++++ b/src/citra_libretro/environment.cpp
+@@ -267,7 +267,7 @@
+ void retro_get_system_info(struct retro_system_info* info) {
+     memset(info, 0, sizeof(*info));
+     info->library_name = "Azahar";
+-    info->library_version = Common::g_build_fullname;
++    info->library_version = "2127.1.1+state-workers1";
+     info->need_fullpath = true;
+     info->valid_extensions = "3ds|3dsx|app|axf|bcci|bcxi|cci|cxi|elf|z3dsx|zcci|zcxi";
+ }

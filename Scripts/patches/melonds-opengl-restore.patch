@@ -1,0 +1,31 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -117,7 +117,7 @@
+ 
+ string(APPEND MELONDSDS_VERSION " +slot2-sram1")
+ if (HAVE_OPENGL)
+-    string(APPEND MELONDSDS_VERSION "+opengl1")
++    string(APPEND MELONDSDS_VERSION "+opengl1+restore1")
+ endif ()
+ message(STATUS "${MELONDSDS_NAME} version string: '${MELONDSDS_VERSION}'")
+ configure_file("${CMAKE_SOURCE_DIR}/melondsds_libretro.info.in" "${CMAKE_CURRENT_BINARY_DIR}/melondsds_libretro.info")
+diff --git a/src/libretro/core/core.cpp b/src/libretro/core/core.cpp
+--- a/src/libretro/core/core.cpp
++++ b/src/libretro/core/core.cpp
+@@ -1103,6 +1103,15 @@
+         return false;
+     }
+ 
++    // Complete startup before restoring the checkpoint in a fresh OpenGL session.
++    // The first frame would otherwise reset the console and install its initial SRAM.
++    if (_deferredInitializationPending) {
++        if (!_renderState.Ready() || !RunDeferredInitialization() || _messageScreen)
++            return false;
++
++        InstallNdsSram();
++    }
++
+     if (!(Console->DoSavestate(&savestate) && !savestate.Error))
+         return false;
+ 

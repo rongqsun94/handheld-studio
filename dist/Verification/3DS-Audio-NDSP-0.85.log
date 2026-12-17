@@ -1,0 +1,40 @@
+Handheld Studio 0.85.0 (81) | Nintendo 3DS audio diagnostic
+2026-12-17 | Apple M2 Max | macOS 27.2.1
+Original test program synthesized a 512 Hz signed 16-bit tone in the guest.
+The program sent the tone through NDSP with an embedded one-byte HLE test component.
+A host bridge read the stereo PCM from the exact packaged cores for 180 emulated frames.
+Both modes started with empty system and save directories.
+
+HandheldStudio SHA-256 14a85a8eaaaaec96bcc75536a4e5c9c649ea70110d358306f5d54ba34ed23d0f
+azahar_states_libretro.dylib SHA-256 cf4fd5b92655f971d388ce8f2d550538e0f7c4954c820034733443a0f7bb4aa1
+azahar_vulkan_libretro.dylib SHA-256 6c8e098023aa30268a932ab23a9144d31f677c5e1745b183085297a9787d7843
+tone.3dsx SHA-256 c676dcd8495c821500b92e928d3710bfb9d4cffa03fdd094fac9c702d86c22d0
+
+PASS software | 400 x 480, 96800 PCM stereo frames at 32728.000 Hz (192628 nonzero samples), core 2127.1.1+state-workers1+save-roots1+camera1+stereo1+cheats1+motion1+state-stream1+host-clock1+rom-rebind1
+Both channels had 512 rising zero crossings in a one-second segment (RMS 7065).
+PCM SHA-256 da5c4fddde1f05810de95440dea59b20046df879b1d519d9434f944bce2ffb90
+
+PASS vulkan | 1200 x 1440, 96800 PCM stereo frames at 32728.000 Hz (192628 nonzero samples), core 2127.1.1+state-workers1+save-roots1+camera1+stereo1+vk1+textures1+cheats1+motion1+state-stream1+host-clock1+rom-rebind1
+Both channels had 512 rising zero crossings in a one-second segment (RMS 7065).
+PCM SHA-256 da5c4fddde1f05810de95440dea59b20046df879b1d519d9434f944bce2ffb90
+
+Both renderers returned byte-identical audio.
+3DS-Audio-NDSP-0.85.wav contains a half-second excerpt of the software renderer output.
+Retail Pokémon music and effects, and live speaker output, were outside this test.
+
+Additional public homebrew tests with the same packaged software core
+PocketFarm 1.3.1 by Jonatas Pimenta | https://github.com/jonatasfernandespimenta/PocketFarm3DS/releases/tag/v1.3.1
+Release binary SHA-256 e7b1637ebd1181bf8430e324838d641790f8d53839a2feaac42c46e869c1701b
+The virtual SD contained a zero-byte HLE placeholder. Both screens rendered and input changed the screen hash.
+The initial phase was silent. In-game movement and the following menu sequence returned nonzero 16-bit PCM.
+  right screen 400x480 hash 26f14e789eaba3da stereo_frames 19200 nonzero_channel_samples 28250 stereo_diff 0 peak 2650 at 32728 Hz
+  B screen 400x480 hash ec0a400ce5a6de2a stereo_frames 1600 nonzero_channel_samples 3200 stereo_diff 0 peak 418 at 32728 Hz
+  after-B screen 400x480 hash 88246f2dcc7f7786 stereo_frames 147680 nonzero_channel_samples 277224 stereo_diff 0 peak 3609 at 32728 Hz
+
+libcwav v1.0 sample by PabloMK7 | https://github.com/PabloMK7/libcwav/releases/tag/v1.0
+Release binary SHA-256 0e0f08382e1204b0d4170161ffd5b16f2abb61fecf0e9dbd62fc9a27b639f255
+CSND ran with an empty profile. NDSP used a zero-byte virtual SD HLE placeholder.
+  PASS CSND was silent before A, played the sample, and was silent after B.
+    A screen 400x480 hash dd8c5c5f5546f658 stereo_frames 1760 nonzero_channel_samples 1930 stereo_diff 0 peak 16383 at 32728 Hz
+  PASS DSP was silent before A, played the sample, and was silent after B.
+    A screen 400x480 hash 79855d187e5b2755 stereo_frames 1600 nonzero_channel_samples 1270 stereo_diff 0 peak 15443 at 32728 Hz

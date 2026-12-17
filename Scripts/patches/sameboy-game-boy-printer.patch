@@ -1,0 +1,81 @@
+--- a/libretro/libretro.c
++++ b/libretro/libretro.c
+@@ -377,8 +377,39 @@
+ static uint32_t rgb_encode(GB_gameboy_t *gb, uint8_t r, uint8_t g, uint8_t b)
+ {
+     return r <<16 | g <<8 | b;
++}
++
++typedef void (*studio_printer_callback_t)(const uint32_t *pixels, unsigned height,
++                                         unsigned top, unsigned bottom);
++static studio_printer_callback_t studio_printer_callback;
++
++static void studio_print_image(GB_gameboy_t *gb, uint32_t *image, uint8_t height,
++                               uint8_t top, uint8_t bottom, uint8_t exposure)
++{
++    (void)gb;
++    (void)exposure;
++    // 160 XRGB pixels per row, borrowed for this synchronous callback. Margins are raw nibbles.
++    studio_printer_callback(image, height, top, bottom);
+ }
+ 
++RETRO_API bool retro_studio_set_gb_printer(studio_printer_callback_t callback)
++{
++    if (emulated_devices != 1 || !frame_buf || !GB_is_inited(&gameboy[0])) {
++        return false;
++    }
++
++    if (callback && !studio_printer_callback) {
++        GB_connect_printer(&gameboy[0], studio_print_image, NULL);
++    }
++    if (!callback && studio_printer_callback) {
++        GB_disconnect_serial(&gameboy[0]);
++        gameboy[0].printer_callback = NULL;
++        gameboy[0].printer_done_callback = NULL;
++    }
++    studio_printer_callback = callback;
++    return true;
++}
++
+ static retro_environment_t environ_cb;
+ 
+ static void set_variable_visibility(void)
+@@ -1358,7 +1389,7 @@
+ #ifdef GIT_VERSION
+                              GIT_VERSION
+ #endif
+-                             "+link-ir1";
++                             "+link-ir1+printer1";
+     info->need_fullpath    = false;
+     info->valid_extensions = "gb|gbc";
+ }
+@@ -1567,6 +1598,7 @@
+     const uint8_t *content_data = NULL;
+     size_t content_size;
+ 
++    emulated_devices = 1;
+     if (info) {
+         content_data = (const uint8_t *)info->data;
+         content_size = info->size;
+@@ -1627,6 +1659,9 @@
+ 
+ void retro_unload_game(void)
+ {
++    if (studio_printer_callback) {
++        retro_studio_set_gb_printer(NULL);
++    }
+     for (int i = 0; i < emulated_devices; i++) {
+         log_cb(RETRO_LOG_INFO, "Unloading GB: %d\n", emulated_devices);
+         GB_free(&gameboy[i]);
+diff --git a/libretro/Makefile.common b/libretro/Makefile.common
+index 4ce85ec..9b0eb48 100644
+--- a/libretro/Makefile.common
++++ b/libretro/Makefile.common
+@@ -16,6 +16,7 @@ SOURCES_C   := $(CORE_DIR)/Core/gb.c \
+                $(CORE_DIR)/Core/save_state.c \
+                $(CORE_DIR)/Core/random.c \
+                $(CORE_DIR)/Core/rumble.c \
++               $(CORE_DIR)/Core/printer.c \
+                $(CORE_DIR)/libretro/agb_boot.c \
+                $(CORE_DIR)/libretro/cgb_boot.c \
+                $(CORE_DIR)/libretro/cgb0_boot.c \

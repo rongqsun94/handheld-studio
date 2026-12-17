@@ -1,0 +1,121 @@
+diff --git a/core/cpu/instructions/table.cpp b/core/cpu/instructions/table.cpp
+index cef366a..6168a25 100644
+--- a/core/cpu/instructions/table.cpp
++++ b/core/cpu/instructions/table.cpp
+@@ -1,8 +1,7 @@
+ #include "table.h"
+ 
+-#include <print>
+-
+ #include "../cpu.h"
++#include "core/utils/logger.h"
+ 
+ bool PatternEntry::Matches(const uint32_t first, const uint32_t second) const
+ {
+@@ -73,6 +72,5 @@ const Instruction* InstructionTable::Decode(const CPU& cpu) const
+     if (const auto* instr = Lookup(first, second))
+         return instr;
+ 
+-    std::println("Invalid Instruction at 0x{:04X}: 0x{:02X} 0x{:02X}", cpu.reg.PC, first, second);
+-    exit(1);
+-}
+\ No newline at end of file
++    Log::Fatal("Invalid instruction at 0x{:04X}: 0x{:02X} 0x{:02X}", cpu.reg.PC, first, second);
++}
+diff --git a/core/pokewalker/pocketwalker.cpp b/core/pokewalker/pocketwalker.cpp
+index 043e547..7b033f5 100644
+--- a/core/pokewalker/pocketwalker.cpp
++++ b/core/pokewalker/pocketwalker.cpp
+@@ -52,9 +52,7 @@ void PocketWalker::Start()
+ 
+         prev_paused = false;
+ 
+-        const uint8_t cycles = soc->Cycle();
+-        CyclePeripherals(cycles);
+-        CycleEnhancements(cycles);
++        const uint8_t cycles = RunInstruction();
+ 
+         next += CYCLE_DURATION * cycles;
+ 
+@@ -74,6 +72,14 @@ void PocketWalker::Stop()
+     this->is_running = false;
+ }
+ 
++uint8_t PocketWalker::RunInstruction()
++{
++    const uint8_t cycles = soc->Cycle();
++    CyclePeripherals(cycles);
++    CycleEnhancements(cycles);
++    return cycles;
++}
++
+ void PocketWalker::SetWatts(uint16_t value)
+ {
+     this->soc->memory->Write16(PW_ADDR_WATTS, value);
+diff --git a/core/pokewalker/pocketwalker.h b/core/pokewalker/pocketwalker.h
+index 1d9acab..03d19e2 100644
+--- a/core/pokewalker/pocketwalker.h
++++ b/core/pokewalker/pocketwalker.h
+@@ -32,6 +32,7 @@ public:
+ 
+     void Start();
+     void Stop();
++    uint8_t RunInstruction();
+ 
+     void UseSyntheticSteps(bool value);
+     void SetStepPeriod(uint8_t period);
+diff --git a/core/utils/logger.h b/core/utils/logger.h
+index 09c7ae3..0565a21 100644
+--- a/core/utils/logger.h
++++ b/core/utils/logger.h
+@@ -1,7 +1,9 @@
+ #pragma once
+ 
+-#include <print>
++#include <cstdio>
+ #include <cstdlib>
++#include <format>
++#include <stdexcept>
+ 
+ class Log
+ {
+@@ -10,7 +12,7 @@ public:
+     static void Info(std::format_string<Args...> fmt, Args&&... args)
+     {
+ #ifndef NDEBUG
+-        std::println("[INFO] {}", std::format(fmt, std::forward<Args>(args)...));
++        std::fprintf(stderr, "[INFO] %s\n", std::format(fmt, std::forward<Args>(args)...).c_str());
+ #endif
+     }
+ 
+@@ -18,7 +20,7 @@ public:
+     static void Warn(std::format_string<Args...> fmt, Args&&... args)
+     {
+ #ifndef NDEBUG
+-        std::println(stderr, "[WARN] {}", std::format(fmt, std::forward<Args>(args)...));
++        std::fprintf(stderr, "[WARN] %s\n", std::format(fmt, std::forward<Args>(args)...).c_str());
+ #endif
+     }
+ 
+@@ -26,16 +28,13 @@ public:
+     static void Error(std::format_string<Args...> fmt, Args&&... args)
+     {
+ #ifndef NDEBUG
+-        std::println(stderr, "[ERROR] {}", std::format(fmt, std::forward<Args>(args)...));
++        std::fprintf(stderr, "[ERROR] %s\n", std::format(fmt, std::forward<Args>(args)...).c_str());
+ #endif
+     }
+ 
+     template <typename... Args>
+-    static void Fatal(std::format_string<Args...> fmt, Args&&... args)
++    [[noreturn]] static void Fatal(std::format_string<Args...> fmt, Args&&... args)
+     {
+-#ifndef NDEBUG
+-        std::println(stderr, "[FATAL] {}", std::format(fmt, std::forward<Args>(args)...));
+-#endif
+-        std::abort();
++        throw std::runtime_error(std::format(fmt, std::forward<Args>(args)...));
+     }
+-};
+\ No newline at end of file
++};

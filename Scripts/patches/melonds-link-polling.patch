@@ -1,0 +1,86 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 30aefe1..c857822 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -115,6 +115,7 @@ else ()
+     set(MELONDSDS_VERSION "v${CMAKE_PROJECT_VERSION}-nogit-${CMAKE_BUILD_TYPE}-upstream-${MELONDS_REPOSITORY_TAG}")
+ endif()
+ 
++string(APPEND MELONDSDS_VERSION " +ds-link1")
+ message(STATUS "${MELONDSDS_NAME} version string: '${MELONDSDS_VERSION}'")
+ configure_file("${CMAKE_SOURCE_DIR}/melondsds_libretro.info.in" "${CMAKE_CURRENT_BINARY_DIR}/melondsds_libretro.info")
+ 
+diff --git a/src/libretro/libretro.cpp b/src/libretro/libretro.cpp
+index b56f23a..011368a 100644
+--- a/src/libretro/libretro.cpp
++++ b/src/libretro/libretro.cpp
+@@ -384,6 +384,9 @@ int Platform::MP_SendAck(u8* data, int len, u64 timestamp, void*) {
+ 
+ int Platform::MP_RecvHostPacket(u8* data, u64 * timestamp, void*) {
+     std::optional<MelonDsDs::Packet> o_p = MelonDsDs::Core.MpNextPacketBlock();
++    if (!MelonDsDs::Core.MpActive()) {
++        return -1;
++    }
+     return DeconstructPacket(data, timestamp, o_p);
+ }
+ 
+diff --git a/src/libretro/net/mp.cpp b/src/libretro/net/mp.cpp
+index caa185d..5c3e3bd 100644
+--- a/src/libretro/net/mp.cpp
++++ b/src/libretro/net/mp.cpp
+@@ -15,7 +15,7 @@
+ */
+ #include "mp.hpp"
+ #include "environment.hpp"
+-#include <ctime>
++#include <chrono>
+ #include <libretro.h>
+ #include <retro_assert.h>
+ #include <retro_endianness.h>
+@@ -24,7 +24,7 @@ using namespace MelonDsDs;
+ // How many successive timeouts before
+ // the player gets notified they are not supposed to use a VPN.
+ constexpr int SUCCESSIVE_TIMEOUTS_WARNING = 6;
+-constexpr long RECV_TIMEOUT_MS = 25;
++constexpr auto RECV_TIMEOUT = std::chrono::milliseconds(25);
+ 
+ uint64_t swapToNetwork(uint64_t n) {
+     return swap_if_little64(n);
+@@ -117,9 +117,11 @@ std::optional<Packet> MpState::NextPacket() noexcept {
+     retro_assert(IsReady());
+     if(receivedPackets.empty()) {
+         _sendFn(RETRO_NETPACKET_FLUSH_HINT, NULL, 0, RETRO_NETPACKET_BROADCAST);
+-        _pollFn();
++        if (_pollFn) {
++            _pollFn();
++        }
+     }
+-    if(receivedPackets.empty()) {
++    if(!IsReady() || receivedPackets.empty()) {
+         return std::nullopt;
+     } else {
+         _timeoutCount = 0;
+@@ -132,13 +134,20 @@ std::optional<Packet> MpState::NextPacket() noexcept {
+ std::optional<Packet> MpState::NextPacketBlock() noexcept {
+     retro_assert(IsReady());
+     if (receivedPackets.empty()) {
+-        for(std::clock_t start = std::clock(); std::clock() < (start + (RECV_TIMEOUT_MS * CLOCKS_PER_SEC / 1000));) {
++        const auto deadline = std::chrono::steady_clock::now() + RECV_TIMEOUT;
++        do {
+             _sendFn(RETRO_NETPACKET_FLUSH_HINT, NULL, 0, RETRO_NETPACKET_BROADCAST);
+-            _pollFn();
++            if (_pollFn) {
++                _pollFn();
++            }
++            // The frontend can call MpStopped while handling a poll.
++            if (!IsReady()) {
++                return std::nullopt;
++            }
+             if(!receivedPackets.empty()) {
+                 return NextPacket();
+             }
+-        }
++        } while (std::chrono::steady_clock::now() < deadline);
+     } else {
+         return NextPacket();
+     }

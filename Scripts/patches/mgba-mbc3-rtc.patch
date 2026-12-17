@@ -1,0 +1,90 @@
+Respect the MBC3 halt bit and expose live RTC changes to libretro.
+
+The native battery format and serialization layout remain the same.
+
+diff --git a/include/mgba/internal/gb/mbc.h b/include/mgba/internal/gb/mbc.h
+--- a/include/mgba/internal/gb/mbc.h
++++ b/include/mgba/internal/gb/mbc.h
+@@ -60,6 +60,7 @@
+ 
+ void GBMBCRTCRead(struct GB* gb);
+ void GBMBCRTCWrite(struct GB* gb);
++void GBMBCRTCWriteRegister(struct GB* gb, uint8_t value);
+ 
+ void GBMBCHuC3Read(struct GB* gb);
+ void GBMBCHuC3Write(struct GB* gb);
+diff --git a/src/gb/mbc/mbc.c b/src/gb/mbc/mbc.c
+--- a/src/gb/mbc/mbc.c
++++ b/src/gb/mbc/mbc.c
+@@ -20,6 +20,10 @@
+ 		t = rtc->unixTime(rtc);
+ 	} else {
+ 		t = time(0);
++	}
++	if (rtcRegs[4] & 0x40) {
++		*rtcLastLatch = t;
++		return;
+ 	}
+ 	time_t currentLatch = t;
+ 	t -= *rtcLastLatch;
+diff --git a/src/gb/mbc.c b/src/gb/mbc.c
+--- a/src/gb/mbc.c
++++ b/src/gb/mbc.c
+@@ -654,6 +654,16 @@
+ 	LOAD_64LE(gb->memory.rtcLastLatch, 0, &rtcBuffer.unixTime);
+ }
+ 
++void GBMBCRTCWriteRegister(struct GB* gb, uint8_t value) {
++	struct GBMemory* memory = &gb->memory;
++	uint8_t* reg = &memory->rtcRegs[memory->activeRtcReg];
++	if (memory->mbcType == GB_MBC3_RTC && memory->activeRtcReg == 4 && ((*reg ^ value) & 0x40)) {
++		// Account for time up to the transition using the old halt state.
++		_GBMBCLatchRTC(memory->rtc, memory->rtcRegs, &memory->rtcLastLatch);
++	}
++	*reg = value;
++}
++
+ void GBMBCRTCWrite(struct GB* gb) {
+ 	struct VFile* vf = gb->sramVf;
+ 	if (!vf) {
+diff --git a/src/gb/memory.c b/src/gb/memory.c
+--- a/src/gb/memory.c
++++ b/src/gb/memory.c
+@@ -382,7 +382,7 @@
+ 	case GB_REGION_EXTERNAL_RAM:
+ 	case GB_REGION_EXTERNAL_RAM + 1:
+ 		if (memory->rtcAccess) {
+-			memory->rtcRegs[memory->activeRtcReg] = value;
++			GBMBCRTCWriteRegister(gb, value);
+ 		} else if (memory->sramAccess && memory->sram && memory->directSramAccess) {
+ 			if (memory->sramBank[address & (GB_SIZE_EXTERNAL_RAM - 1)] != value) {
+ 				memory->sramBank[address & (GB_SIZE_EXTERNAL_RAM - 1)] = value;
+diff --git a/src/platform/libretro/libretro.c b/src/platform/libretro/libretro.c
+--- a/src/platform/libretro/libretro.c
++++ b/src/platform/libretro/libretro.c
+@@ -1338,7 +1338,7 @@
+ 	info->valid_extensions = "gba";
+ #endif
+ 	static char studioVersion[128];
+-	snprintf(studioVersion, sizeof(studioVersion), "%s+cheat-reset1", projectVersion);
++	snprintf(studioVersion, sizeof(studioVersion), "%s+cheat-reset1+rtc1", projectVersion);
+ 	info->library_version = studioVersion;
+ 	info->library_name = projectName;
+ 	info->block_extract = false;
+@@ -2269,8 +2269,14 @@
+ #ifdef M_CORE_GB
+ 		case mPLATFORM_GB:
+ 			switch (((struct GB*) core->board)->memory.mbcType) {
+-			case GB_MBC3_RTC:
+-				return &((uint8_t*) savedata)[((struct GB*) core->board)->sramSize];
++			case GB_MBC3_RTC: {
++				struct GB* gb = core->board;
++				// The frontend stages its clock before deferred setup loads the battery.
++				if (!deferredSetup) {
++					GBMBCRTCWrite(gb);
++				}
++				return &((uint8_t*) savedata)[gb->sramSize];
++			}
+ 			default:
+ 				break;
+ 			}

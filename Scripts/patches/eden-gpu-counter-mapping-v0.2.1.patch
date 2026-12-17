@@ -1,0 +1,29 @@
+Skip Eden GPU counter writes after their device mapping has been removed.
+An emulated GPU address may still translate while its host backing is unmapped.
+
+--- a/src/video_core/query_cache/query_cache.h
++++ b/src/video_core/query_cache/query_cache.h
+@@ -246,6 +246,14 @@
+         return;
+     }
+     DAddr cpu_addr = *cpu_addr_opt;
++    u8* pointer = impl->device_memory.template GetPointer<u8>(cpu_addr);
++    u8* pointer_timestamp =
++        has_timestamp ? impl->device_memory.template GetPointer<u8>(cpu_addr + 8) : nullptr;
++    if (!pointer || (has_timestamp && !pointer_timestamp)) [[unlikely]] {
++        // GPU address translation may briefly outlive a backing allocation during teardown.
++        LOG_DEBUG(HW_GPU, "Ignoring a counter report to unmapped device memory");
++        return;
++    }
+     const size_t new_query_id = streamer->WriteCounter(cpu_addr, has_timestamp, payload, subreport);
+     auto* query = streamer->GetQuery(new_query_id);
+     if (is_fence) {
+@@ -258,8 +266,6 @@
+         return std::make_pair<u64, u32>(cur_addr >> Core::DEVICE_PAGEBITS,
+                                         static_cast<u32>(cur_addr & Core::DEVICE_PAGEMASK));
+     };
+-    u8* pointer = impl->device_memory.template GetPointer<u8>(cpu_addr);
+-    u8* pointer_timestamp = impl->device_memory.template GetPointer<u8>(cpu_addr + 8);
+     bool is_synced = !Settings::IsGPULevelHigh() && is_fence;
+     std::function<void()> operation([this, is_synced, streamer, query_base = query, query_location,
+                                      pointer, pointer_timestamp] {

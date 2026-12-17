@@ -1,0 +1,228 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 9264eb4..a82993a 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1056,6 +1056,7 @@ if(BUILD_LIBRETRO_SPLITSCREEN)
+ 	set(SP_SIO_SRC)
+ 	if(M_CORE_GBA)
+ 		list(APPEND SP_SIO_SRC ${GBA_SIO_SRC})
++		list(APPEND SP_SIO_SRC ${CMAKE_CURRENT_SOURCE_DIR}/src/gba/sio/rfu.c)
+ 	endif()
+ 	if(M_CORE_GB)
+ 		list(APPEND SP_SIO_SRC ${GB_SIO_SRC})
+diff --git a/src/platform/libretro-splitscreen/instances.h b/src/platform/libretro-splitscreen/instances.h
+--- a/src/platform/libretro-splitscreen/instances.h
++++ b/src/platform/libretro-splitscreen/instances.h
+@@ -22,6 +22,7 @@
+ #include <mgba/core/core.h>
+ #include <mgba/core/lockstep.h>
+ #include <mgba/internal/gba/sio/lockstep.h>
++#include <mgba/internal/gba/sio/rfu.h>
+ 
+ #define SP_MAX_PLAYERS 4
+ #define SP_VIDEO_W 240
+@@ -74,6 +75,7 @@
+ 	mColor* snapshot;          /* last COMPLETE frame (tear-free composite source) */
+ 	struct mAudioBuffer* audio;
+ 	struct GBASIOLockstepDriver driver;
++	struct GBASIORFUDriver wirelessDriver;
+ 	bool asleep;
+ 	int playerId;              /* wire id assigned by the coordinator */
+ 	uint32_t lastFrameCounter;
+@@ -88,7 +90,9 @@
+ 	struct sp_player players[SP_MAX_PLAYERS];
+ 	int nPlayers;
+ 	struct GBASIOLockstepCoordinator coordinator;
+-	bool linkAttached;         /* true when nPlayers > 1 (link wired up) */
++	struct GBASIORFUCoordinator wirelessCoordinator;
++	bool linkAttached;         /* true when the link cable is connected */
++	bool wirelessAttached;
+ 	bool fsSuppressed;         /* host FS-assist policy, re-applied on reset */
+ 	unsigned stallRun;         /* consecutive 0-step frames (stall watchdog) */
+ 	/* Audio pacing + post-processing. EMA is seeded at load from the
+@@ -116,7 +120,7 @@
+ /* Load one ROM per player. Each player owns a ROM and battery-save buffer.
+  * On failure sp_deinit leaves the manager zeroed. */
+ bool sp_load(struct sp_manager* sp, int nPlayers, const struct retro_game_info* games,
+-             struct sp_video* vid);
++             struct sp_video* vid, bool wireless);
+ 
+ /* Deinit everything (safe on a zeroed manager). */
+ void sp_deinit(struct sp_manager* sp);
+diff --git a/src/platform/libretro-splitscreen/instances.c b/src/platform/libretro-splitscreen/instances.c
+--- a/src/platform/libretro-splitscreen/instances.c
++++ b/src/platform/libretro-splitscreen/instances.c
+@@ -174,11 +174,37 @@
+ 	_spLog("[splitscreen] link attached: %d players on the virtual cable", n);
+ }
+ 
+-static void _spFinishLoad(struct sp_manager* sp, struct sp_video* vid) {
++static void _spAttachWireless(struct sp_manager* sp) {
++	GBASIORFUCoordinatorInit(&sp->wirelessCoordinator);
++	for (int i = 0; i < sp->nPlayers; ++i) {
++		struct GBASIORFUDriver* driver = &sp->players[i].wirelessDriver;
++		GBASIORFUDriverCreate(driver);
++		GBASIORFUDriverSetSynchronize(driver, true);
++		GBASIORFUDriverSetPrearmed(driver, true);
++		GBASIORFUCoordinatorAttach(&sp->wirelessCoordinator, driver);
++		sp->players[i].core->setPeripheral(sp->players[i].core, mPERIPH_GBA_LINK_PORT, &driver->d);
++	}
++	sp->wirelessAttached = true;
++	_spLog("[splitscreen] %d virtual wireless adapters attached", sp->nPlayers);
++}
++
++static void _spDetachWireless(struct sp_manager* sp) {
++	if (!sp->wirelessAttached) return;
++	for (int i = 0; i < sp->nPlayers; ++i) {
++		struct sp_player* player = &sp->players[i];
++		GBASIORFUCoordinatorDetach(&sp->wirelessCoordinator, &player->wirelessDriver);
++		player->core->setPeripheral(player->core, mPERIPH_GBA_LINK_PORT, NULL);
++	}
++	GBASIORFUCoordinatorDeinit(&sp->wirelessCoordinator);
++	sp->wirelessAttached = false;
++}
++
++static void _spFinishLoad(struct sp_manager* sp, struct sp_video* vid, bool wireless) {
+ 	/* Attach link first, then load saves + reset (upstream defers save wiring
+ 	 * until after loadROM because the frontend copies into the buffer late;
+ 	 * here the buffer is ours, so wiring it before reset is safe and simpler). */
+-	_spAttachLink(sp);
++	if (wireless) _spAttachWireless(sp);
++	else _spAttachLink(sp);
+ 	for (int i = 0; i < sp->nPlayers; ++i) {
+ 		struct sp_player* p = &sp->players[i];
+ 		struct VFile* save = VFileFromMemory(p->saveData, GBA_SIZE_FLASH1M);
+@@ -214,7 +240,7 @@
+ }
+ 
+ bool sp_load(struct sp_manager* sp, int nPlayers, const struct retro_game_info* games,
+-             struct sp_video* vid) {
++             struct sp_video* vid, bool wireless) {
+ 	if (sp->nPlayers) {
+ 		/* Re-load on a live manager (e.g. the deferred load racing the menu
+ 		 * take): deinit first or the old cores/buffers leak. */
+@@ -222,7 +248,7 @@
+ 	}
+ 	memset(sp, 0, sizeof(*sp));
+ 	_spResetAudioPost();
+-	if (nPlayers < 1 || nPlayers > SP_MAX_PLAYERS || !games) {
++	if (nPlayers < 1 || nPlayers > SP_MAX_PLAYERS || !games || (wireless && nPlayers != 2)) {
+ 		return false;
+ 	}
+ 	sp->nPlayers = nPlayers;
+@@ -235,7 +261,7 @@
+ 		}
+ 	}
+ 	if (ok) {
+-		_spFinishLoad(sp, vid);
++		_spFinishLoad(sp, vid, wireless);
+ 	} else {
+ 		sp_deinit(sp);
+ 	}
+@@ -243,6 +269,7 @@
+ }
+ 
+ void sp_deinit(struct sp_manager* sp) {
++	_spDetachWireless(sp);
+ 	for (int i = 0; i < SP_MAX_PLAYERS; ++i) {
+ 		struct sp_player* p = &sp->players[i];
+ 		if (p->core) {
+@@ -285,6 +312,11 @@
+ }
+ 
+ void sp_reset(struct sp_manager* sp) {
++	/* Discard old radio mailboxes before a simultaneous reset of both players. */
++	if (sp->wirelessAttached) {
++		_spDetachWireless(sp);
++		_spAttachWireless(sp);
++	}
+ 	for (int i = 0; i < sp->nPlayers; ++i) {
+ 		sp->players[i].asleep = false;
+ 		sp->players[i].lastFrameCounter = sp->players[i].core->frameCounter(sp->players[i].core);
+diff --git a/src/platform/libretro-splitscreen/libretro.c b/src/platform/libretro-splitscreen/libretro.c
+--- a/src/platform/libretro-splitscreen/libretro.c
++++ b/src/platform/libretro-splitscreen/libretro.c
+@@ -124,6 +124,9 @@
+ 	{ "splitscreen_overlays", "Player outlines & badges", NULL,
+ 	  "Colored border and P-number tag on each player's screen (like the app).",
+ 	  NULL, NULL, { { NULL, NULL } }, "on" },
++	{ "splitscreen_link_mode", "Link mode (requires reload)", NULL,
++	  "Use a link cable, or pair two local GBA Wireless Adapters.",
++	  NULL, NULL, { { NULL, NULL } }, "cable" },
+ 	{ NULL, NULL, NULL, NULL, NULL, NULL, { { NULL, NULL } }, NULL },
+ };
+ 
+@@ -206,6 +209,9 @@
+ 	static const struct retro_core_option_value valsLimiter[] = {
+ 		{ "on", "On" }, { "off", "Off" },
+ 	};
++	static const struct retro_core_option_value valsLinkMode[] = {
++		{ "cable", "Link Cable" }, { "wireless", "Wireless Adapter" },
++	};
+ 	_setValues(&_optionDefs[0], valsPlayers, 3);
+ 	_setValues(&_optionDefs[2], valsFocus, 4);
+ 	_setValues(&_optionDefs[3], valsAudio, 5);
+@@ -213,6 +219,7 @@
+ 	_setValues(&_optionDefs[5], valsLimiter, 2);
+ 	_setValues(&_optionDefs[6], valsAssist, 2);
+ 	_setValues(&_optionDefs[7], valsOverlays, 2);
++	_setValues(&_optionDefs[8], valsLinkMode, 2);
+ 	_setLayoutValues(0);
+ }
+ 
+@@ -475,7 +482,10 @@
+ }
+ 
+ static bool _doLoad(int nPlayers, const struct retro_game_info* games) {
+-	if (!sp_load(&sp, nPlayers, games, &vid)) {
++	struct retro_variable link = { "splitscreen_link_mode", NULL };
++	bool wireless = environCallback(RETRO_ENVIRONMENT_GET_VARIABLE, &link) && link.value &&
++	                strcmp(link.value, "wireless") == 0;
++	if (!sp_load(&sp, nPlayers, games, &vid, wireless)) {
+ 		return false;
+ 	}
+ 	advertisedRate = sp.players[0].core->audioSampleRate(sp.players[0].core);
+@@ -539,6 +549,8 @@
+ 				  "Four Swords link handshake assist; off|on" },
+ 				{ "splitscreen_overlays",
+ 				  "Player outlines & badges; on|off" },
++				{ "splitscreen_link_mode",
++				  "Link mode (requires reload); cable|wireless" },
+ 				{ NULL, NULL },
+ 			};
+ 			environCallback(RETRO_ENVIRONMENT_SET_VARIABLES, vars);
+@@ -569,7 +581,7 @@
+ void retro_get_system_info(struct retro_system_info* info) {
+ 	info->need_fullpath = false;
+ 	info->valid_extensions = "gba";
+-	info->library_version = "0.1.0+per-game1";
++	info->library_version = "0.1.0+per-game1+rfu1";
+ 	info->library_name = "mGBA Splitscreen";
+ 	info->block_extract = false;
+ }
+@@ -825,7 +837,7 @@
+ }
+ 
+ size_t retro_serialize_size(void) {
+-	if (!sp.nPlayers) {
++	if (!sp.nPlayers || sp.wirelessAttached) {
+ 		return 0;
+ 	}
+ 	/* Fixed at first call per session via the padded measure in instances.c:
+@@ -838,14 +850,14 @@
+ }
+ 
+ bool retro_serialize(void* data, size_t size) {
+-	if (!sp.nPlayers) {
++	if (!sp.nPlayers || sp.wirelessAttached) {
+ 		return false;
+ 	}
+ 	return sp_serialize(&sp, data, size);
+ }
+ 
+ bool retro_unserialize(const void* data, size_t size) {
+-	if (!sp.nPlayers) {
++	if (!sp.nPlayers || sp.wirelessAttached) {
+ 		return false;
+ 	}
+ 	return sp_unserialize(&sp, data, size);

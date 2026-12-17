@@ -1,0 +1,756 @@
+--- a/src/video_core/shader_environment.h
++++ b/src/video_core/shader_environment.h
+@@ -13,6 +13,7 @@
+ #include <memory>
+ #include <optional>
+ #include <span>
++#include <stdexcept>
+ #include <type_traits>
+ #include <ankerl/unordered_dense.h>
+ #include <vector>
+@@ -29,6 +30,27 @@
+ 
+ namespace VideoCommon {
+ 
++class PipelineCacheError : public std::runtime_error {
++public:
++    using std::runtime_error::runtime_error;
++};
++
++class PipelineFileLock {
++public:
++    explicit PipelineFileLock(const std::filesystem::path& filename);
++    ~PipelineFileLock();
++
++    PipelineFileLock(const PipelineFileLock&) = delete;
++    PipelineFileLock& operator=(const PipelineFileLock&) = delete;
++
++    explicit operator bool() const noexcept;
++
++private:
++#ifdef __APPLE__
++    int fd{-1};
++#endif
++};
++
+ class GenericEnvironment : public Shader::Environment {
+ public:
+     explicit GenericEnvironment() = default;
+@@ -168,7 +190,7 @@
+     FileEnvironment& operator=(const FileEnvironment&) = delete;
+     FileEnvironment(const FileEnvironment&) = delete;
+ 
+-    void Deserialize(std::ifstream& file);
++    void Deserialize(std::ifstream& file, std::streampos end);
+ 
+     [[nodiscard]] u64 ReadInstruction(u32 address) override;
+ 
+@@ -227,7 +249,11 @@
+                       std::span(envs.data(), envs.size()), filename, cache_version);
+ }
+ 
+-void LoadPipelines(
++void ValidateCachedGraphicsStages(std::span<const u64> hashes,
++                                  std::span<const FileEnvironment> envs);
++
++// Returns false when a malformed file was discarded and previously loaded entries should be rebuilt.
++bool LoadPipelines(
+     std::stop_token stop_loading, const std::filesystem::path& filename, u32 expected_cache_version,
+     Common::UniqueFunction<void, std::ifstream&, FileEnvironment> load_compute,
+     Common::UniqueFunction<void, std::ifstream&, std::vector<FileEnvironment>> load_graphics);
+--- a/src/video_core/shader_environment.cpp
++++ b/src/video_core/shader_environment.cpp
+@@ -9,16 +9,22 @@
+ #include <fstream>
+ #include <memory>
+ #include <optional>
++#include <ranges>
+ #include <utility>
++
++#ifdef __APPLE__
++#include <fcntl.h>
++#include <sys/file.h>
++#include <sys/stat.h>
++#include <unistd.h>
++#endif
+ 
+ #include "common/assert.h"
+ #include "common/cityhash.h"
+ #include "common/common_types.h"
+-#include "common/div_ceil.h"
+ #include "common/fs/fs.h"
+ #include "common/fs/path_util.h"
+ #include "common/logging.h"
+-#include <ranges>
+ #include "shader_recompiler/environment.h"
+ #include "video_core/engines/kepler_compute.h"
+ #include "video_core/memory_manager.h"
+@@ -33,6 +39,50 @@
+ constexpr size_t INST_SIZE = sizeof(u64);
+ 
+ using Maxwell = Tegra::Engines::Maxwell3D::Regs;
++
++// Keep the lock on a separate inode so that replacing or discarding the cache stays exclusive.
++PipelineFileLock::PipelineFileLock(const std::filesystem::path& filename) {
++#ifdef __APPLE__
++    auto lock_path = filename;
++    lock_path += ".lock";
++    fd = open(lock_path.c_str(), O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
++    if (fd < 0) {
++        return;
++    }
++    struct stat info {};
++    if (fstat(fd, &info) != 0 || !S_ISREG(info.st_mode) || flock(fd, LOCK_EX | LOCK_NB) != 0) {
++        close(fd);
++        fd = -1;
++    }
++#endif
++}
++
++PipelineFileLock::~PipelineFileLock() {
++#ifdef __APPLE__
++    if (fd >= 0) {
++        close(fd);
++    }
++#endif
++}
++
++PipelineFileLock::operator bool() const noexcept {
++#ifdef __APPLE__
++    return fd >= 0;
++#else
++    return true;
++#endif
++}
++
++static void ReadPipelineBytes(std::ifstream& file, char* destination, size_t size) {
++    if (!file.read(destination, static_cast<std::streamsize>(size))) {
++        throw PipelineCacheError("truncated pipeline cache data");
++    }
++}
++
++template <typename... Values>
++static void ReadPipelineValues(std::ifstream& file, Values&... values) {
++    (ReadPipelineBytes(file, reinterpret_cast<char*>(&values), sizeof(values)), ...);
++}
+ 
+ static u64 MakeCbufKey(u32 index, u32 offset) {
+     return (static_cast<u64>(index) << 32) | offset;
+@@ -451,65 +501,78 @@
+     return viewport_transform_state;
+ }
+ 
+-void FileEnvironment::Deserialize(std::ifstream& file) {
++void FileEnvironment::Deserialize(std::ifstream& file, std::streampos end) {
+     u64 code_size{};
+     u64 num_texture_types{};
+     u64 num_texture_pixel_formats{};
+     u64 num_cbuf_values{};
+     u64 num_cbuf_replacement_values{};
+-    file.read(reinterpret_cast<char*>(&code_size), sizeof(code_size))
+-        .read(reinterpret_cast<char*>(&num_texture_types), sizeof(num_texture_types))
+-        .read(reinterpret_cast<char*>(&num_texture_pixel_formats),
+-              sizeof(num_texture_pixel_formats))
+-        .read(reinterpret_cast<char*>(&num_cbuf_values), sizeof(num_cbuf_values))
+-        .read(reinterpret_cast<char*>(&num_cbuf_replacement_values),
+-              sizeof(num_cbuf_replacement_values))
+-        .read(reinterpret_cast<char*>(&local_memory_size), sizeof(local_memory_size))
+-        .read(reinterpret_cast<char*>(&texture_bound), sizeof(texture_bound))
+-        .read(reinterpret_cast<char*>(&start_address), sizeof(start_address))
+-        .read(reinterpret_cast<char*>(&read_lowest), sizeof(read_lowest))
+-        .read(reinterpret_cast<char*>(&read_highest), sizeof(read_highest))
+-        .read(reinterpret_cast<char*>(&viewport_transform_state), sizeof(viewport_transform_state))
+-        .read(reinterpret_cast<char*>(&stage), sizeof(stage));
+-    code.resize(Common::DivCeil(code_size, sizeof(u64)));
+-    file.read(reinterpret_cast<char*>(code.data()), code_size);
++    ReadPipelineValues(file, code_size, num_texture_types, num_texture_pixel_formats,
++                       num_cbuf_values, num_cbuf_replacement_values, local_memory_size, texture_bound,
++                       start_address, read_lowest, read_highest, viewport_transform_state, stage);
++    const auto current = file.tellg();
++    if (current == std::streampos(-1) || current > end || stage > Shader::Stage::VertexA ||
++        read_highest < read_lowest || start_address != read_lowest || code_size != u64{read_highest} - read_lowest + INST_SIZE ||
++        code_size % INST_SIZE != 0 ||
++        (stage != Shader::Stage::Compute && code_size < sizeof(sph) + INST_SIZE)) {
++        throw PipelineCacheError("invalid shader environment range or stage");
++    }
++
++    u64 available = static_cast<u64>(end - current);
++    const auto consume = [&available](u64 count, size_t entry_size) {
++        if (count > available / entry_size) {
++            throw PipelineCacheError("shader environment data exceeds the remaining cache file");
++        }
++        available -= count * entry_size;
++    };
++    consume(code_size, 1);
++    consume(num_texture_types, sizeof(u32) + sizeof(Shader::TextureType));
++    consume(num_texture_pixel_formats, sizeof(u32) + sizeof(Shader::TexturePixelFormat));
++    consume(num_cbuf_values, sizeof(u64) + sizeof(u32));
++    consume(num_cbuf_replacement_values, sizeof(u64) + sizeof(Shader::ReplaceConstant));
++    if (stage == Shader::Stage::Compute) {
++        consume(1, sizeof(workgroup_size) + sizeof(shared_memory_size));
++    } else {
++        consume(1, sizeof(sph));
++        if (stage == Shader::Stage::Geometry) {
++            consume(1, sizeof(gp_passthrough_mask));
++        }
++    }
++
++    code.resize(code_size / INST_SIZE);
++    ReadPipelineBytes(file, reinterpret_cast<char*>(code.data()), code_size);
+     for (size_t i = 0; i < num_texture_types; ++i) {
+         u32 key;
+         Shader::TextureType type;
+-        file.read(reinterpret_cast<char*>(&key), sizeof(key))
+-            .read(reinterpret_cast<char*>(&type), sizeof(type));
++        ReadPipelineValues(file, key, type);
+         texture_types.emplace(key, type);
+     }
+     for (size_t i = 0; i < num_texture_pixel_formats; ++i) {
+         u32 key;
+         Shader::TexturePixelFormat format;
+-        file.read(reinterpret_cast<char*>(&key), sizeof(key))
+-            .read(reinterpret_cast<char*>(&format), sizeof(format));
++        ReadPipelineValues(file, key, format);
+         texture_pixel_formats.emplace(key, format);
+     }
+     for (size_t i = 0; i < num_cbuf_values; ++i) {
+         u64 key;
+         u32 value;
+-        file.read(reinterpret_cast<char*>(&key), sizeof(key))
+-            .read(reinterpret_cast<char*>(&value), sizeof(value));
++        ReadPipelineValues(file, key, value);
+         cbuf_values.emplace(key, value);
+     }
+     for (size_t i = 0; i < num_cbuf_replacement_values; ++i) {
+         u64 key;
+         Shader::ReplaceConstant value;
+-        file.read(reinterpret_cast<char*>(&key), sizeof(key))
+-            .read(reinterpret_cast<char*>(&value), sizeof(value));
++        ReadPipelineValues(file, key, value);
+         cbuf_replacements.emplace(key, value);
+     }
+     if (stage == Shader::Stage::Compute) {
+-        file.read(reinterpret_cast<char*>(&workgroup_size), sizeof(workgroup_size))
+-            .read(reinterpret_cast<char*>(&shared_memory_size), sizeof(shared_memory_size));
++        ReadPipelineValues(file, workgroup_size, shared_memory_size);
+         initial_offset = 0;
+     } else {
+-        file.read(reinterpret_cast<char*>(&sph), sizeof(sph));
++        ReadPipelineValues(file, sph);
+         initial_offset = sizeof(sph);
+         if (stage == Shader::Stage::Geometry) {
+-            file.read(reinterpret_cast<char*>(&gp_passthrough_mask), sizeof(gp_passthrough_mask));
++            ReadPipelineValues(file, gp_passthrough_mask);
+         }
+     }
+     is_proprietary_driver = texture_bound == 2;
+@@ -586,21 +649,23 @@
+ }
+ 
+ void SerializePipeline(std::span<const char> key, std::span<const GenericEnvironment* const> envs,
+-                       const std::filesystem::path& filename, u32 cache_version) try {
++                       const std::filesystem::path& filename, u32 cache_version) {
++    if (envs.empty() || !std::ranges::all_of(envs, &GenericEnvironment::CanBeSerialized)) {
++        return;
++    }
++    const PipelineFileLock cache_lock{filename};
++    if (!cache_lock) {
++        return;
++    }
+     std::ofstream file(filename, std::ios::binary | std::ios::ate | std::ios::app);
+-    file.exceptions(std::ifstream::failbit);
+     if (!file.is_open()) {
+         LOG_ERROR(Common_Filesystem, "Failed to open pipeline cache file {}",
+                   Common::FS::PathToUTF8String(filename));
+         return;
+     }
+     if (file.tellp() == 0) {
+-        // Write header
+         file.write(MAGIC_NUMBER.data(), MAGIC_NUMBER.size())
+             .write(reinterpret_cast<const char*>(&cache_version), sizeof(cache_version));
+-    }
+-    if (!std::ranges::all_of(envs, &GenericEnvironment::CanBeSerialized)) {
+-        return;
+     }
+     const u32 num_envs{static_cast<u32>(envs.size())};
+     file.write(reinterpret_cast<const char*>(&num_envs), sizeof(num_envs));
+@@ -608,69 +673,110 @@
+         env->Serialize(file);
+     }
+     file.write(key.data(), key.size_bytes());
+-
+-} catch (const std::ios_base::failure& e) {
+-    LOG_ERROR(Common_Filesystem, "{}", e.what());
+-    if (!Common::FS::RemoveFile(filename)) {
+-        LOG_ERROR(Common_Filesystem, "Failed to delete pipeline cache file {}",
++    file.close();
++    if (!file) {
++        LOG_ERROR(Common_Filesystem, "Failed to write pipeline cache file {}",
+                   Common::FS::PathToUTF8String(filename));
+-    }
+-}
+-
+-void LoadPipelines(
++        if (!Common::FS::RemoveFile(filename)) {
++            LOG_ERROR(Common_Filesystem, "Failed to delete pipeline cache file {}",
++                      Common::FS::PathToUTF8String(filename));
++        }
++    }
++}
++
++void ValidateCachedGraphicsStages(std::span<const u64> hashes,
++                                  std::span<const FileEnvironment> envs) {
++    size_t env_index{};
++    for (size_t index = 0; index < hashes.size(); ++index) {
++        if (hashes[index] == 0) {
++            continue;
++        }
++        const auto expected = index == 0 ? Shader::Stage::VertexA : Shader::StageFromIndex(index - 1);
++        if (env_index == envs.size() || envs[env_index].ShaderStage() != expected) {
++            throw PipelineCacheError("shader stages do not match the graphics pipeline key");
++        }
++        ++env_index;
++    }
++    if (env_index != envs.size()) {
++        throw PipelineCacheError("unexpected shader stages in graphics pipeline cache");
++    }
++}
++
++bool LoadPipelines(
+     std::stop_token stop_loading, const std::filesystem::path& filename, u32 expected_cache_version,
+     Common::UniqueFunction<void, std::ifstream&, FileEnvironment> load_compute,
+-    Common::UniqueFunction<void, std::ifstream&, std::vector<FileEnvironment>> load_graphics) try {
+-    std::ifstream file(filename, std::ios::binary | std::ios::ate);
+-    if (!file.is_open()) {
+-        return;
+-    }
+-    file.exceptions(std::ifstream::failbit);
+-    const auto end{file.tellg()};
+-    file.seekg(0, std::ios::beg);
+-
+-    std::array<char, 8> magic_number;
+-    u32 cache_version;
+-    file.read(magic_number.data(), magic_number.size())
+-        .read(reinterpret_cast<char*>(&cache_version), sizeof(cache_version));
+-    if (magic_number != MAGIC_NUMBER || cache_version != expected_cache_version) {
+-        file.close();
+-        if (Common::FS::RemoveFile(filename)) {
+-            if (magic_number != MAGIC_NUMBER) {
+-                LOG_ERROR(Common_Filesystem, "Invalid pipeline cache file");
++    Common::UniqueFunction<void, std::ifstream&, std::vector<FileEnvironment>> load_graphics) {
++    const PipelineFileLock cache_lock{filename};
++    if (!cache_lock) {
++        return true;
++    }
++    std::streamoff record_offset{};
++    try {
++        std::ifstream file(filename, std::ios::binary | std::ios::ate);
++        if (!file.is_open()) {
++            return true;
++        }
++        const auto end{file.tellg()};
++        if (end == std::streampos(-1) || !file.seekg(0, std::ios::beg)) {
++            throw PipelineCacheError("cannot seek within pipeline cache");
++        }
++
++        std::array<char, 8> magic_number;
++        u32 cache_version;
++        ReadPipelineValues(file, magic_number, cache_version);
++        if (magic_number != MAGIC_NUMBER || cache_version != expected_cache_version) {
++            file.close();
++            if (Common::FS::RemoveFile(filename)) {
++                if (magic_number != MAGIC_NUMBER) {
++                    LOG_ERROR(Common_Filesystem, "Invalid pipeline cache file");
++                }
++                if (cache_version != expected_cache_version) {
++                    LOG_INFO(Common_Filesystem, "Deleting old pipeline cache");
++                }
++            } else {
++                LOG_ERROR(Common_Filesystem,
++                          "Invalid pipeline cache file and failed to delete it in \"{}\"",
++                          Common::FS::PathToUTF8String(filename));
+             }
+-            if (cache_version != expected_cache_version) {
+-                LOG_INFO(Common_Filesystem, "Deleting old pipeline cache");
++            return true;
++        }
++        while (file.tellg() != end) {
++            if (stop_loading.stop_requested()) {
++                return true;
+             }
+-        } else {
+-            LOG_ERROR(Common_Filesystem,
+-                      "Invalid pipeline cache file and failed to delete it in \"{}\"",
++            record_offset = file.tellg();
++            u32 num_envs{};
++            ReadPipelineValues(file, num_envs);
++            if (num_envs == 0 || num_envs > Maxwell::MaxShaderProgram) {
++                throw PipelineCacheError("invalid pipeline shader count");
++            }
++            std::vector<FileEnvironment> envs(num_envs);
++            for (FileEnvironment& env : envs) {
++                env.Deserialize(file, end);
++            }
++            if (envs.front().ShaderStage() == Shader::Stage::Compute) {
++                if (num_envs != 1) {
++                    throw PipelineCacheError("invalid compute pipeline shader count");
++                }
++                load_compute(file, std::move(envs.front()));
++            } else {
++                load_graphics(file, std::move(envs));
++            }
++            const auto next = file.tellg();
++            if (next == std::streampos(-1) || next > end) {
++                throw PipelineCacheError("pipeline key exceeds the cache file");
++            }
++        }
++        return true;
++
++    } catch (const PipelineCacheError& e) {
++        LOG_WARNING(Common_Filesystem, "Rejected pipeline cache {} at byte {}: {}. Rebuilding on demand",
++                    Common::FS::PathToUTF8String(filename), record_offset, e.what());
++        if (!Common::FS::RemoveFile(filename)) {
++            LOG_ERROR(Common_Filesystem, "Failed to delete pipeline cache file {}",
+                       Common::FS::PathToUTF8String(filename));
+         }
+-        return;
+-    }
+-    while (file.tellg() != end) {
+-        if (stop_loading.stop_requested()) {
+-            return;
+-        }
+-        u32 num_envs{};
+-        file.read(reinterpret_cast<char*>(&num_envs), sizeof(num_envs));
+-        std::vector<FileEnvironment> envs(num_envs);
+-        for (FileEnvironment& env : envs) {
+-            env.Deserialize(file);
+-        }
+-        if (envs.front().ShaderStage() == Shader::Stage::Compute) {
+-            load_compute(file, std::move(envs.front()));
+-        } else {
+-            load_graphics(file, std::move(envs));
+-        }
+-    }
+-
+-} catch (const std::ios_base::failure& e) {
+-    LOG_ERROR(Common_Filesystem, "{}", e.what());
+-    if (!Common::FS::RemoveFile(filename)) {
+-        LOG_ERROR(Common_Filesystem, "Failed to delete pipeline cache file {}",
+-                  Common::FS::PathToUTF8String(filename));
++        return false;
+     }
+ }
+ 
+--- a/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
++++ b/src/video_core/renderer_vulkan/vk_pipeline_cache.cpp
+@@ -6,6 +6,7 @@
+ 
+ #include <algorithm>
+ #include <cstddef>
++#include <cstring>
+ #include <fstream>
+ #include <iostream>
+ #include <memory>
+@@ -591,7 +592,9 @@
+     }
+     const auto load_compute{[&](std::ifstream& file, FileEnvironment env) {
+         ComputePipelineCacheKey key;
+-        file.read(reinterpret_cast<char*>(&key), sizeof(key));
++        if (!file.read(reinterpret_cast<char*>(&key), sizeof(key))) {
++            throw VideoCommon::PipelineCacheError("truncated compute pipeline key");
++        }
+ 
+         workers.QueueWork([this, key, env_ = std::move(env), &state, &callback]() mutable {
+             ShaderPools pools;
+@@ -609,7 +612,10 @@
+     }};
+     const auto load_graphics{[&](std::ifstream& file, std::vector<FileEnvironment> envs) {
+         GraphicsPipelineCacheKey key;
+-        file.read(reinterpret_cast<char*>(&key), sizeof(key));
++        if (!file.read(reinterpret_cast<char*>(&key), sizeof(key))) {
++            throw VideoCommon::PipelineCacheError("truncated graphics pipeline key");
++        }
++        VideoCommon::ValidateCachedGraphicsStages(key.unique_hashes, envs);
+ 
+         if ((key.state.extended_dynamic_state != 0) !=
+                 dynamic_features.has_extended_dynamic_state ||
+@@ -638,7 +644,7 @@
+ 
+         workers.QueueWork([this, key, envs_ = std::move(envs), &state, &callback]() mutable {
+             ShaderPools pools;
+-            boost::container::static_vector<Shader::Environment*, 5> env_ptrs;
++            boost::container::static_vector<Shader::Environment*, Maxwell::MaxShaderProgram> env_ptrs;
+             for (auto& env : envs_) {
+                 env_ptrs.push_back(&env);
+             }
+@@ -656,8 +662,8 @@
+         });
+         ++state.total;
+     }};
+-    VideoCommon::LoadPipelines(stop_loading, pipeline_cache_filename, CACHE_VERSION, load_compute,
+-                               load_graphics);
++    const bool cache_valid = VideoCommon::LoadPipelines(
++        stop_loading, pipeline_cache_filename, CACHE_VERSION, load_compute, load_graphics);
+ 
+     LOG_INFO(Render_Vulkan, "Total Pipeline Count: {}", state.total);
+ 
+@@ -667,6 +673,10 @@
+     lock.unlock();
+ 
+     workers.WaitForRequests(stop_loading);
++    if (!cache_valid) {
++        graphics_cache.clear();
++        compute_cache.clear();
++    }
+ 
+     if (use_vulkan_pipeline_cache) {
+         SerializeVulkanPipelineCache(vulkan_pipeline_cache_filename, vulkan_pipeline_cache,
+@@ -807,6 +817,10 @@
+         std::move(modules), infos);
+ 
+ } catch (const Shader::Exception& exception) {
++    if (!build_in_parallel) {
++        LOG_ERROR(Render_Vulkan, "Cached shader compilation failed: {}", exception.what());
++        return nullptr;
++    }
+     auto hash = key.Hash();
+     size_t env_index{0};
+     for (size_t index = 0; index < Maxwell::MaxShaderProgram; ++index) {
+@@ -927,9 +941,25 @@
+ 
+ void PipelineCache::SerializeVulkanPipelineCache(const std::filesystem::path& filename,
+                                                  const vk::PipelineCache& pipeline_cache,
+-                                                 u32 cache_version) try {
++                                                 u32 cache_version) {
++    const VideoCommon::PipelineFileLock cache_lock{filename};
++    if (!cache_lock) {
++        return;
++    }
++    size_t cache_size = 0;
++    std::vector<char> cache_data;
++    try {
++        if (pipeline_cache) {
++            pipeline_cache.Read(&cache_size, nullptr);
++            cache_data.resize(cache_size);
++            pipeline_cache.Read(&cache_size, cache_data.data());
++        }
++    } catch (const vk::Exception& e) {
++        LOG_WARNING(Render_Vulkan, "Could not retrieve driver pipeline cache data: {}", e.what());
++        return;
++    }
++
+     std::ofstream file(filename, std::ios::binary);
+-    file.exceptions(std::ifstream::failbit);
+     if (!file.is_open()) {
+         LOG_ERROR(Common_Filesystem, "Failed to open Vulkan driver pipeline cache file {}",
+                   Common::FS::PathToUTF8String(filename));
+@@ -937,25 +967,21 @@
+     }
+     file.write(VULKAN_CACHE_MAGIC_NUMBER.data(), VULKAN_CACHE_MAGIC_NUMBER.size())
+         .write(reinterpret_cast<const char*>(&cache_version), sizeof(cache_version));
+-
+-    size_t cache_size = 0;
+-    std::vector<char> cache_data;
+-    if (pipeline_cache) {
+-        pipeline_cache.Read(&cache_size, nullptr);
+-        cache_data.resize(cache_size);
+-        pipeline_cache.Read(&cache_size, cache_data.data());
+-    }
+-    file.write(cache_data.data(), cache_size);
+-
++    if (cache_size > 0) {
++        file.write(cache_data.data(), cache_size);
++    }
++    file.close();
++    if (!file) {
++        LOG_ERROR(Common_Filesystem, "Failed to write Vulkan driver pipeline cache file {}",
++                  Common::FS::PathToUTF8String(filename));
++        if (!Common::FS::RemoveFile(filename)) {
++            LOG_ERROR(Common_Filesystem, "Failed to delete Vulkan driver pipeline cache file {}",
++                      Common::FS::PathToUTF8String(filename));
++        }
++        return;
++    }
+     LOG_INFO(Render_Vulkan, "Vulkan driver pipelines cached at: {}",
+              Common::FS::PathToUTF8String(filename));
+-
+-} catch (const std::ios_base::failure& e) {
+-    LOG_ERROR(Common_Filesystem, "{}", e.what());
+-    if (!Common::FS::RemoveFile(filename)) {
+-        LOG_ERROR(Common_Filesystem, "Failed to delete Vulkan driver pipeline cache file {}",
+-                  Common::FS::PathToUTF8String(filename));
+-    }
+ }
+ 
+ vk::PipelineCache PipelineCache::LoadVulkanPipelineCache(const std::filesystem::path& filename,
+@@ -969,55 +995,65 @@
+             .pInitialData = data};
+         return device.GetLogical().CreatePipelineCache(pipeline_cache_ci);
+     };
+-    try {
+-        std::ifstream file(filename, std::ios::binary | std::ios::ate);
+-        if (!file.is_open()) {
+-            return create_pipeline_cache(0, nullptr);
+-        }
+-        file.exceptions(std::ifstream::failbit);
+-        const auto end{file.tellg()};
+-        file.seekg(0, std::ios::beg);
+-
+-        std::array<char, 8> magic_number;
+-        u32 cache_version;
+-        file.read(magic_number.data(), magic_number.size())
+-            .read(reinterpret_cast<char*>(&cache_version), sizeof(cache_version));
+-        if (magic_number != VULKAN_CACHE_MAGIC_NUMBER || cache_version != expected_cache_version) {
+-            file.close();
+-            if (Common::FS::RemoveFile(filename)) {
+-                if (magic_number != VULKAN_CACHE_MAGIC_NUMBER) {
+-                    LOG_ERROR(Common_Filesystem, "Invalid Vulkan driver pipeline cache file");
+-                }
+-                if (cache_version != expected_cache_version) {
+-                    LOG_INFO(Common_Filesystem, "Deleting old Vulkan driver pipeline cache");
+-                }
+-            } else {
+-                LOG_ERROR(Common_Filesystem,
+-                          "Invalid Vulkan pipeline cache file and failed to delete it in \"{}\"",
+-                          Common::FS::PathToUTF8String(filename));
+-            }
+-            return create_pipeline_cache(0, nullptr);
+-        }
+-
+-        static constexpr size_t header_size = magic_number.size() + sizeof(cache_version);
+-        const size_t cache_size = static_cast<size_t>(end) - header_size;
+-        std::vector<char> cache_data(cache_size);
+-        file.read(cache_data.data(), cache_size);
+-
+-        LOG_INFO(Render_Vulkan,
+-                 "Loaded Vulkan driver pipeline cache: ", Common::FS::PathToUTF8String(filename));
+-
+-        return create_pipeline_cache(cache_size, cache_data.data());
+-
+-    } catch (const std::ios_base::failure& e) {
+-        LOG_ERROR(Common_Filesystem, "{}", e.what());
++    const VideoCommon::PipelineFileLock cache_lock{filename};
++    if (!cache_lock) {
++        return create_pipeline_cache(0, nullptr);
++    }
++    std::ifstream file(filename, std::ios::binary | std::ios::ate);
++    if (!file.is_open()) {
++        return create_pipeline_cache(0, nullptr);
++    }
++    const auto discard = [&](const char* reason) {
++        file.close();
++        LOG_WARNING(Common_Filesystem, "Rejected Vulkan driver pipeline cache {}: {}",
++                    Common::FS::PathToUTF8String(filename), reason);
+         if (!Common::FS::RemoveFile(filename)) {
+             LOG_ERROR(Common_Filesystem, "Failed to delete Vulkan driver pipeline cache file {}",
+                       Common::FS::PathToUTF8String(filename));
+         }
+-
+-        return create_pipeline_cache(0, nullptr);
+-    }
++    };
++    try {
++        const auto end{file.tellg()};
++        std::array<char, 8> magic_number;
++        u32 cache_version;
++        static constexpr size_t header_size = magic_number.size() + sizeof(cache_version);
++        if (end < std::streampos(header_size) || !file.seekg(0, std::ios::beg) ||
++            !file.read(magic_number.data(), magic_number.size()) ||
++            !file.read(reinterpret_cast<char*>(&cache_version), sizeof(cache_version))) {
++            throw VideoCommon::PipelineCacheError("truncated driver cache header");
++        }
++        if (magic_number != VULKAN_CACHE_MAGIC_NUMBER || cache_version != expected_cache_version) {
++            throw VideoCommon::PipelineCacheError("invalid driver cache magic or version");
++        }
++        const size_t cache_size = static_cast<size_t>(end) - header_size;
++        if (cache_size == 0) {
++            return create_pipeline_cache(0, nullptr);
++        }
++        VkPipelineCacheHeaderVersionOne driver_header;
++        static_assert(sizeof(driver_header) == 32);
++        if (cache_size < sizeof(driver_header)) {
++            throw VideoCommon::PipelineCacheError("truncated Vulkan cache payload");
++        }
++        std::vector<char> cache_data(cache_size);
++        if (!file.read(cache_data.data(), cache_size)) {
++            throw VideoCommon::PipelineCacheError("truncated Vulkan cache payload");
++        }
++        std::memcpy(&driver_header, cache_data.data(), sizeof(driver_header));
++        if (driver_header.headerSize != sizeof(driver_header) ||
++            driver_header.headerVersion != VK_PIPELINE_CACHE_HEADER_VERSION_ONE) {
++            throw VideoCommon::PipelineCacheError("invalid Vulkan cache payload header");
++        }
++        auto loaded = create_pipeline_cache(cache_size, cache_data.data());
++        LOG_INFO(Render_Vulkan,
++                 "Loaded Vulkan driver pipeline cache: {}", Common::FS::PathToUTF8String(filename));
++        return loaded;
++
++    } catch (const VideoCommon::PipelineCacheError& e) {
++        discard(e.what());
++    } catch (const vk::Exception& e) {
++        discard(e.what());
++    }
++    return create_pipeline_cache(0, nullptr);
+ }
+ 
+ } // namespace Vulkan
+--- a/src/video_core/renderer_opengl/gl_shader_cache.cpp
++++ b/src/video_core/renderer_opengl/gl_shader_cache.cpp
+@@ -295,7 +295,9 @@
+     }};
+     const auto load_compute{[&](std::ifstream& file, FileEnvironment env) {
+         ComputePipelineKey key;
+-        file.read(reinterpret_cast<char*>(&key), sizeof(key));
++        if (!file.read(reinterpret_cast<char*>(&key), sizeof(key))) {
++            throw VideoCommon::PipelineCacheError("truncated compute pipeline key");
++        }
+         queue_work([this, key, env_ = std::move(env), &state, &callback](Context* ctx) mutable {
+             ctx->pools.ReleaseContents();
+             auto pipeline{CreateComputePipeline(ctx->pools, key, env_, true)};
+@@ -312,9 +314,12 @@
+     }};
+     const auto load_graphics{[&](std::ifstream& file, std::vector<FileEnvironment> envs) {
+         GraphicsPipelineKey key;
+-        file.read(reinterpret_cast<char*>(&key), sizeof(key));
++        if (!file.read(reinterpret_cast<char*>(&key), sizeof(key))) {
++            throw VideoCommon::PipelineCacheError("truncated graphics pipeline key");
++        }
++        VideoCommon::ValidateCachedGraphicsStages(key.unique_hashes, envs);
+         queue_work([this, key, envs_ = std::move(envs), &state, &callback](Context* ctx) mutable {
+-            boost::container::static_vector<Shader::Environment*, 5> env_ptrs;
++            boost::container::static_vector<Shader::Environment*, Maxwell::MaxShaderProgram> env_ptrs;
+             for (auto& env : envs_) {
+                 env_ptrs.push_back(&env);
+             }
+@@ -331,7 +336,8 @@
+         });
+         ++state.total;
+     }};
+-    LoadPipelines(stop_loading, shader_cache_filename, CACHE_VERSION, load_compute, load_graphics);
++    const bool cache_valid =
++        LoadPipelines(stop_loading, shader_cache_filename, CACHE_VERSION, load_compute, load_graphics);
+ 
+     LOG_INFO(Render_OpenGL, "Total Pipeline Count: {}", state.total);
+ 
+@@ -340,12 +346,15 @@
+     state.has_loaded = true;
+     lock.unlock();
+ 
+-    if (strict_context_required) {
+-        return;
+-    }
+-    workers->WaitForRequests(stop_loading);
+-    if (!use_asynchronous_shaders) {
+-        workers.reset();
++    if (!strict_context_required) {
++        workers->WaitForRequests(stop_loading);
++        if (!use_asynchronous_shaders) {
++            workers.reset();
++        }
++    }
++    if (!cache_valid) {
++        graphics_cache.clear();
++        compute_cache.clear();
+     }
+ }
+ 

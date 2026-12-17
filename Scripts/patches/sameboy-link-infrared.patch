@@ -1,0 +1,157 @@
+diff --git a/libretro/libretro.c b/libretro/libretro.c
+index 2cb699e..00d66c9 100644
+--- a/libretro/libretro.c
++++ b/libretro/libretro.c
+@@ -58,6 +58,12 @@ enum audio_out {
+     AUDIO_OUT_BOTH,
+ };
+ 
++enum link_mode {
++    LINK_DISABLED,
++    LINK_CABLE_AND_INFRARED,
++    LINK_INFRARED_ONLY,
++};
++
+ static GB_model_t model[2] = {
+     GB_MODEL_DMG_B,
+     GB_MODEL_DMG_B
+@@ -97,8 +103,7 @@ static unsigned screen_layout = 0;
+ static unsigned audio_out = 0;
+ 
+ static bool geometry_updated = false;
+-static bool link_cable_emulation = false;
+-/*static bool infrared_emulation   = false;*/
++static enum link_mode link_mode = LINK_DISABLED;
+ 
+ static struct {
+     int16_t *data;
+@@ -538,24 +543,28 @@ static struct retro_input_descriptor descriptors_4p[] = {
+ };
+ 
+ 
+-static void set_link_cable_state(bool state)
++static bool infrared_output(GB_gameboy_t *gb)
+ {
+-    if (state && emulated_devices == 2) {
+-        GB_set_serial_transfer_bit_start_callback(&gameboy[0], serial_start1);
+-        GB_set_serial_transfer_bit_end_callback(&gameboy[0], serial_end1);
+-        GB_set_serial_transfer_bit_start_callback(&gameboy[1], serial_start2);
+-        GB_set_serial_transfer_bit_end_callback(&gameboy[1], serial_end2);
+-        GB_set_infrared_callback(&gameboy[0], infrared_callback1);
+-        GB_set_infrared_callback(&gameboy[1], infrared_callback2);
+-    }
+-    else if (!state) {
+-        GB_set_serial_transfer_bit_start_callback(&gameboy[0], NULL);
+-        GB_set_serial_transfer_bit_end_callback(&gameboy[0], NULL);
+-        GB_set_serial_transfer_bit_start_callback(&gameboy[1], NULL);
+-        GB_set_serial_transfer_bit_end_callback(&gameboy[1], NULL);
+-        GB_set_infrared_callback(&gameboy[0], NULL);
+-        GB_set_infrared_callback(&gameboy[1], NULL);
+-    }
++    return gb->cart_ir || (GB_is_cgb(gb) && gb->cgb_mode && (gb->io_registers[GB_IO_RP] & 1));
++}
++
++static void update_link_state(void)
++{
++    if (emulated_devices != 2 || !GB_is_inited(&gameboy[0]) || !GB_is_inited(&gameboy[1])) return;
++
++    const bool cable = link_mode == LINK_CABLE_AND_INFRARED;
++    const bool infrared = link_mode != LINK_DISABLED;
++    GB_set_serial_transfer_bit_start_callback(&gameboy[0], cable ? serial_start1 : NULL);
++    GB_set_serial_transfer_bit_end_callback(&gameboy[0], cable ? serial_end1 : NULL);
++    GB_set_serial_transfer_bit_start_callback(&gameboy[1], cable ? serial_start2 : NULL);
++    GB_set_serial_transfer_bit_end_callback(&gameboy[1], cable ? serial_end2 : NULL);
++    if (!cable) bit_to_send1 = bit_to_send2 = true;
++
++    GB_set_infrared_callback(&gameboy[0], infrared ? infrared_callback1 : NULL);
++    GB_set_infrared_callback(&gameboy[1], infrared ? infrared_callback2 : NULL);
++    // Also synchronize the current LED levels. Reconnecting must work without another edge.
++    GB_set_infrared_input(&gameboy[0], infrared && infrared_output(&gameboy[1]));
++    GB_set_infrared_input(&gameboy[1], infrared && infrared_output(&gameboy[0]));
+ }
+ 
+ static void *vfs_read_boot_rom(const char *path)
+@@ -756,9 +765,7 @@ static void init_for_current_model(unsigned id)
+     if (emulated_devices == 2) {
+         GB_set_vblank_callback(&gameboy[1], (GB_vblank_callback_t) vblank2);
+         GB_set_lcd_status_callback(&gameboy[1], lcd_status_change_2);
+-        if (link_cable_emulation) {
+-            set_link_cable_state(true);
+-        }
++        update_link_state();
+     }
+ 
+     /* Let's be extremely nitpicky about how devices and descriptors are set */
+@@ -983,18 +990,18 @@ static void check_variables()
+         var.key = "sameboy_link";
+         var.value = NULL;
+         if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value) {
+-            bool tmp = link_cable_emulation;
++            enum link_mode previous_mode = link_mode;
+             if (strcmp(var.value, "enabled") == 0) {
+-                link_cable_emulation = true;
++                link_mode = LINK_CABLE_AND_INFRARED;
+             }
+-            else {
+-                link_cable_emulation = false;
++            else if (strcmp(var.value, "infrared") == 0) {
++                link_mode = LINK_INFRARED_ONLY;
+             }
+-            if (link_cable_emulation && link_cable_emulation != tmp) {
+-                set_link_cable_state(true);
++            else {
++                link_mode = LINK_DISABLED;
+             }
+-            else if (!link_cable_emulation && link_cable_emulation != tmp) {
+-                set_link_cable_state(false);
++            if (link_mode != previous_mode) {
++                update_link_state();
+             }
+         }
+ 
+@@ -1347,11 +1354,11 @@ void retro_get_system_info(struct retro_system_info *info)
+ {
+     memset(info, 0, sizeof(*info));
+     info->library_name     = "SameBoy";
++    info->library_version  = GB_VERSION
+ #ifdef GIT_VERSION
+-    info->library_version  = GB_VERSION GIT_VERSION;
+-#else
+-    info->library_version  = GB_VERSION;
++                             GIT_VERSION
+ #endif
++                             "+link-ir1";
+     info->need_fullpath    = false;
+     info->valid_extensions = "gb|gbc";
+ }
+@@ -1430,6 +1437,7 @@ void retro_reset(void)
+         init_for_current_model(i);
+         GB_reset(&gameboy[i]);
+     }
++    update_link_state();
+     
+     if (emulated_devices == 2) {
+         if (GB_get_unmultiplied_clock_rate(&gameboy[0]) != GB_get_unmultiplied_clock_rate(&gameboy[1])) {
+diff --git a/libretro/libretro_core_options.inc b/libretro/libretro_core_options.inc
+index 1c40e94..2431208 100644
+--- a/libretro/libretro_core_options.inc
++++ b/libretro/libretro_core_options.inc
+@@ -266,13 +266,14 @@ struct retro_core_option_v2_definition option_defs_us[] = {
+ 
+     {
+         "sameboy_link",
+-        "System - Link Cable Emulation",
+-        "Link Cable Emulation",
+-        "Enables the emulation of the link cable, allowing communication and exchange of data between two Game Boy systems.",
++        "System - Game Boy Link",
++        "Game Boy Link",
++        "Connects two Game Boy systems with the link cable and infrared, or pairs only the infrared ports.",
+         NULL,
+         "system",
+         {
+-            { "enabled",  "Enabled" },
++            { "enabled",  "Link Cable and Infrared" },
++            { "infrared", "Infrared Only" },
+             { "disabled", "Disabled" },
+             { NULL, NULL },
+         },

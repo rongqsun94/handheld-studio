@@ -1,0 +1,79 @@
+Validate the inserted DS retail cartridge before returning a new console to
+the frontend. Report a load failure when the secure area cannot be decoded.
+
+diff --git a/src/libretro/config/console.cpp b/src/libretro/config/console.cpp
+index 73b7e24..a5f358f 100644
+--- a/src/libretro/config/console.cpp
++++ b/src/libretro/config/console.cpp
+@@ -16,6 +16,7 @@
+ 
+ #include "console.hpp"
+ 
++#include <array>
+ #include <codecvt>
+ #include <memory>
+ #include <optional>
+@@ -255,6 +256,23 @@ MelonDsDs::ConsoleType MelonDsDs::ResolveConsoleType(ConsoleMode mode, const mel
+     }
+ }
+ 
++static void ValidateCartSecureArea(melonDS::NDS& console, const retro::GameInfo* ndsInfo) {
++    using namespace melonDS::NDSCart;
++    const auto* cart = console.GetNDSCart();
++    if (!cart || !HasSecureArea(cart->GetHeader()) || MelonDsDs::LooksLikeHomebrew(cart->GetHeader())) {
++        return;
++    }
++
++    const size_t end = static_cast<size_t>(cart->GetHeader().ARM9ROMOffset) + SecureAreaSize;
++    alignas(uint32_t) std::array<uint8_t, SecureAreaSize> secureArea;
++    if (!ndsInfo || ndsInfo->GetData().size() < end ||
++        !console.NDSCartSlot.DecryptSecureArea(secureArea.data())) {
++        throw MelonDsDs::content_exception(
++            "The Nintendo DS cartridge secure area could not be decoded. "
++            "Check the BIOS files and the cartridge backup.");
++    }
++}
++
+ std::unique_ptr<melonDS::NDS> MelonDsDs::CreateConsole(
+     CoreState& state,
+     const CoreConfig& config,
+@@ -297,6 +315,7 @@ std::unique_ptr<melonDS::NDS> MelonDsDs::CreateConsole(
+         DSiArgs args = GetDSiArgs(config, ndsInfo);
+         unique_ptr<melonDS::DSi> console = std::make_unique<melonDS::DSi>(std::move(args.args), &state);
+         console->SetNDSCart(std::move(args.ndsCart));
++        ValidateCartSecureArea(*console, ndsInfo);
+         return console;
+     }
+     else {
+@@ -304,6 +323,7 @@ std::unique_ptr<melonDS::NDS> MelonDsDs::CreateConsole(
+         // If we're in DS mode...
+         unique_ptr<melonDS::NDS> console = std::make_unique<melonDS::NDS>(std::move(args.args), &state);
+         console->SetNDSCart(std::move(args.ndsCart));
++        ValidateCartSecureArea(*console, ndsInfo);
+         console->SetGBACart(std::move(args.gbaCart));
+         return console;
+     }
+@@ -414,12 +434,10 @@ static MelonDsDs::NDSArgs MelonDsDs::GetNdsArgs(
+ 
+     if (ndsInfo) {
+         ndsargs.ndsCart = LoadNdsCart(config, *ndsInfo);
+-        const uint8_t* romdata = ndsargs.ndsCart->GetROM();
+-        const NDSHeader &header = ndsargs.ndsCart->GetHeader();
+-
+-        bool romDecrypted = (*(uint32_t*)&romdata[header.ARM9ROMOffset] == 0xE7FFDEFF && *(uint32_t*)&romdata[header.ARM9ROMOffset + 0x10] != 0xE7FFDEFF);
+-        if (!header.IsHomebrew() && !romDecrypted && !(bios7Loaded && bios9Loaded)) {
+-            // If this is an encrypted retail ROM but we aren't using the native BIOS...
++        const auto& cart = *ndsargs.ndsCart;
++        const auto& header = cart.GetHeader();
++        if (melonDS::NDSCart::HasSecureArea(header) && !LooksLikeHomebrew(header) &&
++            !melonDS::NDSCart::HasPlainSecureArea(cart) && !(bios7Loaded && bios9Loaded)) {
+             throw encrypted_rom_exception();
+         }
+     }
+@@ -1555,4 +1573,4 @@ static optional<melonDS::FATStorage> MelonDsDs::LoadDSiSDCardImage(const CoreCon
+         config.DsiSdReadOnly(),
+         config.DsiSdFolderSync() ? make_optional(string(config.DsiSdFolderPath())) : nullopt
+     );
+-}
+\ No newline at end of file
++}

@@ -1,0 +1,79 @@
+Allow the frontend to select wall-clock synchronization during a loaded DS
+session and suspend it while running deterministic input or rewind frames.
+The RTC is still serialized by melonDS and uses its existing scheduler.
+
+diff --git a/src/libretro/core/core.cpp b/src/libretro/core/core.cpp
+index df32f07..6a986e5 100644
+--- a/src/libretro/core/core.cpp
++++ b/src/libretro/core/core.cpp
+@@ -127,6 +127,8 @@ retro_system_av_info MelonDsDs::CoreState::GetSystemAvInfo() const noexcept {
+ }
+ 
+ void MelonDsDs::CoreState::UnloadGame() noexcept {
++    _hostClockOverride.reset();
++
+     // Just in case the frontend forgets to stop the rumbling
+     _inputState.StopRumble();
+ 
+@@ -237,7 +239,7 @@ void MelonDsDs::CoreState::Run() noexcept {
+             _renderState.RequestRefresh();
+         }
+ 
+-        if (_syncClock) {
++        if (_hostClockOverride.value_or(_syncClock)) {
+             SetConsoleTime(nds, LocalTime());
+         }
+ 
+@@ -284,6 +286,16 @@ void MelonDsDs::CoreState::Run() noexcept {
+     }
+ }
+ 
++bool MelonDsDs::CoreState::SetHostClock(bool enabled) noexcept {
++    if (!Console || _messageScreen) {
++        return false;
++    }
++
++    // A frontend can suspend synchronization while running a restored timeline.
++    _hostClockOverride = enabled;
++    return true;
++}
++
+ void MelonDsDs::CoreState::Reset() {
+     ZoneScopedN(TracyFunction);
+ 
+diff --git a/src/libretro/core/core.hpp b/src/libretro/core/core.hpp
+index bb52319..6f6ef1f 100644
+--- a/src/libretro/core/core.hpp
++++ b/src/libretro/core/core.hpp
+@@ -75,6 +75,7 @@ namespace MelonDsDs {
+ 
+         [[nodiscard]] retro_system_av_info GetSystemAvInfo() const noexcept;
+         [[gnu::hot]] void Run() noexcept;
++        bool SetHostClock(bool enabled) noexcept;
+         void Reset();
+         size_t SerializeSize() const noexcept;
+         [[gnu::hot]] bool Serialize(std::span<std::byte> data) const noexcept;
+@@ -181,6 +182,7 @@ namespace MelonDsDs {
+         std::optional<int> _timeToFirmwareFlush = std::nullopt;
+         mutable std::optional<size_t> _savestateSize = std::nullopt;
+         bool _syncClock = false;
++        std::optional<bool> _hostClockOverride;
+         std::unique_ptr<error::ErrorScreen> _messageScreen = nullptr;
+         // TODO: Switch to compile time regular expressions (see https://compile-time.re)
+         std::regex _cheatSyntax { "^\\s*[0-9A-Fa-f]{8}([+\\s-]*[0-9A-Fa-f]{8})*$", REGEX_OPTIONS };
+diff --git a/src/libretro/libretro.cpp b/src/libretro/libretro.cpp
+index b56f23a..32b8183 100644
+--- a/src/libretro/libretro.cpp
++++ b/src/libretro/libretro.cpp
+@@ -119,6 +119,11 @@ PUBLIC_SYMBOL [[gnu::hot]] void retro_run(void) {
+     FrameMark;
+ }
+ 
++extern "C" RETRO_API bool retro_melonds_set_host_clock(bool enabled) {
++    auto& core = MelonDsDs::Core;
++    return core.IsInitialized() && core.SetHostClock(enabled);
++}
++
+ PUBLIC_SYMBOL void retro_unload_game(void) {
+     ZoneScopedN(TracyFunction);
+     using MelonDsDs::Core;

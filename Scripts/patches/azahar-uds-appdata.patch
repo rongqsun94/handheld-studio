@@ -1,0 +1,13 @@
+diff --git a/src/core/hle/service/nwm/nwm_uds.cpp b/src/core/hle/service/nwm/nwm_uds.cpp
+--- a/src/core/hle/service/nwm/nwm_uds.cpp
++++ b/src/core/hle/service/nwm/nwm_uds.cpp
+@@ -1537,7 +1537,8 @@ void NWM_UDS::GetApplicationData(Kernel::HLERequestContext& ctx) {
+         return;
+     }
+ 
+-    rb.Push(appdata_size);
++    // The guest reads the length as a full IPC word.
++    rb.Push<u32>(appdata_size);
+     std::vector<u8> appdata(appdata_size);
+     std::memcpy(appdata.data(), network_info.application_data.data(), appdata_size);
+     rb.PushStaticBuffer(std::move(appdata), 0);

@@ -1,0 +1,423 @@
+--- a/externals/dds-ktx/dds-ktx.h
++++ b/externals/dds-ktx/dds-ktx.h
+@@ -919,6 +919,9 @@
+         ddsktx__err(err, "ktx: big-endian format is not supported");
+     }
+ 
++    if (header.metadata_size > (uint32_t)(r.total - r.offset)) {
++        ddsktx__err(err, "ktx: truncated metadata");
++    }
+     tc->metadata_offset = r.offset;
+     tc->metadata_size = (int)header.metadata_size;
+     r.offset += (int)header.metadata_size;
+@@ -994,7 +997,9 @@
+         header.pixel_format.fourcc == DDSKTX__DDS_DX10)
+     {
+         ddsktx__dds_header_dxgi dxgi_header;
+-        ddsktx__read(&r, &dxgi_header, sizeof(dxgi_header));
++        if (ddsktx__read(&r, &dxgi_header, sizeof(dxgi_header)) != sizeof(dxgi_header)) {
++            ddsktx__err(err, "dds: truncated DX10 header");
++        }
+         dxgi_format = dxgi_header.dxgi_format;
+         array_size = dxgi_header.array_size;
+     }
+@@ -1096,6 +1101,8 @@
+     const ddsktx__block_info* binfo = &k__block_info[format];
+     const int bpp          = binfo->bpp;
+     const int block_size   = binfo->block_size;
++    const int block_width  = binfo->block_width;
++    const int block_height = binfo->block_height;
+     const int min_block_x  = binfo->min_block_x;
+     const int min_block_y  = binfo->min_block_y;
+ 
+@@ -1125,10 +1132,10 @@
+                     int row_bytes, mip_size;
+                     
+                     if (format < _DDSKTX_FORMAT_COMPRESSED) {
+-                        int num_blocks_wide = width > 0 ? ddsktx__max(1, (width + 3)/4) : 0;
++                        int num_blocks_wide = width > 0 ? (width + block_width - 1)/block_width : 0;
+                         num_blocks_wide = ddsktx__max(min_block_x, num_blocks_wide);
+ 
+-                        int num_blocks_high = height > 0 ? ddsktx__max(1, (height + 3)/4) : 0;
++                        int num_blocks_high = height > 0 ? (height + block_height - 1)/block_height : 0;
+                         num_blocks_high = ddsktx__max(min_block_y, num_blocks_high);
+ 
+                         row_bytes = num_blocks_wide * block_size;
+@@ -1174,10 +1181,10 @@
+             int row_bytes, mip_size;
+ 
+             if (format < _DDSKTX_FORMAT_COMPRESSED) {
+-                int num_blocks_wide = width > 0 ? ddsktx__max(1, (width + 3)/4) : 0;
++                int num_blocks_wide = width > 0 ? (width + block_width - 1)/block_width : 0;
+                 num_blocks_wide = ddsktx__max(min_block_x, num_blocks_wide);
+ 
+-                int num_blocks_high = height > 0 ? ddsktx__max(1, (height + 3)/4) : 0;
++                int num_blocks_high = height > 0 ? (height + block_height - 1)/block_height : 0;
+                 num_blocks_high = ddsktx__max(min_block_y, num_blocks_high);
+ 
+                 row_bytes = num_blocks_wide * block_size;
+@@ -1189,8 +1196,10 @@
+             }
+ 
+             int image_size;
+-            ddsktx__read(&r, &image_size, sizeof(image_size)); 
+-            ddsktx_assert(image_size == (mip_size*num_faces*num_slices) && "image size mismatch");
++            if (ddsktx__read(&r, &image_size, sizeof(image_size)) != sizeof(image_size) ||
++                image_size < mip_size || image_size > r.total - r.offset) {
++                return;
++            }
+ 
+             for (int layer = 0, num_layers = tc->num_layers; layer < num_layers; layer++) {
+                 for (int face = 0; face < num_faces; face++) {
+--- a/src/citra_libretro/environment.cpp
++++ b/src/citra_libretro/environment.cpp
+@@ -267,7 +267,7 @@
+ void retro_get_system_info(struct retro_system_info* info) {
+     memset(info, 0, sizeof(*info));
+     info->library_name = "Azahar";
+-    info->library_version = "2127.1.1+state-workers1+save-roots1+camera1+stereo1+vk1";
++    info->library_version = "2127.1.1+state-workers1+save-roots1+camera1+stereo1+vk1+textures1";
+     info->need_fullpath = true;
+     info->valid_extensions = "3ds|3dsx|app|axf|bcci|bcxi|cci|cxi|elf|z3dsx|zcci|zcxi";
+ }
+--- a/src/core/frontend/image_interface.cpp
++++ b/src/core/frontend/image_interface.cpp
+@@ -4,6 +4,7 @@
+ 
+ #define DDSKTX_IMPLEMENT
+ #include <dds-ktx.h>
++#include <limits>
+ #include <lodepng.h>
+ #include "common/file_util.h"
+ #include "common/logging/log.h"
+@@ -11,8 +12,21 @@
+ 
+ namespace Frontend {
+ 
++namespace {
++constexpr int MaxTextureDimension = 16384;
++// The Vulkan texture staging buffer must hold a full decoded mip.
++constexpr int MaxTextureBytes = 512 * 1024 * 1024;
++}
++
+ bool ImageInterface::DecodePNG(std::vector<u8>& dst, u32& width, u32& height,
+                                std::span<const u8> src) {
++    lodepng::State state;
++    if (lodepng_inspect(&width, &height, &state, src.data(), src.size()) != 0 ||
++        width > MaxTextureDimension || height > MaxTextureDimension ||
++        static_cast<u64>(width) * height * 4 > MaxTextureBytes) {
++        LOG_ERROR(Frontend, "Invalid PNG texture header or dimensions");
++        return false;
++    }
+     const u32 lodepng_ret = lodepng::decode(dst, width, height, src.data(), src.size());
+     if (lodepng_ret) {
+         LOG_ERROR(Frontend, "Failed to decode because {}", lodepng_error_text(lodepng_ret));
+@@ -23,23 +37,39 @@
+ 
+ bool ImageInterface::DecodeDDS(std::vector<u8>& dst, u32& width, u32& height, ddsktx_format& format,
+                                std::span<const u8> src) {
++    if (src.empty() || src.size() > std::numeric_limits<int>::max()) {
++        return false;
++    }
+     ddsktx_texture_info tc{};
+     const int size = static_cast<int>(src.size());
+-
+-    if (!ddsktx_parse(&tc, src.data(), size, nullptr)) {
+-        LOG_ERROR(Frontend, "Failed to decode");
++    if (!ddsktx_parse(&tc, src.data(), size, nullptr) ||
++        tc.width <= 0 || tc.width > MaxTextureDimension ||
++        tc.height <= 0 || tc.height > MaxTextureDimension ||
++        tc.data_offset < 0 || tc.data_offset >= size || tc.num_mips <= 0 ||
++        tc.format == _DDSKTX_FORMAT_COMPRESSED || tc.format >= _DDSKTX_FORMAT_COUNT ||
++        ((tc.flags & DDSKTX_TEXTURE_FLAG_CUBEMAP) && tc.depth > 1)) {
++        LOG_ERROR(Frontend, "Invalid DDS or KTX texture header");
+         return false;
+     }
++
++    const int header_size = (tc.flags & DDSKTX_TEXTURE_FLAG_KTX) ? sizeof(u32) : 0;
++    const int remaining = size - tc.data_offset;
++    if (remaining <= header_size) {
++        return false;
++    }
++    ddsktx_sub_data sub_data{};
++    ddsktx_get_sub(&tc, &sub_data, src.data(), size, 0, 0, 0);
++    if (!sub_data.buff || sub_data.size_bytes <= 0 || sub_data.size_bytes > MaxTextureBytes ||
++        sub_data.size_bytes > remaining - header_size) {
++        LOG_ERROR(Frontend, "Invalid DDS or KTX texture payload");
++        return false;
++    }
++
+     width = tc.width;
+     height = tc.height;
+     format = tc.format;
+-
+-    ddsktx_sub_data sub_data{};
+-    ddsktx_get_sub(&tc, &sub_data, src.data(), size, 0, 0, 0);
+-
+     dst.resize(sub_data.size_bytes);
+     std::memcpy(dst.data(), sub_data.buff, sub_data.size_bytes);
+-
+     return true;
+ }
+ 
+--- a/src/video_core/custom_textures/custom_tex_manager.cpp
++++ b/src/video_core/custom_textures/custom_tex_manager.cpp
+@@ -2,6 +2,7 @@
+ // Licensed under GPLv2 or any later version
+ // Refer to the misc/licenses/gplv2.txt file included.
+ 
++#include <charconv>
+ #include <json.hpp>
+ #include "common/file_util.h"
+ #include "common/literals.h"
+@@ -124,7 +125,7 @@
+ 
+ bool CustomTexManager::ParseFilename(const FileUtil::FSTEntry& file, CustomTexture* texture) {
+     auto parts = Common::SplitString(file.virtualName, '.');
+-    if (parts.size() > 3) {
++    if (parts.size() < 2 || parts.size() > 3) {
+         LOG_ERROR(Render, "Invalid filename {}, ignoring", file.virtualName);
+         return false;
+     }
+@@ -299,7 +300,10 @@
+ bool CustomTexManager::Decode(Material* material, std::function<bool()>&& upload) {
+     if (!async_custom_loading) {
+         material->LoadFromDisk(flip_png_files);
+-        return upload();
++        return material->IsDecoded() && upload();
++    }
++    if (material->IsFailed()) {
++        return false;
+     }
+     if (material->IsUnloaded()) {
+         material->state = DecodeState::Pending;
+@@ -327,13 +331,22 @@
+     }
+     std::string config(config_file.GetSize(), '\0');
+     const std::size_t read_size = config_file.ReadBytes(config.data(), config.size());
+-    if (!read_size) {
+-        return false;
+-    }
+-
+-    nlohmann::json json = nlohmann::json::parse(config, nullptr, false, true);
+-
+-    const auto& options = json["options"];
++    if (read_size != config.size() || read_size == 0) {
++        return false;
++    }
++
++    const nlohmann::json json = nlohmann::json::parse(config, nullptr, false, true);
++    if (!json.is_object() || !json.contains("options")) {
++        LOG_ERROR(Render, "Invalid texture pack config {}", config_path);
++        return false;
++    }
++    const auto& options = json.at("options");
++    for (const char* key : {"skip_mipmap", "flip_png_files", "use_new_hash"}) {
++        if (!options.contains(key) || !options.at(key).is_boolean()) {
++            LOG_ERROR(Render, "Invalid option {} in {}", key, config_path);
++            return false;
++        }
++    }
+     skip_mipmap = options["skip_mipmap"].get<bool>();
+     flip_png_files = options["flip_png_files"].get<bool>();
+     use_new_hash = options["use_new_hash"].get<bool>();
+@@ -342,11 +355,19 @@
+         return true;
+     }
+ 
+-    const auto& textures = json["textures"];
+-    for (const auto& material : textures.items()) {
+-        std::size_t idx{};
+-        const u64 hash = std::stoull(material.key(), &idx, 16);
+-        if (!idx) {
++    const auto textures = json.find("textures");
++    if (textures == json.end() || !textures->is_object()) {
++        return true;
++    }
++    for (const auto& material : textures->items()) {
++        std::string_view key = material.key();
++        if (key.starts_with("0x") || key.starts_with("0X")) {
++            key.remove_prefix(2);
++        }
++        u64 hash{};
++        const auto end = key.data() + key.size();
++        const auto result = std::from_chars(key.data(), end, hash, 16);
++        if (result.ec != std::errc{} || result.ptr != end) {
+             LOG_ERROR(Render, "Key {} is invalid, skipping", material.key());
+             continue;
+         }
+@@ -355,14 +376,15 @@
+             auto [it, new_hash] = path_to_hash_map.try_emplace(filename);
+             it->second.push_back(hash);
+         };
+-        const auto value = material.value();
++        const auto& value = material.value();
+         if (value.is_string()) {
+             const auto file = value.get<std::string>();
+             parse(file);
+         } else if (value.is_array()) {
+-            const auto files = value.get<std::vector<std::string>>();
+-            for (const std::string& file : files) {
+-                parse(file);
++            for (const auto& file : value) {
++                if (file.is_string()) {
++                    parse(file.get_ref<const std::string&>());
++                }
+             }
+         } else {
+             LOG_ERROR(Render, "Material with key {} is invalid", material.key());
+--- a/src/video_core/custom_textures/material.cpp
++++ b/src/video_core/custom_textures/material.cpp
+@@ -32,7 +32,7 @@
+         return CustomPixelFormat::ASTC8;
+     default:
+         LOG_ERROR(Common, "Unknown dds/ktx pixel format {}", format);
+-        return CustomPixelFormat::RGBA8;
++        return CustomPixelFormat::Invalid;
+     }
+ }
+ 
+@@ -54,64 +54,85 @@
+ 
+ CustomTexture::~CustomTexture() = default;
+ 
+-void CustomTexture::LoadFromDisk(bool flip_png) {
++bool CustomTexture::LoadFromDisk(bool flip_png) {
+     std::scoped_lock lock{decode_mutex};
+-    if (IsLoaded()) {
+-        return;
++    if (!data.empty()) {
++        return true;
+     }
+ 
+     FileUtil::IOFile file{path, "rb"};
+-    std::vector<u8> input(file.GetSize());
++    const auto size = file.GetSize();
++    if (!file.IsOpen() || size == 0 || size > std::numeric_limits<int>::max()) {
++        LOG_ERROR(Render, "Unable to read custom texture: {}", path);
++        return false;
++    }
++    std::vector<u8> input(size);
+     if (file.ReadBytes(input.data(), input.size()) != input.size()) {
+-        LOG_CRITICAL(Render, "Failed to open custom texture: {}", path);
+-        return;
++        LOG_ERROR(Render, "Unable to read custom texture: {}", path);
++        return false;
+     }
++
++    bool decoded = false;
+     switch (file_format) {
+     case CustomFileFormat::PNG:
+-        LoadPNG(input, flip_png);
++        decoded = LoadPNG(input, flip_png);
+         break;
+     case CustomFileFormat::DDS:
+     case CustomFileFormat::KTX:
+-        LoadDDS(input);
++        decoded = LoadDDS(input);
+         break;
+     default:
+         LOG_ERROR(Render, "Unknown file format {}", file_format);
+     }
++    if (!decoded || width == 0 || height == 0 || data.empty()) {
++        data.clear();
++        return false;
++    }
++    return true;
+ }
+ 
+-void CustomTexture::LoadPNG(std::span<const u8> input, bool flip_png) {
+-    if (!image_interface.DecodePNG(data, width, height, input)) {
+-        LOG_ERROR(Render, "Failed to decode png: {}", path);
+-        return;
++bool CustomTexture::LoadPNG(std::span<const u8> input, bool flip_png) {
++    if (!image_interface.DecodePNG(data, width, height, input) ||
++        data.size() != static_cast<std::size_t>(width) * height * 4) {
++        LOG_ERROR(Render, "Failed to decode PNG: {}", path);
++        return false;
+     }
+     if (flip_png) {
+         Common::FlipRGBA8Texture(data, width, height);
+     }
+     format = CustomPixelFormat::RGBA8;
++    return true;
+ }
+ 
+-void CustomTexture::LoadDDS(std::span<const u8> input) {
++bool CustomTexture::LoadDDS(std::span<const u8> input) {
+     ddsktx_format dds_format{};
+-    image_interface.DecodeDDS(data, width, height, dds_format, input);
++    if (!image_interface.DecodeDDS(data, width, height, dds_format, input)) {
++        LOG_ERROR(Render, "Failed to decode DDS or KTX: {}", path);
++        return false;
++    }
+     format = ToCustomPixelFormat(dds_format);
++    return format != CustomPixelFormat::Invalid;
+ }
+ 
+ void Material::LoadFromDisk(bool flip_png) noexcept {
+-    if (IsDecoded()) {
++    if (IsDecoded() || IsFailed()) {
+         return;
+-    }
+-    for (CustomTexture* const texture : textures) {
+-        if (!texture || texture->IsLoaded()) {
+-            continue;
+-        }
+-        texture->LoadFromDisk(flip_png);
+-        size += texture->data.size();
+-        LOG_DEBUG(Render, "Loading {} map {}", MapTypeName(texture->type), texture->path);
+     }
+     if (!textures[0]) {
+         LOG_ERROR(Render, "Unable to create material without color texture!");
+         state = DecodeState::Failed;
+         return;
++    }
++    for (CustomTexture* const texture : textures) {
++        if (!texture) {
++            continue;
++        }
++        if (!texture->LoadFromDisk(flip_png)) {
++            state = DecodeState::Failed;
++            return;
++        }
++        size += texture->data.size();
++        LOG_DEBUG(Render, "Loaded {} map {}", MapTypeName(texture->type), texture->path);
+     }
+     width = textures[0]->width;
+     height = textures[0]->height;
+--- a/src/video_core/custom_textures/material.h
++++ b/src/video_core/custom_textures/material.h
+@@ -37,26 +37,22 @@
+     explicit CustomTexture(Frontend::ImageInterface& image_interface);
+     ~CustomTexture();
+ 
+-    void LoadFromDisk(bool flip_png);
++    bool LoadFromDisk(bool flip_png);
+ 
+     [[nodiscard]] bool IsParsed() const noexcept {
+         return file_format != CustomFileFormat::None && !hashes.empty();
+     }
+ 
+-    [[nodiscard]] bool IsLoaded() const noexcept {
+-        return !data.empty();
+-    }
++private:
++    bool LoadPNG(std::span<const u8> input, bool flip_png);
+ 
+-private:
+-    void LoadPNG(std::span<const u8> input, bool flip_png);
+-
+-    void LoadDDS(std::span<const u8> input);
++    bool LoadDDS(std::span<const u8> input);
+ 
+ public:
+     Frontend::ImageInterface& image_interface;
+     std::string path;
+-    u32 width;
+-    u32 height;
++    u32 width{};
++    u32 height{};
+     std::vector<u64> hashes;
+     std::mutex decode_mutex;
+     CustomPixelFormat format;

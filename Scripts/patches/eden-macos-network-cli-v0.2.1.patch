@@ -1,0 +1,28 @@
+--- a/src/yuzu_cmd/yuzu.cpp
++++ b/src/yuzu_cmd/yuzu.cpp
+@@ -14,6 +14,7 @@
+ #include "common/detached_tasks.h"
+ #include "common/logging.h"
+ #include "common/scm_rev.h"
++#include "common/scope_exit.h"
+ #include "common/settings.h"
+ #include "common/string_util.h"
+ #include "core/core.h"
+@@ -338,8 +339,17 @@
+ 
+     if (filepath.empty()) {
+         LOG_CRITICAL(Frontend, "Failed to load ROM: No ROM specified");
++        return -1;
++    }
++
++    if (use_multiplayer && !Network::Init()) {
+         return -1;
+     }
++    SCOPE_EXIT {
++        if (use_multiplayer) {
++            Network::Shutdown();
++        }
++    };
+ 
+     Core::System system{};
+     system.Initialize();

@@ -1,0 +1,217 @@
+--- a/src/frontend/qt_sdl/CLI.h
++++ b/src/frontend/qt_sdl/CLI.h
+@@ -28,6 +28,7 @@
+ 
+ struct CommandLineOptions
+ {
++    QString handheldProfile;
+     std::optional<QString> dsRomPath;
+     std::optional<QString> dsRomArchivePath;
+     std::optional<QString> gbaRomPath;
+--- a/src/frontend/qt_sdl/CLI.cpp
++++ b/src/frontend/qt_sdl/CLI.cpp
+@@ -37,6 +37,8 @@
+ {
+     QCommandLineParser parser;
+     parser.addHelpOption();
++    const QCommandLineOption handheldProfile("handheld-profile", "Use an isolated Handheld Studio DSi profile.", "directory");
++    parser.addOption(handheldProfile);
+ 
+     parser.addPositionalArgument("nds", "Nintendo DS ROM (or an archive file which contains it) to load into Slot-1");
+     parser.addPositionalArgument("gba", "GBA ROM (or an archive file which contains it) to load into Slot-2");
+@@ -53,6 +55,7 @@
+ 
+     CommandLineOptions* options = new CommandLineOptions;
+ 
++    options->handheldProfile = parser.value(handheldProfile);
+     options->fullscreen = parser.isSet("fullscreen");
+ 
+     QStringList posargs = parser.positionalArguments();
+--- a/src/frontend/qt_sdl/main.cpp
++++ b/src/frontend/qt_sdl/main.cpp
+@@ -23,11 +23,15 @@
+ 
+ #include <optional>
+ #include <string>
++#include <memory>
+ 
+ #include <QApplication>
+ #include <QStyle>
+ #include <QMessageBox>
+ #include <QMenuBar>
++#include <QDir>
++#include <QFileInfo>
++#include <QFile>
+ #include <QFileDialog>
+ #include <QInputDialog>
+ #include <QPainter>
+@@ -35,12 +39,14 @@
+ #include <QMimeData>
+ #include <QVector>
+ #include <QCommandLineParser>
+-#include <QStandardPaths>
+ #ifndef _WIN32
+ #include <QGuiApplication>
+ #include <QSocketNotifier>
+ #include <unistd.h>
+ #include <sys/socket.h>
++#include <sys/file.h>
++#include <sys/stat.h>
++#include <fcntl.h>
+ #include <csignal>
+ #endif
+ 
+@@ -177,42 +183,58 @@
+ }
+ 
+ 
+-void pathInit()
+-{
+-    // First, check for the portable directory next to the executable.
+-    QString appdirpath = QCoreApplication::applicationDirPath();
+-    QString portablepath = appdirpath + QDir::separator() + "portable";
+-
+-#if defined(__APPLE__)
+-    // On Apple platforms we may need to navigate outside an app bundle.
+-    // The executable directory would be "melonDS.app/Contents/MacOS", so we need to go a total of three steps up.
+-    QDir bundledir(appdirpath);
+-    if (bundledir.cd("..") && bundledir.cd("..") && bundledir.dirName().endsWith(".app") && bundledir.cd(".."))
+-    {
+-        portablepath = bundledir.absolutePath() + QDir::separator() + "portable";
+-    }
+-#endif
+-
+-    QDir portabledir(portablepath);
+-    if (portabledir.exists())
+-    {
+-        emuDirectory = portabledir.absolutePath();
+-    }
+-    else
+-    {
+-        // If no overrides are specified, use the default path.
+-#if defined(__WIN32__) && defined(WIN32_PORTABLE)
+-        emuDirectory = appdirpath;
+-#else
+-        QString confdir;
+-        QDir config(QStandardPaths::writableLocation(QStandardPaths::ConfigLocation));
+-        config.mkdir("melonDS");
+-        confdir = config.absolutePath() + QDir::separator() + "melonDS";
+-        emuDirectory = confdir;
+-#endif
+-    }
+-}
+-
++class HandheldProfile
++{
++public:
++    ~HandheldProfile()
++    {
++        if (lockFd >= 0) close(lockFd);
++    }
++
++    bool open(const QString& path)
++    {
++        if (path.isEmpty() || !QDir::isAbsolutePath(path) || !QFileInfo(path).isDir())
++        {
++            fputs("melonDS DSi requires --handheld-profile with an existing absolute directory.\n", stderr);
++            return false;
++        }
++
++        const QString resolved = QFileInfo(path).canonicalFilePath();
++        if (resolved.isEmpty()) return false;
++        const QDir directory(resolved);
++        const QByteArray lockPath = QFile::encodeName(directory.filePath(".link.lock"));
++        lockFd = ::open(lockPath.constData(), O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW, 0600);
++        struct stat entry{};
++        if (lockFd < 0 || fstat(lockFd, &entry) != 0 || !S_ISREG(entry.st_mode) ||
++            flock(lockFd, LOCK_EX | LOCK_NB) != 0)
++        {
++            fputs("The Handheld Studio DSi profile is in use or its lock cannot be opened.\n", stderr);
++            return false;
++        }
++
++        const QFileInfo config(directory.filePath("melonDS.toml"));
++        if (config.isSymLink() || (config.exists() && !config.isFile()))
++        {
++            fputs("The Handheld Studio DSi profile configuration must be a regular file.\n", stderr);
++            return false;
++        }
++        for (const QString& name : {QString("Saves"), QString("States"), QString("Cheats")})
++        {
++            const QFileInfo item(directory.filePath(name));
++            if (item.isSymLink() || (item.exists() ? !item.isDir() : !directory.mkdir(name)))
++            {
++                fputs("The Handheld Studio DSi profile needs writable save directories.\n", stderr);
++                return false;
++            }
++        }
++
++        emuDirectory = directory.absolutePath();
++        return true;
++    }
++
++private:
++    int lockFd = -1;
++};
+ 
+ void setMPInterface(MPInterfaceType type)
+ {
+@@ -327,9 +349,10 @@
+         printf("did you just call me a derp???\n");
+ 
+     MelonApplication melon(argc, argv);
+-    pathInit();
+-
+-    CLI::CommandLineOptions* options = CLI::ManageArgs(melon);
++    melon.setApplicationName(QStringLiteral("melonDS DSi"));
++    auto options = std::unique_ptr<CLI::CommandLineOptions>(CLI::ManageArgs(melon));
++    HandheldProfile handheldProfile;
++    if (!handheldProfile.open(options->handheldProfile)) return 2;
+ 
+     // http://stackoverflow.com/questions/14543333/joystick-wont-work-using-sdl
+     SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS, "1");
+@@ -364,9 +387,21 @@
+     SDL_EnableScreenSaver(); SDL_DisableScreenSaver();
+ 
+     if (!Config::Load())
+-        QMessageBox::critical(nullptr,
+-                              "melonDS",
+-                              "Unable to write to config.\nPlease check the write permissions of the folder you placed melonDS in.");
++    {
++        fputs("Unable to load the Handheld Studio DSi profile configuration.\n", stderr);
++        return 2;
++    }
++
++    auto global = Config::GetGlobalTable();
++    global.SetInt("Emu.ConsoleType", 1);
++    global.SetBool("Emu.DirectBoot", true);
++    auto local = Config::GetLocalTable(0);
++    const QDir profileDir(emuDirectory);
++    local.SetQString("SaveFilePath", profileDir.filePath("Saves"));
++    local.SetQString("SavestatePath", profileDir.filePath("States"));
++    local.SetQString("CheatFilePath", profileDir.filePath("Cheats"));
++    fprintf(stdout, "Handheld Studio DSi profile engaged (+handheld-dsi1).\n");
++    fflush(stdout);
+ 
+     camStarted[0] = false;
+     camStarted[1] = false;
+@@ -426,8 +461,6 @@
+ 
+     int ret = melon.exec();
+ 
+-    delete options;
+-
+     // if we get here, all the existing emu instances should have been deleted already
+     // but with this we make extra sure they are all deleted
+     deleteAllEmuInstances();
+--- a/src/frontend/qt_sdl/Config.cpp
++++ b/src/frontend/qt_sdl/Config.cpp
+@@ -64,7 +64,7 @@
+     {"MP.AudioMode", 1},
+     {"MP.RecvTimeout", 25},
+     {"Instance*.Audio.Volume", 256},
+-    {"Mic.InputType", 1},
++    {"Mic.InputType", micInputType_Silence},
+     {"Mouse.HideSeconds", 5},
+     {"Instance*.DSi.Battery.Level", 0xF},
+ #ifdef GDBSTUB_ENABLED

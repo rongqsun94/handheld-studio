@@ -1,0 +1,222 @@
+Apply desktop mGBA Flash1M RTC trailers in the libretro core.
+
+The battery decoder and on-disk format are shared with the desktop implementation.
+
+diff --git a/include/mgba/internal/gba/savedata.h b/include/mgba/internal/gba/savedata.h
+index 6227be2..70794db 100644
+--- a/include/mgba/internal/gba/savedata.h
++++ b/include/mgba/internal/gba/savedata.h
+@@ -119,6 +119,7 @@ void GBASavedataClean(struct GBASavedata* savedata, uint32_t frameCount);
+ 
+ void GBASavedataRTCRead(struct GBASavedata* savedata);
+ void GBASavedataRTCWrite(struct GBASavedata* savedata);
++bool GBASavedataRTCApply(struct GBASavedata* savedata, const uint8_t* bytes, size_t size);
+ 
+ struct GBASerializedState;
+ void GBASavedataSerialize(const struct GBASavedata* savedata, struct GBASerializedState* state);
+diff --git a/src/gba/savedata.c b/src/gba/savedata.c
+index fdafa5b..30be2c8 100644
+--- a/src/gba/savedata.c
++++ b/src/gba/savedata.c
+@@ -641,29 +641,16 @@ static uint8_t _unBCD(uint8_t byte) {
+ 	return (byte >> 4) * 10 + (byte & 0xF);
+ }
+ 
+-void GBASavedataRTCRead(struct GBASavedata* savedata) {
+-	if (!savedata->vf) {
+-		return;
+-	}
+-
+-	struct GBASavedataRTCBuffer buffer;
+-
+-	size_t size = GBASavedataSize(savedata) & ~0xFF;
+-	savedata->vf->seek(savedata->vf, size, SEEK_SET);
+-	size = savedata->vf->read(savedata->vf, &buffer, sizeof(buffer));
+-	if (size < sizeof(buffer)) {
+-		return;
+-	}
+-
+-	memcpy(savedata->p->memory.hw.rtc.time, &buffer.time, 7);
++static void _GBASavedataRTCDecode(struct GBASavedata* savedata, const struct GBASavedataRTCBuffer* buffer) {
++	memcpy(savedata->p->memory.hw.rtc.time, buffer->time, 7);
+ 
+ 	// Older FlashGBX sets this to 0x01 instead of the control flag.
+ 	// Since that bit is invalid on hardware, we can check for != 0x01
+ 	// to see if it's a valid value instead of just a filler value.
+-	if (buffer.control != 1) {
+-		savedata->p->memory.hw.rtc.control = buffer.control;
++	if (buffer->control != 1) {
++		savedata->p->memory.hw.rtc.control = buffer->control;
+ 	}
+-	LOAD_64LE(savedata->p->memory.hw.rtc.lastLatch, 0, &buffer.lastLatch);
++	LOAD_64LE(savedata->p->memory.hw.rtc.lastLatch, 0, &buffer->lastLatch);
+ 
+ 	time_t rtcTime;
+ 
+@@ -712,6 +699,52 @@ void GBASavedataRTCRead(struct GBASavedata* savedata) {
+ 	mLOG(GBA_SAVE, DEBUG, "Savegame time offset set to %li", savedata->p->memory.hw.rtc.offset);
+ }
+ 
++void GBASavedataRTCRead(struct GBASavedata* savedata) {
++	if (!savedata->vf) {
++		return;
++	}
++
++	struct GBASavedataRTCBuffer buffer;
++	size_t offset = GBASavedataSize(savedata) & ~0xFF;
++	savedata->vf->seek(savedata->vf, offset, SEEK_SET);
++	if (savedata->vf->read(savedata->vf, &buffer, sizeof(buffer)) == sizeof(buffer)) {
++		_GBASavedataRTCDecode(savedata, &buffer);
++	}
++}
++
++static bool _validBCD(uint8_t value, unsigned maximum) {
++	return (value & 0xF) <= 9 && _unBCD(value) <= maximum;
++}
++
++bool GBASavedataRTCApply(struct GBASavedata* savedata, const uint8_t* bytes, size_t size) {
++	struct GBASavedataRTCBuffer buffer;
++	if (!bytes || size != 16 || sizeof(buffer) != 16 || savedata->type != GBA_SAVEDATA_FLASH1M ||
++	    !(savedata->p->memory.hw.devices & HW_RTC)) {
++		return false;
++	}
++	memcpy(&buffer, bytes, sizeof(buffer));
++	const uint8_t* date = buffer.time;
++	if (!_validBCD(date[0], 99) || !_validBCD(date[1], 12) || !date[1] ||
++	    !_validBCD(date[2], 31) || !date[2] || date[3] > 6 ||
++	    !_validBCD(date[4], 23) || !_validBCD(date[5], 59) || !_validBCD(date[6], 59)) {
++		return false;
++	}
++	static const unsigned monthDays[] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
++	unsigned month = _unBCD(date[1]);
++	unsigned days = monthDays[month - 1] + (month == 2 && _unBCD(date[0]) % 4 == 0);
++	if (_unBCD(date[2]) > days) {
++		return false;
++	}
++	// A desktop trailer records a positive Unix timestamp alongside the 2000–2099 calendar.
++	uint64_t lastLatch;
++	LOAD_64LE(lastLatch, 0, &buffer.lastLatch);
++	if (!lastLatch || lastLatch > UINT64_C(253402300799) || (uint64_t) (time_t) lastLatch != lastLatch) {
++		return false;
++	}
++	_GBASavedataRTCDecode(savedata, &buffer);
++	return true;
++}
++
+ void GBASavedataSerialize(const struct GBASavedata* savedata, struct GBASerializedState* state) {
+ 	state->savedata.type = savedata->type;
+ 	state->savedata.command = savedata->command;
+diff --git a/src/platform/libretro/libretro.c b/src/platform/libretro/libretro.c
+index 994f517..9a6dc7b 100644
+--- a/src/platform/libretro/libretro.c
++++ b/src/platform/libretro/libretro.c
+@@ -122,6 +122,9 @@ static unsigned retroAudioLatency;
+ static bool updateAudioLatency;
+ static bool updateAudioRate;
+ static bool deferredSetup = false;
++#ifdef M_CORE_GBA
++static bool gbaRTCTrailerApplied;
++#endif
+ static bool useBitmasks = true;
+ static bool envVarsUpdated;
+ static int32_t tiltX = 0;
+@@ -1278,6 +1281,45 @@ static void _doDeferredSetup(void) {
+ 	deferredSetup = false;
+ }
+ 
++#ifdef M_CORE_GBA
++static struct GBA* _gbaWithFlashRTC(void) {
++	if (!core || !savedata || core->platform(core) != mPLATFORM_GBA) {
++		return NULL;
++	}
++	struct GBA* gba = core->board;
++	if (gba->memory.savedata.type != GBA_SAVEDATA_FLASH1M || !(gba->memory.hw.devices & HW_RTC)) {
++		return NULL;
++	}
++	return gba;
++}
++
++RETRO_API bool retro_mgba_load_gba_rtc(const uint8_t* bytes, size_t size) {
++	if (!core || !savedata || core->platform(core) != mPLATFORM_GBA ||
++	    (bytes ? size != 16 : size != 0 || !gbaRTCTrailerApplied)) {
++		return false;
++	}
++	// The frontend has staged SRAM, but the cartridge hardware is detected on reset.
++	// Complete the normal setup before applying the trailer so the first guest frame sees it.
++	if (deferredSetup) {
++		_doDeferredSetup();
++	}
++	struct GBA* gba = _gbaWithFlashRTC();
++	if (!gba) {
++		return false;
++	}
++	if (!bytes) {
++		GBAHardwareInitRTC(&gba->memory.hw);
++		gbaRTCTrailerApplied = false;
++		return true;
++	}
++	if (!GBASavedataRTCApply(&gba->memory.savedata, bytes, size)) {
++		return false;
++	}
++	gbaRTCTrailerApplied = true;
++	return true;
++}
++#endif
++
+ unsigned retro_api_version(void) {
+ 	return RETRO_API_VERSION;
+ }
+@@ -1338,7 +1380,7 @@ void retro_get_system_info(struct retro_system_info* info) {
+ 	info->valid_extensions = "gba";
+ #endif
+ 	static char studioVersion[128];
+-	snprintf(studioVersion, sizeof(studioVersion), "%s+cheat-reset1+rtc1", projectVersion);
++	snprintf(studioVersion, sizeof(studioVersion), "%s+cheat-reset1+rtc1+gba-rtc-tail1", projectVersion);
+ 	info->library_version = studioVersion;
+ 	info->library_name = projectName;
+ 	info->block_extract = false;
+@@ -1933,7 +1975,24 @@ static void _setupMaps(struct mCore* core) {
+ }
+ 
+ void retro_reset(void) {
++#ifdef M_CORE_GBA
++	struct GBA* gba = gbaRTCTrailerApplied ? _gbaWithFlashRTC() : NULL;
++	struct GBARTC clock;
++	if (gba) {
++		clock = gba->memory.hw.rtc;
++	}
++#endif
+ 	core->reset(core);
++#ifdef M_CORE_GBA
++	if (gba && _gbaWithFlashRTC()) {
++		// A reset clears the serial transfer state, while the battery clock keeps running.
++		struct GBARTC* rtc = &gba->memory.hw.rtc;
++		rtc->control = clock.control;
++		memcpy(rtc->time, clock.time, sizeof(rtc->time));
++		rtc->lastLatch = clock.lastLatch;
++		rtc->offset = clock.offset;
++	}
++#endif
+ 	mRumbleIntegratorReset(&rumble);
+ 	_setupMaps(core);
+ }
+@@ -2058,6 +2117,9 @@ bool retro_load_game(const struct retro_game_info* game) {
+ 	_reloadSettings();
+ 	core->loadROM(core, rom);
+ 	deferredSetup = true;
++#ifdef M_CORE_GBA
++	gbaRTCTrailerApplied = false;
++#endif
+ 
+ 	const char* sysDir = 0;
+ 	const char* biosName = 0;
+@@ -2132,6 +2194,9 @@ void retro_unload_game(void) {
+ 	data = 0;
+ 	mappedMemoryFree(savedata, GBA_SIZE_FLASH1M);
+ 	savedata = 0;
++#ifdef M_CORE_GBA
++	gbaRTCTrailerApplied = false;
++#endif
+ }
+ 
+ size_t retro_serialize_size(void) {

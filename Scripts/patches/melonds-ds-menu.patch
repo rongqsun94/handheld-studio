@@ -1,0 +1,42 @@
+diff --git a/src/libretro/core/core.cpp b/src/libretro/core/core.cpp
+index df32f07..d8aa2e7 100644
+--- a/src/libretro/core/core.cpp
++++ b/src/libretro/core/core.cpp
+@@ -645,6 +645,25 @@ bool MelonDsDs::CoreState::LoadGame(unsigned type, std::span<const retro_game_in
+     );
+ 
+     retro_assert(Console != nullptr);
++    // Handheld Studio requires the DS menu with the source cart still inserted
++    // when preparing a Download Play receiver. Never fall through to direct boot.
++    if (retro::get_variable("handheld_studio_ds_menu_required") == "enabled") {
++        if (Console->ConsoleType != static_cast<int>(ConsoleType::DS) || !Console->GetNDSCart() ||
++            Config.BootMode() != BootMode::Native || Console->NeedsDirectBoot()) {
++            throw emulator_exception(
++                "DS Download Play requires a DS cartridge, bootable Nintendo DS firmware and both native DS BIOS files.");
++        }
++
++        auto& firmware = Console->GetFirmware();
++        constexpr size_t userRecordsSize = 2 * sizeof(melonDS::Firmware::UserData);
++        if (firmware.Length() < userRecordsSize || firmware.GetUserDataOffset() > firmware.Length() - userRecordsSize) {
++            throw emulator_exception("The Nintendo DS firmware has an invalid user-settings offset.");
++        }
++        for (auto& settings : firmware.GetUserData()) {
++            settings.Settings &= static_cast<melonDS::u16>(~melonDS::Firmware::BootMenu::Autostart);
++            settings.UpdateChecksum();
++        }
++    }
+     melonDS::NDS::Current = Console.get();
+     RegisterMemoryMap();
+ 
+diff --git a/src/libretro/libretro.cpp b/src/libretro/libretro.cpp
+--- a/src/libretro/libretro.cpp
++++ b/src/libretro/libretro.cpp
+@@ -171,7 +171,7 @@ PUBLIC_SYMBOL unsigned retro_api_version(void) {
+ PUBLIC_SYMBOL void retro_get_system_info(struct retro_system_info *info) {
+     info->library_name = MELONDSDS_NAME;
+     info->block_extract = false;
+-    info->library_version = MELONDSDS_VERSION;
++    info->library_version = MELONDSDS_VERSION "+ds-menu1";
+     info->need_fullpath = false;
+     info->valid_extensions = "nds|ids|dsi";
+ }

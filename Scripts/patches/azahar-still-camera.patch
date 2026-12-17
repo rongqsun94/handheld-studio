@@ -1,0 +1,329 @@
+diff --git a/src/citra_libretro/CMakeLists.txt b/src/citra_libretro/CMakeLists.txt
+index e28f994..5e2af08 100644
+--- a/src/citra_libretro/CMakeLists.txt
++++ b/src/citra_libretro/CMakeLists.txt
+@@ -27,6 +27,8 @@ endif()
+ add_library(citra_libretro SHARED
+         citra_libretro.cpp
+         citra_libretro.h
++        still_frame_camera.cpp
++        still_frame_camera.h
+         $<TARGET_OBJECTS:citra_libretro_common>)
+ 
+ set_target_properties(citra_libretro PROPERTIES OUTPUT_NAME "azahar_libretro")
+diff --git a/src/citra_libretro/citra_libretro.cpp b/src/citra_libretro/citra_libretro.cpp
+index 54df4dc..b638470 100644
+--- a/src/citra_libretro/citra_libretro.cpp
++++ b/src/citra_libretro/citra_libretro.cpp
+@@ -32,6 +32,7 @@
+ #include "citra_libretro/core_settings.h"
+ #include "citra_libretro/environment.h"
+ #include "citra_libretro/input/input_factory.h"
++#include "citra_libretro/still_frame_camera.h"
+ 
+ #include "common/arch.h"
+ #if CITRA_ARCH(x86_64)
+@@ -86,6 +87,8 @@ void retro_init() {
+     // Register generic image interface
+     Core::System::GetInstance().RegisterImageInterface(
+         std::make_shared<Frontend::ImageInterface>());
++    LibRetro::ClearStillCameraFrame();
++    LibRetro::RegisterStillFrameCameras();
+ 
+     LibRetro::Input::Init();
+ }
+@@ -95,6 +98,7 @@ void retro_deinit() {
+     if (Core::System::GetInstance().IsPoweredOn()) {
+         Core::System::GetInstance().Shutdown();
+     }
++    LibRetro::ClearStillCameraFrame();
+ 
+     LibRetro::Input::Shutdown();
+ 
+@@ -645,6 +649,7 @@ bool retro_load_game(const struct retro_game_info* info) {
+ void retro_unload_game() {
+     LOG_DEBUG(Frontend, "Unloading game...");
+     Core::System::GetInstance().Shutdown();
++    LibRetro::ClearStillCameraFrame();
+ }
+ 
+ unsigned retro_get_region() {
+diff --git a/src/citra_libretro/environment.cpp b/src/citra_libretro/environment.cpp
+index 8f6773b..0d0d83f 100644
+--- a/src/citra_libretro/environment.cpp
++++ b/src/citra_libretro/environment.cpp
+@@ -267,7 +267,7 @@ uintptr_t GetFramebuffer() {
+ void retro_get_system_info(struct retro_system_info* info) {
+     memset(info, 0, sizeof(*info));
+     info->library_name = "Azahar";
+-    info->library_version = "2127.1.1+state-workers1+save-roots1";
++    info->library_version = "2127.1.1+state-workers1+save-roots1+camera1";
+     info->need_fullpath = true;
+     info->valid_extensions = "3ds|3dsx|app|axf|bcci|bcxi|cci|cxi|elf|z3dsx|zcci|zcxi";
+ }
+diff --git a/src/citra_libretro/libretro.osx.def b/src/citra_libretro/libretro.osx.def
+index 53a556a..91ee3c6 100644
+--- a/src/citra_libretro/libretro.osx.def
++++ b/src/citra_libretro/libretro.osx.def
+@@ -25,3 +25,4 @@ _retro_unload_game
+ _retro_get_region
+ _retro_get_memory_data
+ _retro_get_memory_size
++_retro_studio_set_3ds_camera_frame
+diff --git a/src/citra_libretro/still_frame_camera.cpp b/src/citra_libretro/still_frame_camera.cpp
+new file mode 100644
+index 0000000..079c3ef
+--- /dev/null
++++ b/src/citra_libretro/still_frame_camera.cpp
+@@ -0,0 +1,235 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++
++#include <algorithm>
++#include <cstddef>
++#include <cstdint>
++#include <cstring>
++#include <limits>
++#include <memory>
++#include <mutex>
++#include <new>
++#include <vector>
++#include "citra_libretro/still_frame_camera.h"
++#include "common/settings.h"
++#include "core/frontend/camera/factory.h"
++#include "core/hle/service/cam/cam.h"
++#include "libretro.h"
++
++namespace LibRetro {
++namespace {
++
++constexpr unsigned SensorWidth = 640;
++constexpr unsigned SensorHeight = 480;
++constexpr unsigned MaxInputDimension = 4096;
++constexpr unsigned MaxInputPixels = 4 * 1024 * 1024;
++constexpr unsigned PixelBytes = 4;
++constexpr char FactoryName[] = "libretro_still_frame";
++
++struct SourceFrame {
++    unsigned width;
++    unsigned height;
++    std::vector<std::uint8_t> rgba;
++};
++
++std::mutex source_mutex;
++std::shared_ptr<const SourceFrame> source_frame;
++
++struct Color {
++    int r;
++    int g;
++    int b;
++};
++
++struct Region {
++    unsigned x;
++    unsigned y;
++    unsigned width;
++    unsigned height;
++};
++
++Region SensorImageRegion(const SourceFrame& source) {
++    const bool wide = source.width * SensorHeight > source.height * SensorWidth;
++    const unsigned width = wide ? SensorWidth : std::max(1U, source.width * SensorHeight / source.height);
++    const unsigned height = wide ? std::max(1U, source.height * SensorWidth / source.width) : SensorHeight;
++    return {(SensorWidth - width) / 2, (SensorHeight - height) / 2, width, height};
++}
++
++Color ReadSensorColor(const SourceFrame& source, const Region& region, unsigned x, unsigned y) {
++    if (x < region.x || x >= region.x + region.width || y < region.y ||
++        y >= region.y + region.height) {
++        return {255, 255, 255};
++    }
++    // Use the centers of the output pixels. Nearest sampling keeps QR modules sharp.
++    const unsigned source_x = (2 * (x - region.x) + 1) * source.width / (2 * region.width);
++    const unsigned source_y = (2 * (y - region.y) + 1) * source.height / (2 * region.height);
++    const auto* pixel = &source.rgba[(source_y * source.width + source_x) * PixelBytes];
++    return {pixel[0], pixel[1], pixel[2]};
++}
++
++struct YuvColor {
++    int y;
++    int u;
++    int v;
++};
++
++YuvColor ToYuv(Color color) {
++    // The camera and the 3DS Y2R service use limited-range ITU-R BT.601.
++    return {((66 * color.r + 129 * color.g + 25 * color.b + 128) >> 8) + 16,
++            ((-38 * color.r - 74 * color.g + 112 * color.b + 128) >> 8) + 128,
++            ((112 * color.r - 94 * color.g - 18 * color.b + 128) >> 8) + 128};
++}
++
++class StillFrameCamera final : public ::Camera::CameraInterface {
++public:
++    explicit StillFrameCamera(Service::CAM::Flip base_flip) : base_flip{base_flip} {}
++
++    void StartCapture() override {}
++    void StopCapture() override {}
++    void SetEffect(Service::CAM::Effect) override {}
++    void SetFrameRate(Service::CAM::FrameRate) override {}
++    bool IsPreviewAvailable() override { return true; }
++
++    void SetResolution(const Service::CAM::Resolution& next_resolution) override {
++        std::scoped_lock lock{settings_mutex};
++        settings.resolution = next_resolution;
++    }
++
++    void SetFlip(Service::CAM::Flip flip) override {
++        std::scoped_lock lock{settings_mutex};
++        settings.flip = static_cast<unsigned>(base_flip) ^ static_cast<unsigned>(flip);
++    }
++
++    void SetFormat(Service::CAM::OutputFormat next_format) override {
++        std::scoped_lock lock{settings_mutex};
++        settings.rgb = next_format == Service::CAM::OutputFormat::RGB565;
++    }
++
++    std::vector<u16> ReceiveFrame() override {
++        const auto [resolution, flip, rgb] = [this] {
++            std::scoped_lock lock{settings_mutex};
++            return settings;
++        }();
++        const unsigned width = resolution.width;
++        const unsigned height = resolution.height;
++        if (!width || width > SensorWidth || !height || height > SensorHeight) {
++            return {};
++        }
++        const auto source = [] {
++            std::scoped_lock lock{source_mutex};
++            return source_frame;
++        }();
++        if (!source) {
++            // Match BlankCamera's RGB565 black or YUV422 black with neutral chroma.
++            return std::vector<u16>(width * height, rgb ? 0 : 0x8000);
++        }
++
++        const unsigned max_x = std::min<unsigned>(resolution.crop_x1, SensorWidth - 1);
++        const unsigned max_y = std::min<unsigned>(resolution.crop_y1, SensorHeight - 1);
++        const auto crop = max_x > resolution.crop_x0 && max_y > resolution.crop_y0
++                              ? Region{resolution.crop_x0, resolution.crop_y0,
++                                       max_x - resolution.crop_x0 + 1,
++                                       max_y - resolution.crop_y0 + 1}
++                              : Region{0, 0, SensorWidth, SensorHeight};
++        const Region image = SensorImageRegion(*source);
++        const bool flip_x = (flip & static_cast<unsigned>(Service::CAM::Flip::Horizontal)) != 0;
++        const bool flip_y = (flip & static_cast<unsigned>(Service::CAM::Flip::Vertical)) != 0;
++        std::vector<u16> frame(width * height);
++        for (unsigned y = 0; y < height; ++y) {
++            const unsigned row = flip_y ? height - 1 - y : y;
++            const unsigned sensor_y = crop.y + (2 * row + 1) * crop.height / (2 * height);
++            const auto pixel = [&](unsigned x) {
++                const unsigned column = flip_x ? width - 1 - x : x;
++                const unsigned sensor_x = crop.x + (2 * column + 1) * crop.width / (2 * width);
++                return ReadSensorColor(*source, image, sensor_x, sensor_y);
++            };
++            auto* output = &frame[y * width];
++            if (rgb) {
++                for (unsigned x = 0; x < width; ++x) {
++                    const Color color = pixel(x);
++                    output[x] = static_cast<u16>((color.r >> 3) << 11 | (color.g >> 2) << 5 |
++                                                 (color.b >> 3));
++                }
++            } else {
++                for (unsigned x = 0; x < width; x += 2) {
++                    const auto first = ToYuv(pixel(x));
++                    const auto second = x + 1 < width ? ToYuv(pixel(x + 1)) : first;
++                    output[x] = static_cast<u16>(first.y | ((first.u + second.u) / 2) << 8);
++                    if (x + 1 < width) {
++                        output[x + 1] = static_cast<u16>(second.y | ((first.v + second.v) / 2) << 8);
++                    }
++                }
++            }
++        }
++        return frame;
++    }
++
++private:
++    const Service::CAM::Flip base_flip;
++    std::mutex settings_mutex;
++    struct CaptureSettings {
++        Service::CAM::Resolution resolution{};
++        unsigned flip = static_cast<unsigned>(Service::CAM::Flip::NoFlip);
++        bool rgb = false;
++    } settings;
++};
++
++class StillFrameCameraFactory final : public ::Camera::CameraFactory {
++public:
++    std::unique_ptr<::Camera::CameraInterface> Create(const std::string&,
++                                                      const Service::CAM::Flip& flip) override {
++        return std::make_unique<StillFrameCamera>(flip);
++    }
++};
++
++bool SetStillCameraFrame(const std::uint8_t* rgba, unsigned width, unsigned height,
++                         std::size_t stride) {
++    if (!rgba) {
++        if (width || height || stride) {
++            return false;
++        }
++        ClearStillCameraFrame();
++        return true;
++    }
++    if (!width || width > MaxInputDimension || !height || height > MaxInputDimension ||
++        width * height > MaxInputPixels) {
++        return false;
++    }
++    const std::size_t row_bytes = width * PixelBytes;
++    if (stride < row_bytes || stride > std::numeric_limits<std::size_t>::max() / height) {
++        return false;
++    }
++
++    try {
++        auto next = std::make_shared<SourceFrame>();
++        next->width = width;
++        next->height = height;
++        next->rgba.resize(row_bytes * height);
++        for (unsigned row = 0; row < height; ++row) {
++            std::memcpy(next->rgba.data() + row * row_bytes, rgba + row * stride, row_bytes);
++        }
++        std::scoped_lock lock{source_mutex};
++        source_frame = std::move(next);
++        return true;
++    } catch (const std::bad_alloc&) {
++        return false;
++    }
++}
++
++} // namespace
++
++void RegisterStillFrameCameras() {
++    ::Camera::RegisterFactory(FactoryName, std::make_unique<StillFrameCameraFactory>());
++    Settings::values.camera_name.fill(FactoryName);
++}
++
++void ClearStillCameraFrame() {
++    std::scoped_lock lock{source_mutex};
++    source_frame.reset();
++}
++
++} // namespace LibRetro
++
++extern "C" RETRO_API bool retro_studio_set_3ds_camera_frame(const std::uint8_t* rgba, unsigned width,
++                                                           unsigned height, std::size_t stride) {
++    return LibRetro::SetStillCameraFrame(rgba, width, height, stride);
++}
+diff --git a/src/citra_libretro/still_frame_camera.h b/src/citra_libretro/still_frame_camera.h
+new file mode 100644
+index 0000000..a050a99
+--- /dev/null
++++ b/src/citra_libretro/still_frame_camera.h
+@@ -0,0 +1,10 @@
++// SPDX-License-Identifier: GPL-3.0-or-later
++
++#pragma once
++
++namespace LibRetro {
++
++void RegisterStillFrameCameras();
++void ClearStillCameraFrame();
++
++} // namespace LibRetro

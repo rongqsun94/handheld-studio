@@ -1,0 +1,12 @@
+The xdelta3 patch decoder is built from these published sources.
+
+Xdelta 3.2.2 by Joshua MacDonald (Apache-2.0)
+https://github.com/jmacd/xdelta/releases/tag/v3.2.2
+
+liblzma 5.8.3 from XZ Utils (0BSD)
+https://github.com/tukaani-project/xz/releases/tag/v5.8.3
+
+BLAKE3 1.8.5 (Apache-2.0)
+https://github.com/BLAKE3-team/BLAKE3/releases/tag/1.8.5
+
+Scripts/build-xdelta.sh records the source archive checksums and native build options.

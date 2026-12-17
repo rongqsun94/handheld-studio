@@ -1,0 +1,292 @@
+--- /dev/null
++++ b/src/core/cheats/libretro_cheats.h
+@@ -0,0 +1,21 @@
++// Copyright 2026 Handheld Studio contributors
++// Licensed under GPLv2 or any later version
++// Refer to the misc/licenses/gplv2.txt file included.
++
++#pragma once
++
++#include <memory>
++
++namespace Cheats {
++class CheatBase;
++
++namespace LibRetro {
++
++// Libretro owns the active cheat list for its session. The entries stay outside
++// serialized guest state and use CheatEngine's existing timing event.
++void UseFrontendList(bool enabled);
++void Reset();
++void Set(unsigned index, std::shared_ptr<CheatBase> cheat);
++
++} // namespace LibRetro
++} // namespace Cheats
+--- a/src/core/cheats/cheats.cpp
++++ b/src/core/cheats/cheats.cpp
+@@ -4,14 +4,68 @@
+ 
+ #include <fstream>
+ #include <functional>
++#include <map>
+ #include <fmt/format.h>
+ #include "common/file_util.h"
+ #include "core/cheats/cheats.h"
+ #include "core/cheats/gateway_cheat.h"
++#include "core/cheats/libretro_cheats.h"
+ #include "core/core.h"
+ #include "core/core_timing.h"
+ 
+ namespace Cheats {
++namespace {
++std::mutex frontend_cheats_mutex;
++std::optional<std::map<unsigned, std::shared_ptr<CheatBase>>> frontend_cheats;
++
++bool FrontendOwnsCheats() {
++    std::scoped_lock lock{frontend_cheats_mutex};
++    return frontend_cheats.has_value();
++}
++
++bool RunFrontendCheats(Core::System& system, u32 process_id) {
++    std::scoped_lock lock{frontend_cheats_mutex};
++    if (!frontend_cheats) {
++        return false;
++    }
++    for (const auto& [index, cheat] : *frontend_cheats) {
++        cheat->Execute(system, process_id);
++    }
++    return true;
++}
++} // namespace
++
++namespace LibRetro {
++
++void UseFrontendList(bool enabled) {
++    std::scoped_lock lock{frontend_cheats_mutex};
++    if (enabled) {
++        frontend_cheats.emplace();
++    } else {
++        frontend_cheats.reset();
++    }
++}
++
++void Reset() {
++    std::scoped_lock lock{frontend_cheats_mutex};
++    if (frontend_cheats) {
++        frontend_cheats->clear();
++    }
++}
++
++void Set(unsigned index, std::shared_ptr<CheatBase> cheat) {
++    std::scoped_lock lock{frontend_cheats_mutex};
++    if (!frontend_cheats) {
++        return;
++    }
++    if (cheat) {
++        frontend_cheats->insert_or_assign(index, std::move(cheat));
++    } else {
++        frontend_cheats->erase(index);
++    }
++}
++
++} // namespace LibRetro
+ 
+ // Luma3DS uses this interval for applying cheats, so to keep consistent behavior
+ // we use the same value
+@@ -79,6 +133,9 @@
+ }
+ 
+ void CheatEngine::LoadCheatFile(u64 title_id) {
++    if (FrontendOwnsCheats()) {
++        return;
++    }
+     {
+         std::unique_lock lock{cheats_list_mutex};
+         if (loaded_title_id.has_value() && loaded_title_id == title_id) {
+@@ -104,7 +161,7 @@
+ }
+ 
+ void CheatEngine::RunCallback([[maybe_unused]] std::uintptr_t user_data, s64 cycles_late) {
+-    {
++    if (!RunFrontendCheats(system, process_id)) {
+         std::shared_lock lock{cheats_list_mutex};
+         for (const auto& cheat : cheats_list) {
+             if (cheat->IsEnabled()) {
+--- a/src/core/cheats/gateway_cheat.cpp
++++ b/src/core/cheats/gateway_cheat.cpp
+@@ -147,9 +147,14 @@
+ static inline void PatchOp(const GatewayCheat::CheatLine& line, State& state, Core::System& system,
+                            const Kernel::Process& process,
+                            std::span<const GatewayCheat::CheatLine> cheat_lines) {
+-    if (state.if_flag > 0) {
+-        // Skip over the additional patch lines
+-        state.current_line_nr += static_cast<int>(std::ceil(line.value / 8.0));
++    const auto payload_lines = (static_cast<u64>(line.value) + 7) / 8;
++    if (payload_lines > cheat_lines.size() - state.current_line_nr - 1) {
++        LOG_ERROR(Core_Cheats, "Cheat patch payload is incomplete");
++        state.current_line_nr = cheat_lines.size();
++        return;
++    }
++    if (state.if_flag > 0 || line.value == 0) {
++        state.current_line_nr += payload_lines;
+         return;
+     }
+     u32 num_bytes = line.value;
+@@ -252,9 +257,14 @@
+         memory.Write32(*process, addr, value);
+     };
+ 
++    constexpr std::size_t max_operations = 65'536;
++    std::size_t operations = 0;
+     for (state.current_line_nr = 0; state.current_line_nr < cheat_lines.size();
+          state.current_line_nr++) {
+-        auto line = cheat_lines[state.current_line_nr];
++        if (++operations > max_operations) {
++            return;
++        }
++        const auto& line = cheat_lines[state.current_line_nr];
+         if (state.if_flag > 0) {
+             switch (line.type) {
+             case CheatType::GreaterThan32:
+--- a/src/citra_libretro/citra_libretro.cpp
++++ b/src/citra_libretro/citra_libretro.cpp
+@@ -3,6 +3,7 @@
+ // Refer to the LICENSE.txt file included.
+ 
+ #include <list>
++#include <string_view>
+ #include <numeric>
+ #include <vector>
+ #include <math.h>
+@@ -43,6 +44,8 @@
+ #include "common/logging/filter.h"
+ #include "common/settings.h"
+ #include "common/string_util.h"
++#include "core/cheats/gateway_cheat.h"
++#include "core/cheats/libretro_cheats.h"
+ #include "core/core.h"
+ #include "core/frontend/applets/default_applets.h"
+ #include "core/frontend/image_interface.h"
+@@ -71,6 +74,7 @@
+ 
+ void retro_init() {
+     emu_instance = new CitraLibRetro();
++    Cheats::LibRetro::UseFrontendList(true);
+     Common::Log::LibRetroStart(LibRetro::GetLoggingBackend());
+     Common::Log::SetGlobalFilter(emu_instance->log_filter);
+ 
+@@ -95,6 +99,7 @@
+ 
+ void retro_deinit() {
+     LOG_DEBUG(Frontend, "Shutting down core...");
++    Cheats::LibRetro::UseFrontendList(false);
+     if (Core::System::GetInstance().IsPoweredOn()) {
+         Core::System::GetInstance().Shutdown();
+     }
+@@ -516,6 +521,7 @@
+  */
+ bool retro_load_game(const struct retro_game_info* info) {
+     LOG_INFO(Frontend, "Starting Azahar RetroArch game...");
++    Cheats::LibRetro::Reset();
+ 
+ #if CITRA_ARCH(x86_64) && CITRA_HAS_SSE42
+     if (!Common::GetCPUCaps().sse4_2) {
+@@ -648,6 +654,8 @@
+ 
+ void retro_unload_game() {
+     LOG_DEBUG(Frontend, "Unloading game...");
++    Cheats::LibRetro::Reset();
++    emu_instance->game_loaded = false;
+     Core::System::GetInstance().Shutdown();
+     LibRetro::ClearStillCameraFrame();
+ }
+@@ -762,6 +770,76 @@
+     return 0;
+ }
+ 
+-void retro_cheat_reset() {}
+-
+-void retro_cheat_set(unsigned index, bool enabled, const char* code) {}
++namespace {
++std::vector<Cheats::GatewayCheat::CheatLine> ParseGatewayCode(const char* code) {
++    constexpr std::size_t max_code_length = 8192;
++    constexpr std::string_view hex_digits = "0123456789abcdefABCDEF";
++    using Gateway = Cheats::GatewayCheat;
++
++    if (!code) {
++        return {};
++    }
++    const auto length = strnlen(code, max_code_length + 1);
++    if (length > max_code_length) {
++        return {};
++    }
++    std::string_view text{code, length};
++    std::vector<Gateway::CheatLine> lines;
++    while (!text.empty()) {
++        const auto end = text.find_first_of("\n+");
++        auto line = text.substr(0, end);
++        if (line.ends_with('\r')) {
++            line.remove_suffix(1);
++        }
++        if (line.size() != 17 || line[8] != ' ' ||
++            line.substr(0, 8).find_first_not_of(hex_digits) != std::string_view::npos ||
++            line.substr(9).find_first_not_of(hex_digits) != std::string_view::npos) {
++            return {};
++        }
++        lines.emplace_back(std::string{line});
++        if (!lines.back().valid) {
++            return {};
++        }
++        text.remove_prefix(end == std::string_view::npos ? text.size() : end + 1);
++    }
++
++    // E codes contain raw data pairs. Their leading nibbles are data, not opcodes.
++    for (std::size_t index = 0; index < lines.size(); ++index) {
++        const auto& line = lines[index];
++        if (line.type == Gateway::CheatType::Patch) {
++            const auto payload_lines = (static_cast<u64>(line.value) + 7) / 8;
++            if (payload_lines > lines.size() - index - 1) {
++                return {};
++            }
++            index += payload_lines;
++        } else if (line.type < Gateway::CheatType::Write32 ||
++                   (line.type > Gateway::CheatType::Loop && line.type < Gateway::CheatType::Terminator) ||
++                   line.type > Gateway::CheatType::Joker) {
++            return {};
++        }
++    }
++    return lines;
++}
++} // namespace
++
++extern "C" RETRO_API bool handheld_azahar_valid_cheat(const char* code) {
++    return !ParseGatewayCode(code).empty();
++}
++
++void retro_cheat_reset() {
++    Cheats::LibRetro::Reset();
++}
++
++void retro_cheat_set(unsigned index, bool enabled, const char* code) {
++    if (!enabled) {
++        Cheats::LibRetro::Set(index, nullptr);
++        return;
++    }
++    auto lines = ParseGatewayCode(code);
++    if (!lines.empty()) {
++        auto cheat = std::make_shared<Cheats::GatewayCheat>(
++            "Libretro cheat", std::move(lines), "");
++        // The frontend map stores enabled items only.
++        Cheats::LibRetro::Set(index, std::move(cheat));
++    }
++}
+--- a/src/citra_libretro/libretro.osx.def
++++ b/src/citra_libretro/libretro.osx.def
+@@ -19,6 +19,7 @@
+ _retro_unserialize
+ _retro_cheat_reset
+ _retro_cheat_set
++_handheld_azahar_valid_cheat
+ _retro_load_game
+ _retro_load_game_special
+ _retro_unload_game

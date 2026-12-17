@@ -1,0 +1,263 @@
+diff --git a/src/platform/libretro-splitscreen/instances.c b/src/platform/libretro-splitscreen/instances.c
+index f8534ca..85b02d3 100644
+--- a/src/platform/libretro-splitscreen/instances.c
++++ b/src/platform/libretro-splitscreen/instances.c
+@@ -18,6 +18,7 @@
+ #include <mgba/core/core.h>
+ #include <mgba/core/serialize.h>
+ #include <mgba/core/timing.h>
++#include <mgba/gba/core.h>
+ #include <mgba/gba/interface.h>
+ #include <mgba/internal/gba/gba.h>
+ #include <mgba/internal/gba/memory.h>
+@@ -106,20 +107,25 @@ static bool _spLoadOne(struct sp_player* p, int index, const void* rom, size_t r
+ 		return false;
+ 	}
+ 
+-	p->core = mCoreFindVF(vfm);
+-	if (!p->core) {
++	if (!GBAIsROM(vfm)) {
++		_spLog("[splitscreen] player %d: not a GBA ROM", index);
+ 		vfm->close(vfm);
+ 		return false;
+ 	}
+-	if (p->core->platform(p->core) != mPLATFORM_GBA) {
+-		_spLog("[splitscreen] player %d: not a GBA ROM (GB/GBC in the GBA link subsystem is rejected)", index);
++	p->core = GBACoreCreate();
++	mCoreInitConfig(p->core, NULL);
++	if (!p->core->init(p->core)) {
++		mCoreConfigDeinit(&p->core->config);
++		free(p->core);
++		p->core = NULL;
+ 		vfm->close(vfm);
+ 		return false;
+ 	}
+ 
+-	mCoreInitConfig(p->core, NULL);
+-	/* Repo gotcha: core->init() BEFORE handing the core any buffers. */
+-	p->core->init(p->core);
++	if (!p->core->loadROM(p->core, vfm)) {
++		vfm->close(vfm);
++		return false;
++	}
+ 
+ 	p->videoBuf = anonymousMemoryMap(SP_VIDEO_W * SP_VIDEO_H * BYTES_PER_PIXEL);
+ 	if (!p->videoBuf) {
+@@ -152,7 +158,6 @@ static bool _spLoadOne(struct sp_player* p, int index, const void* rom, size_t r
+ 	p->lockstepUser.playerIdChanged = _lockstepPlayerIdChanged;
+ 	GBASIOLockstepDriverCreate(&p->driver, &p->lockstepUser);
+ 
+-	p->core->loadROM(p->core, vfm);
+ 	return true;
+ }
+ 
+@@ -177,7 +182,7 @@ static void _spFinishLoad(struct sp_manager* sp, struct sp_video* vid) {
+ 	for (int i = 0; i < sp->nPlayers; ++i) {
+ 		struct sp_player* p = &sp->players[i];
+ 		struct VFile* save = VFileFromMemory(p->saveData, GBA_SIZE_FLASH1M);
+-		if (!p->core->loadSave(p->core, save)) {
++		if (save && !p->core->loadSave(p->core, save)) {
+ 			save->close(save);
+ 		}
+ 		if (sp->linkAttached) {
+@@ -208,7 +213,7 @@ static void _spFinishLoad(struct sp_manager* sp, struct sp_video* vid) {
+ 	}
+ }
+ 
+-bool sp_load(struct sp_manager* sp, int nPlayers, const void* rom, size_t romSize,
++bool sp_load(struct sp_manager* sp, int nPlayers, const struct retro_game_info* games,
+              struct sp_video* vid) {
+ 	if (sp->nPlayers) {
+ 		/* Re-load on a live manager (e.g. the deferred load racing the menu
+@@ -217,13 +222,14 @@ bool sp_load(struct sp_manager* sp, int nPlayers, const void* rom, size_t romSiz
+ 	}
+ 	memset(sp, 0, sizeof(*sp));
+ 	_spResetAudioPost();
+-	if (nPlayers < 1 || nPlayers > SP_MAX_PLAYERS || !rom || !romSize) {
++	if (nPlayers < 1 || nPlayers > SP_MAX_PLAYERS || !games) {
+ 		return false;
+ 	}
+ 	sp->nPlayers = nPlayers;
+ 	bool ok = true;
+ 	for (int i = 0; i < nPlayers && ok; ++i) {
+-		ok = _spLoadOne(&sp->players[i], i, rom, romSize);
++		ok = games[i].data && games[i].size &&
++		     _spLoadOne(&sp->players[i], i, games[i].data, games[i].size);
+ 		if (!ok) {
+ 			_spLog("[splitscreen] player %d failed to load", i);
+ 		}
+diff --git a/src/platform/libretro-splitscreen/instances.h b/src/platform/libretro-splitscreen/instances.h
+index 6857f6c..8b0c9d4 100644
+--- a/src/platform/libretro-splitscreen/instances.h
++++ b/src/platform/libretro-splitscreen/instances.h
+@@ -113,10 +113,9 @@ struct sp_video {
+ 	size_t outSize;
+ };
+ 
+-/* Load `nPlayers` copies of `rom` (all players may share the same source
+- * buffer; each player gets its own memory copy + save). Returns true on
+- * success; on failure sp_deinit leaves the manager zeroed. */
+-bool sp_load(struct sp_manager* sp, int nPlayers, const void* rom, size_t romSize,
++/* Load one ROM per player. Each player owns a ROM and battery-save buffer.
++ * On failure sp_deinit leaves the manager zeroed. */
++bool sp_load(struct sp_manager* sp, int nPlayers, const struct retro_game_info* games,
+              struct sp_video* vid);
+ 
+ /* Deinit everything (safe on a zeroed manager). */
+diff --git a/src/platform/libretro-splitscreen/libretro.c b/src/platform/libretro-splitscreen/libretro.c
+index 18eb2ec..4171f44 100644
+--- a/src/platform/libretro-splitscreen/libretro.c
++++ b/src/platform/libretro-splitscreen/libretro.c
+@@ -43,8 +43,6 @@ static struct sp_manager sp;
+ static struct sp_video vid;
+ static void* romCopy;       /* single-ROM quick path: the shared ROM bytes */
+ static size_t romCopySize;
+-static char romPath[PATH_MAX];
+-static bool havePath;
+ static bool pendingLoad;    /* deferred until first retro_run (options ready) */
+ static int pendingPlayers;
+ static bool menuActive;     /* in-core boot menu (single-ROM quick path) */
+@@ -476,8 +474,8 @@ static void _geometryFromPlayers(int n) {
+ 	_applyGeometry();
+ }
+ 
+-static bool _doLoad(int nPlayers, const void* data, size_t size, const char* path) {
+-	if (!sp_load(&sp, nPlayers, data, size, &vid)) {
++static bool _doLoad(int nPlayers, const struct retro_game_info* games) {
++	if (!sp_load(&sp, nPlayers, games, &vid)) {
+ 		return false;
+ 	}
+ 	advertisedRate = sp.players[0].core->audioSampleRate(sp.players[0].core);
+@@ -493,6 +491,17 @@ static bool _doLoad(int nPlayers, const void* data, size_t size, const char* pat
+ 	return true;
+ }
+ 
++static bool _doLoadSingleROM(int nPlayers) {
++	if (nPlayers < 1 || nPlayers > SP_MAX_PLAYERS) {
++		return false;
++	}
++	struct retro_game_info games[SP_MAX_PLAYERS];
++	for (int i = 0; i < nPlayers; ++i) {
++		games[i] = (struct retro_game_info) { .data = romCopy, .size = romCopySize };
++	}
++	return _doLoad(nPlayers, games);
++}
++
+ /* ---- libretro API ---- */
+ 
+ unsigned retro_api_version(void) {
+@@ -560,7 +569,7 @@ void retro_set_input_state(retro_input_state_t input) {
+ void retro_get_system_info(struct retro_system_info* info) {
+ 	info->need_fullpath = false;
+ 	info->valid_extensions = "gba";
+-	info->library_version = "0.1.0";
++	info->library_version = "0.1.0+per-game1";
+ 	info->library_name = "mGBA Splitscreen";
+ 	info->block_extract = false;
+ }
+@@ -583,6 +592,18 @@ void retro_get_system_av_info(struct retro_system_av_info* info) {
+ 	                               : 32768.0;
+ }
+ 
++static void _coreLog(struct mLogger* logger, int category, enum mLogLevel level,
++                     const char* format, va_list args) {
++	UNUSED(logger);
++	if (!logCallback || !(level & (mLOG_FATAL | mLOG_ERROR | mLOG_WARN))) {
++		return;
++	}
++	char message[512];
++	vsnprintf(message, sizeof(message), format, args);
++	logCallback(level == mLOG_WARN ? RETRO_LOG_WARN : RETRO_LOG_ERROR,
++	            "%s: %s\n", mLogCategoryName(category), message);
++}
++
+ void retro_init(void) {
+ 	enum retro_pixel_format fmt = RETRO_PIXEL_FORMAT_RGB565;
+ 	environCallback(RETRO_ENVIRONMENT_SET_PIXEL_FORMAT, &fmt);
+@@ -619,13 +640,13 @@ void retro_init(void) {
+ 	vid.audio = SP_AUDIO_P1;
+ 	_initOptionDefs();
+ 
+-	static struct mLogger logger; /* lives for the process: fine, global state allowed */
+-	logger.log = 0;
+-	(void) logger;
++	static struct mLogger logger = { .log = _coreLog };
++	mLogSetDefaultLogger(&logger);
+ }
+ 
+ void retro_deinit(void) {
+ 	sp_deinit(&sp);
++	mLogSetDefaultLogger(NULL);
+ 	free(vid.out);
+ 	memset(&vid, 0, sizeof(vid));
+ 	free(romCopy);
+@@ -662,7 +683,7 @@ void retro_run(void) {
+ 			menuActive = false;
+ 			pendingLoad = false; /* the menu-take IS the load; don't re-run the deferred one */
+ 			pendingPlayers = spMenuSelection();
+-			if (!_doLoad(pendingPlayers, romCopy, romCopySize, havePath ? romPath : NULL)) {
++			if (!_doLoadSingleROM(pendingPlayers)) {
+ 				_spLogLine("ERROR: load failed after menu; refusing to run");
+ 			}
+ 		}
+@@ -670,7 +691,7 @@ void retro_run(void) {
+ 	}
+ 	if (pendingLoad) {
+ 		pendingLoad = false;
+-		if (!_doLoad(pendingPlayers, romCopy, romCopySize, havePath ? romPath : NULL)) {
++		if (!_doLoadSingleROM(pendingPlayers)) {
+ 			_spLogLine("ERROR: load failed; refusing to run");
+ 			return;
+ 		}
+@@ -739,12 +760,7 @@ bool retro_load_game(const struct retro_game_info* game) {
+ 	romCopySize = game->size;
+ 	romCopy = malloc(romCopySize);
+ 	memcpy(romCopy, game->data, romCopySize);
+-	if (game->path) {
+-		snprintf(romPath, sizeof(romPath), "%s", game->path);
+-		havePath = true;
+-	} else {
+-		havePath = false;
+-	}
++
+ 	_readOptions();
+ 	/* Quick path: N copies of this one ROM. The count is chosen on the boot
+ 	 * menu (defaulting to the persisted option) instead of requiring a trip
+@@ -772,31 +788,15 @@ bool retro_load_game_special(unsigned game_type, const struct retro_game_info* i
+ 		_spLogLine("unsupported subsystem type");
+ 		return false;
+ 	}
+-	if (num_info < (size_t) n) {
+-		char msg[96];
+-		snprintf(msg, sizeof(msg), "subsystem needs %d ROMs, got %u", n, (unsigned) num_info);
+-		_spLogLine(msg);
++	if (!info || num_info != (size_t) n) {
+ 		return false;
+ 	}
+-	/* All entries must be GBA ROMs; player 1's is the primary content. */
+-	size_t size = info[0].size;
+-	romCopySize = size;
+-	romCopy = malloc(romCopySize);
+-	memcpy(romCopy, info[0].data, romCopySize);
+-	if (info[0].path) {
+-		snprintf(romPath, sizeof(romPath), "%s", info[0].path);
+-		havePath = true;
+-	} else {
+-		havePath = false;
+-	}
+ 	_readOptions();
+-	/* Spec edge case: distinct ROMs per player are NOT loaded yet — v1 links
+-	 * N copies of the primary ROM (matches the quick path). When we support
+-	 * per-player ROMs, _doLoad takes an array. */
+-	pendingPlayers = n;
+-	pendingLoad = true;
+-	menuActive = false; /* subsystem declares its count; no menu */
+-	return true;
++	pendingLoad = false;
++	menuActive = false;
++	/* The frontend must be able to restore each player's battery save before
++	 * the first frame. The instance manager copies both ROMs synchronously. */
++	return _doLoad(n, info);
+ }
+ 
+ void retro_unload_game(void) {

@@ -1,0 +1,157 @@
+Keep an independent desktop mGBA clock anchor for every linked GBA.
+
+diff --git a/src/platform/libretro-splitscreen/instances.c b/src/platform/libretro-splitscreen/instances.c
+--- a/src/platform/libretro-splitscreen/instances.c
++++ b/src/platform/libretro-splitscreen/instances.c
+@@ -311,6 +311,17 @@
+ 	}
+ }
+ 
++static struct GBA* _spFlashRTC(const struct sp_manager* sp, unsigned player) {
++	if (player >= (unsigned) sp->nPlayers || !sp->players[player].core) {
++		return NULL;
++	}
++	struct GBA* gba = sp->players[player].core->board;
++	if (gba->memory.savedata.type != GBA_SAVEDATA_FLASH1M || !(gba->memory.hw.devices & HW_RTC)) {
++		return NULL;
++	}
++	return gba;
++}
++
+ void sp_reset(struct sp_manager* sp) {
+ 	/* Discard old radio mailboxes before a simultaneous reset of both players. */
+ 	if (sp->wirelessAttached) {
+@@ -339,7 +350,20 @@
+ 		GBASIOLockstepCoordinatorSetFSSuppressed(&sp->coordinator, sp->fsSuppressed);
+ 	}
+ 	for (int i = 0; i < sp->nPlayers; ++i) {
++		struct GBA* gba = _spFlashRTC(sp, i);
++		struct GBARTC clock;
++		if (gba) {
++			clock = gba->memory.hw.rtc;
++		}
+ 		sp->players[i].core->reset(sp->players[i].core);
++		if (gba && _spFlashRTC(sp, i)) {
++			/* Reset the GPIO transaction while retaining the live battery clock. */
++			struct GBARTC* rtc = &gba->memory.hw.rtc;
++			rtc->control = clock.control;
++			memcpy(rtc->time, clock.time, sizeof(rtc->time));
++			rtc->lastLatch = clock.lastLatch;
++			rtc->offset = clock.offset;
++		}
+ 	}
+ 	_spLog("[splitscreen] %d players reset", sp->nPlayers);
+ }
+@@ -1006,4 +1030,48 @@
+ 		return sp->players[id - 0x100 + 1].saveSize;
+ 	}
+ 	return 0;
++}
++
++bool sp_load_gba_rtc(struct sp_manager* sp, unsigned player, const uint8_t* bytes, size_t size) {
++	struct GBA* gba = _spFlashRTC(sp, player);
++	if (!gba) {
++		return false;
++	}
++	struct sp_player* p = &sp->players[player];
++	if (!bytes && !size) {
++		GBAHardwareInitRTC(&gba->memory.hw);
++		p->rtcAnchor.available = false;
++		return true;
++	}
++	if (size != sizeof(p->rtcAnchor.bytes) || !GBASavedataRTCApply(&gba->memory.savedata, bytes, size)) {
++		return false;
++	}
++	memcpy(p->rtcAnchor.bytes, bytes, size);
++	p->rtcAnchor.offset = gba->memory.hw.rtc.offset;
++	p->rtcAnchor.control = gba->memory.hw.rtc.control;
++	p->rtcAnchor.available = true;
++	return true;
+ }
++
++bool sp_save_gba_rtc(struct sp_manager* sp, unsigned player, void* bytes, size_t size) {
++	struct GBA* gba = _spFlashRTC(sp, player);
++	if (!gba || !bytes) {
++		return false;
++	}
++	struct sp_player* p = &sp->players[player];
++	const struct GBARTC* clock = &gba->memory.hw.rtc;
++	if (size != sizeof(p->rtcAnchor.bytes)) {
++		return false;
++	}
++	/* The previous trailer remains an accurate clock anchor while time advances. */
++	if (!p->rtcAnchor.available || p->rtcAnchor.offset != clock->offset || p->rtcAnchor.control != clock->control) {
++		if (!GBASavedataRTCCapture(&gba->memory.savedata, p->rtcAnchor.bytes, size)) {
++			return false;
++		}
++		p->rtcAnchor.offset = clock->offset;
++		p->rtcAnchor.control = clock->control;
++		p->rtcAnchor.available = true;
++	}
++	memcpy(bytes, p->rtcAnchor.bytes, size);
++	return true;
++}
+diff --git a/src/platform/libretro-splitscreen/instances.h b/src/platform/libretro-splitscreen/instances.h
+--- a/src/platform/libretro-splitscreen/instances.h
++++ b/src/platform/libretro-splitscreen/instances.h
+@@ -21,6 +21,7 @@
+ 
+ #include <mgba/core/core.h>
+ #include <mgba/core/lockstep.h>
++#include <mgba/internal/gba/cart/gpio.h>
+ #include <mgba/internal/gba/sio/lockstep.h>
+ #include <mgba/internal/gba/sio/rfu.h>
+ 
+@@ -84,6 +85,12 @@
+ 	size_t romSize;
+ 	void* saveData;            /* per-player battery RAM (flash-sized) */
+ 	size_t saveSize;
++	struct {
++		uint8_t bytes[16];
++		time_t offset;
++		RTCControl control;
++		bool available;
++	} rtcAnchor;
+ };
+ 
+ struct sp_manager {
+@@ -158,6 +165,10 @@
+ void* sp_memory_data(struct sp_manager* sp, unsigned id);
+ size_t sp_memory_size(struct sp_manager* sp, unsigned id);
+ 
++/* The player's 16-byte desktop mGBA Flash1M RTC trailer. */
++bool sp_load_gba_rtc(struct sp_manager* sp, unsigned player, const uint8_t* bytes, size_t size);
++bool sp_save_gba_rtc(struct sp_manager* sp, unsigned player, void* bytes, size_t size);
++
+ CXX_GUARD_END
+ 
+ #endif
+diff --git a/src/platform/libretro-splitscreen/libretro.c b/src/platform/libretro-splitscreen/libretro.c
+--- a/src/platform/libretro-splitscreen/libretro.c
++++ b/src/platform/libretro-splitscreen/libretro.c
+@@ -582,7 +582,7 @@
+ void retro_get_system_info(struct retro_system_info* info) {
+ 	info->need_fullpath = false;
+ 	info->valid_extensions = "gba";
+-	info->library_version = "0.1.0+per-game1+rfu1+ereader1";
++	info->library_version = "0.1.0+per-game1+rfu1+ereader1+gba-rtc-link1";
+ 	info->library_name = "mGBA Splitscreen";
+ 	info->block_extract = false;
+ }
+@@ -840,8 +840,16 @@
+ 
+ RETRO_API bool retro_studio_ereader_queue(unsigned player, const uint8_t* bytes, size_t byteCount, const size_t* stripSizes, size_t stripCount) {
+ 	return GBACartEReaderQueueCards(_eReaderPlayer(player), bytes, byteCount, stripSizes, stripCount);
++}
++
++RETRO_API bool retro_mgba_load_gba_link_rtc(unsigned player, const uint8_t* bytes, size_t size) {
++	return sp_load_gba_rtc(&sp, player, bytes, size);
+ }
+ 
++RETRO_API bool retro_mgba_save_gba_link_rtc(unsigned player, void* bytes, size_t size) {
++	return sp_save_gba_rtc(&sp, player, bytes, size);
++}
++
+ unsigned retro_get_region(void) {
+ 	return RETRO_REGION_NTSC;
+ }

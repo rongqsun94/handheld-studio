@@ -1,0 +1,262 @@
+diff --git a/src/NDSCart/CartRetailIR.cpp b/src/NDSCart/CartRetailIR.cpp
+index 4e1588e7..045f3e7f 100644
+--- a/src/NDSCart/CartRetailIR.cpp
++++ b/src/NDSCart/CartRetailIR.cpp
+@@ -20,6 +20,18 @@
+ #include "../NDS.h"
+ #include "../Utils.h"
+ 
++#include <cstddef>
++#include <cstdlib>
++#include <cstring>
++#include <string>
++#include <string_view>
++
++#include <fcntl.h>
++#include <sys/socket.h>
++#include <sys/stat.h>
++#include <sys/un.h>
++#include <unistd.h>
++
+ // CartRetailIR: NDS cartridge with IR transceiver (Pokémon games)
+ // the IR transceiver is connected to the SPI interface, with a passthrough command for SRAM access
+ 
+@@ -31,6 +43,122 @@ using Platform::LogLevel;
+ namespace NDSCart
+ {
+ 
++// One datagram represents one complete optical packet. The launcher gives
++// each emulator process its own socket inside the same private directory.
++class LocalIRLink
++{
++public:
++    static std::unique_ptr<LocalIRLink> Open()
++    {
++        const char* local = std::getenv("HANDHELD_DS_IR_LOCAL");
++        const char* peer = std::getenv("HANDHELD_DS_IR_PEER");
++        sockaddr_un localAddress {};
++        sockaddr_un peerAddress {};
++        if (!SetAddress(localAddress, local) || !SetAddress(peerAddress, peer))
++            return nullptr;
++
++        const std::string_view localPath(local);
++        const std::string_view peerPath(peer);
++        const auto separator = localPath.rfind('/');
++        if (separator == 0 || peerPath.rfind('/') != separator ||
++            localPath.substr(0, separator) != peerPath.substr(0, separator) ||
++            localPath == peerPath)
++            return nullptr;
++
++        const std::string directory(localPath.substr(0, separator));
++        struct stat info {};
++        if (lstat(directory.c_str(), &info) != 0 || !S_ISDIR(info.st_mode) ||
++            info.st_uid != geteuid() || (info.st_mode & 077) != 0)
++            return nullptr;
++
++        auto link = std::unique_ptr<LocalIRLink>(new LocalIRLink(localAddress, peerAddress));
++        link->Socket = socket(AF_UNIX, SOCK_DGRAM, 0);
++        if (link->Socket < 0 || fcntl(link->Socket, F_SETFL, O_NONBLOCK) < 0 ||
++            fcntl(link->Socket, F_SETFD, FD_CLOEXEC) < 0 ||
++            bind(link->Socket, reinterpret_cast<const sockaddr*>(&localAddress), AddressLength(localAddress)) < 0)
++        {
++            Log(LogLevel::Warn, "DS cartridge IR: could not bind the local endpoint\n");
++            return nullptr;
++        }
++        if (lstat(local, &link->BoundFile) != 0)
++            return nullptr;
++
++        Log(LogLevel::Info, "DS cartridge IR: local endpoint ready\n");
++        return link;
++    }
++
++    ~LocalIRLink()
++    {
++        if (Socket >= 0)
++            close(Socket);
++
++        struct stat info {};
++        if (S_ISSOCK(BoundFile.st_mode) && lstat(Local.sun_path, &info) == 0 &&
++            info.st_dev == BoundFile.st_dev && info.st_ino == BoundFile.st_ino)
++            unlink(Local.sun_path);
++    }
++
++    void Send(const u8* data, u32 length) const
++    {
++        // A peer that has not started, or that has a full queue, misses
++        // this optical packet. The guest's normal retry handles that case.
++        sendto(Socket, data, length, 0, reinterpret_cast<const sockaddr*>(&Peer), AddressLength(Peer));
++    }
++
++    template<size_t Size>
++    u32 Receive(u8 (&data)[Size]) const
++    {
++        u8 packet[Size + 1];
++        for (int attempt = 0; attempt < 8; ++attempt)
++        {
++            sockaddr_un sender {};
++            socklen_t senderLength = sizeof(sender);
++            const auto length = recvfrom(Socket, packet, sizeof(packet), 0,
++                                         reinterpret_cast<sockaddr*>(&sender), &senderLength);
++            if (length < 0)
++                return 0;
++
++            if (length == 0 || static_cast<size_t>(length) > Size || sender.sun_family != AF_UNIX ||
++                std::strncmp(sender.sun_path, Peer.sun_path, sizeof(sender.sun_path)) != 0)
++                continue;
++
++            std::memcpy(data, packet, length);
++            return static_cast<u32>(length);
++        }
++        return 0;
++    }
++
++private:
++    LocalIRLink(const sockaddr_un& local, const sockaddr_un& peer) : Local(local), Peer(peer) {}
++
++    static bool SetAddress(sockaddr_un& address, const char* path)
++    {
++        if (!path || path[0] != '/')
++            return false;
++
++        const size_t length = strnlen(path, sizeof(address.sun_path));
++        if (length >= sizeof(address.sun_path) || path[length - 1] == '/')
++            return false;
++
++        address.sun_family = AF_UNIX;
++        std::memcpy(address.sun_path, path, length + 1);
++#ifdef __APPLE__
++        address.sun_len = AddressLength(address);
++#endif
++        return true;
++    }
++
++    static socklen_t AddressLength(const sockaddr_un& address)
++    {
++        return static_cast<socklen_t>(offsetof(sockaddr_un, sun_path) + std::strlen(address.sun_path) + 1);
++    }
++
++    sockaddr_un Local;
++    sockaddr_un Peer;
++    struct stat BoundFile {};
++    int Socket = -1;
++};
++
+ CartRetailIR::CartRetailIR(const u8* rom, u32 len, u32 chipid, u32 irversion, bool badDSiDump, ROMListEntry romparams, std::unique_ptr<u8[]>&& sram, u32 sramlen, void* userdata) :
+     CartRetailIR(CopyToUnique(rom, len), len, chipid, irversion, badDSiDump, romparams, std::move(sram), sramlen, userdata)
+ {
+@@ -48,7 +176,8 @@ CartRetailIR::CartRetailIR(
+     void* userdata
+ ) :
+     CartRetail(std::move(rom), len, chipid, badDSiDump, romparams, std::move(sram), sramlen, userdata, CartType::RetailIR),
+-    IRVersion(irversion)
++    IRVersion(irversion),
++    IRLink(IRVersion == 2 ? LocalIRLink::Open() : nullptr)
+ {
+ }
+ 
+@@ -59,6 +188,8 @@ void CartRetailIR::Reset()
+     CartRetail::Reset();
+ 
+     IRCmd = 0;
++    IRPos = 0;
++    IRReceiveLength = 0;
+ }
+ 
+ void CartRetailIR::DoSavestate(Savestate* file)
+@@ -72,6 +203,17 @@ void CartRetailIR::SPISelect()
+ {
+     CartRetail::SPISelect();
+     IRPos = 0;
++    IRReceiveLength = 0;
++}
++
++void CartRetailIR::SPIRelease()
++{
++    CartRetail::SPIRelease();
++
++    if (IRLink && IRCmd == 0x02 && IRPos > 1 && IRPos <= MaxIRPacketSize + 1)
++        IRLink->Send(IRPacket, IRPos - 1);
++
++    IRPos = 0;
+ }
+ 
+ u8 CartRetailIR::SPITransmitReceive(u8 val)
+@@ -83,22 +225,37 @@ u8 CartRetailIR::SPITransmitReceive(u8 val)
+         return 0;
+     }
+ 
+-    // TODO: emulate actual IR comm
++    // NTR-031 command framing follows GBATEK and the melonDS-IR fork.
++    // https://github.com/Ceravia/melonDS-IR/blob/c5ce161d3641711b3afa715974d0b5b7f175e095/src/NDSCart.cpp#L1126
+ 
+-    u8 ret;
+     switch (IRCmd)
+     {
+     case 0x00: // pass-through
+-        ret = CartRetail::SPITransmitReceive(val);
+-        break;
++        return CartRetail::SPITransmitReceive(val);
++
++    case 0x01: // receive: length, then packet contents
++        if (IRPos == 1)
++        {
++            ++IRPos;
++            IRReceiveLength = IRLink ? IRLink->Receive(IRPacket) : 0;
++            return static_cast<u8>(IRReceiveLength);
++        }
++        if (IRPos - 2 < IRReceiveLength)
++            return IRPacket[IRPos++ - 2];
++        return 0;
++
++    case 0x02: // transmit once chip select is released
++        if (IRPos <= MaxIRPacketSize)
++            IRPacket[IRPos - 1] = val;
++        if (IRPos <= MaxIRPacketSize + 1)
++            ++IRPos;
++        return 0;
+ 
+     case 0x08: // ID
+-        ret = 0xAA;
+-        break;
++        return 0xAA;
+     }
+ 
+-    IRPos++;
+-    return ret;
++    return 0;
+ }
+ 
+ 
+diff --git a/src/NDSCart/CartRetailIR.h b/src/NDSCart/CartRetailIR.h
+index 2919cdbe..a4801026 100644
+--- a/src/NDSCart/CartRetailIR.h
++++ b/src/NDSCart/CartRetailIR.h
+@@ -24,6 +24,8 @@
+ namespace melonDS::NDSCart
+ {
+ 
++class LocalIRLink;
++
+ // CartRetailIR -- SPI IR device and SRAM
+ class CartRetailIR : public CartRetail
+ {
+@@ -37,12 +39,19 @@ public:
+     void DoSavestate(Savestate* file) override;
+ 
+     void SPISelect() override;
++    void SPIRelease() override;
+     u8 SPITransmitReceive(u8 val) override;
+ 
+ private:
++    // NTR-031 Pokémon cartridges use the newer 0xB8-byte buffer.
++    static constexpr u32 MaxIRPacketSize = 0xB8;
++
+     u32 IRVersion = 0;
+     u8 IRCmd = 0;
+     u32 IRPos = 0;
++    u32 IRReceiveLength = 0;
++    u8 IRPacket[MaxIRPacketSize] {};
++    std::unique_ptr<LocalIRLink> IRLink;
+ };
+ 
+ }

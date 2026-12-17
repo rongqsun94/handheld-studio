@@ -1,0 +1,41 @@
+--- a/src/platform/libretro-splitscreen/libretro.c
++++ b/src/platform/libretro-splitscreen/libretro.c
+@@ -21,6 +21,7 @@
+ #include <mgba/core/serialize.h>
+ #include <mgba/core/version.h>
+ #include <mgba/gba/interface.h>
++#include <mgba/internal/gba/cart/ereader.h>
+ #include <mgba-util/memory.h>
+ #include <mgba-util/vfs.h>
+ 
+@@ -581,7 +582,7 @@
+ void retro_get_system_info(struct retro_system_info* info) {
+ 	info->need_fullpath = false;
+ 	info->valid_extensions = "gba";
+-	info->library_version = "0.1.0+per-game1+rfu1";
++	info->library_version = "0.1.0+per-game1+rfu1+ereader1";
+ 	info->library_name = "mGBA Splitscreen";
+ 	info->block_extract = false;
+ }
+@@ -826,6 +827,21 @@
+ 	spMenuStart(playersOpt); /* re-arm; default = the persisted option */
+ }
+ 
++static struct GBA* _eReaderPlayer(unsigned player) {
++	if (player < (unsigned) sp.nPlayers && sp.players[player].core) {
++		return sp.players[player].core->board;
++	}
++	return NULL;
++}
++
++RETRO_API int retro_studio_ereader_pending(unsigned player) {
++	return GBACartEReaderPending(_eReaderPlayer(player));
++}
++
++RETRO_API bool retro_studio_ereader_queue(unsigned player, const uint8_t* bytes, size_t byteCount, const size_t* stripSizes, size_t stripCount) {
++	return GBACartEReaderQueueCards(_eReaderPlayer(player), bytes, byteCount, stripSizes, stripCount);
++}
++
+ unsigned retro_get_region(void) {
+ 	return RETRO_REGION_NTSC;
+ }

@@ -1,0 +1,305 @@
+diff --git a/LanPlayServer.csproj b/LanPlayServer.csproj
+index d3c09d0..0a40475 100644
+--- a/LanPlayServer.csproj
++++ b/LanPlayServer.csproj
+@@ -10,14 +10,7 @@
+ 
+   <ItemGroup>
+     <PackageReference Include="NetCoreServer" Version="8.0.7" />
+-    <PackageReference Include="NRedisStack" Version="0.11.0" />
+-  </ItemGroup>
+-  
+-  <ItemGroup>
+-    <Content Include="Utils/gamelist.json">
+-      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+-      <TargetPath>gamelist.json</TargetPath>      
+-    </Content>
++    <Compile Remove="Stats/StatsDumper.cs" />
+   </ItemGroup>
+ 
+-</Project>
+\ No newline at end of file
++</Project>
+diff --git a/LdnServer/BanList.cs b/LdnServer/BanList.cs
+index bd0482f..6569d86 100644
+--- a/LdnServer/BanList.cs
++++ b/LdnServer/BanList.cs
+@@ -1,86 +1,14 @@
+-﻿using System;
+-using System.Collections.Concurrent;
+-using System.Collections.Generic;
+-using System.IO;
+-using System.Linq;
++﻿using System.Collections.Concurrent;
+ using System.Net;
+-using System.Threading.Tasks;
+ 
+ namespace LanPlayServer
+ {
+     internal static class BanList
+     {
+-        private static readonly ConcurrentBag<string> BannedIPs;
+-        private static readonly object Lock = new();
++        private static readonly ConcurrentDictionary<IPAddress, byte> BannedIPs = new();
+ 
+-        private static readonly string BanFilePath =
+-            Environment.GetEnvironmentVariable("IP_BAN_FILE_PATH") ?? "bannedips.txt";
++        public static void Add(IPAddress ip) => BannedIPs.TryAdd(ip, 0);
+ 
+-        private static readonly FileSystemWatcher BanFileWatcher;
+-
+-        private static bool IsSelfCausedWrite;
+-
+-        static BanList()
+-        {
+-            BanFileWatcher = new(Path.GetDirectoryName(Path.GetFullPath(BanFilePath)));
+-            BanFileWatcher.Filter = Path.GetFileName(BanFilePath);
+-            BanFileWatcher.NotifyFilter = NotifyFilters.LastWrite;
+-            BanFileWatcher.Changed += BanFileWatcher_OnChanged;
+-            BanFileWatcher.EnableRaisingEvents = true;
+-
+-            BannedIPs = [];
+-            if (!File.Exists(BanFilePath))
+-            {
+-                File.Create(BanFilePath).Close();
+-            }
+-            else
+-                Load();
+-        }
+-
+-        private static void BanFileWatcher_OnChanged(object sender, FileSystemEventArgs e)
+-        {
+-            if (e.ChangeType is WatcherChangeTypes.Changed && !IsSelfCausedWrite)
+-            {
+-                Console.WriteLine("Detected a change in the IP ban list. Reloading.");
+-                Load();
+-            }
+-        }
+-
+-        private static void Load()
+-        {
+-            BannedIPs.Clear();
+-
+-            string[] lines = File.ReadAllLines(BanFilePath);
+-            foreach (string line in lines)
+-            {
+-                BannedIPs.Add(line);
+-            }
+-        }
+-
+-        public static void Add(IPAddress ip)
+-        {
+-            try
+-            {
+-                string ipString = ip.ToString();
+-                lock (Lock)
+-                {
+-                    if (!BannedIPs.Contains(ipString))
+-                    {
+-                        BannedIPs.Add(ipString);
+-                        IsSelfCausedWrite = true;
+-                        File.AppendAllText(BanFilePath, ipString + Environment.NewLine);
+-                        Task.Delay(100).ContinueWith(t => IsSelfCausedWrite = false);
+-                    }
+-                }
+-            }
+-            catch (Exception e)
+-            {
+-                Console.WriteLine($"Failed to ban IP {ip}: {e.Message}");
+-            }
+-        }
+-
+-        public static bool IsBanned(IPAddress ip) => BannedIPs.Contains(ip.ToString());
+-
+-        public static List<string> GetBannedIPs() => BannedIPs.ToList();
++        public static bool IsBanned(IPAddress ip) => BannedIPs.ContainsKey(ip);
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/LdnServer/Server/LdnServer.BackgroundTasks.cs b/LdnServer/Server/LdnServer.BackgroundTasks.cs
+index 1188ad4..d036433 100644
+--- a/LdnServer/Server/LdnServer.BackgroundTasks.cs
++++ b/LdnServer/Server/LdnServer.BackgroundTasks.cs
+@@ -1,5 +1,4 @@
+-﻿using LanPlayServer.Stats;
+-using NetCoreServer;
++﻿using NetCoreServer;
+ using System;
+ using System.Threading.Tasks;
+ 
+@@ -26,21 +25,5 @@ namespace LanPlayServer
+                 }
+             }
+         }
+-
+-        private async Task BackgroundDumpTask()
+-        {
+-            while (!IsDisposed)
+-            {
+-                await Task.Delay(5000, _cancel.Token);
+-                try
+-                {
+-                    await StatsDumper.DumpAll(_hostedGames);
+-                }
+-                catch (Exception e)
+-                {
+-                    Console.WriteLine(e);
+-                }
+-            }
+-        }
+     }
+-}
+\ No newline at end of file
++}
+diff --git a/LdnServer/Server/LdnServer.cs b/LdnServer/Server/LdnServer.cs
+index 838b4bd..277b918 100644
+--- a/LdnServer/Server/LdnServer.cs
++++ b/LdnServer/Server/LdnServer.cs
+@@ -26,7 +26,6 @@ namespace LanPlayServer
+             OptionNoDelay = true;
+ 
+             Task.Run(BackgroundPingTask);
+-            Task.Run(BackgroundDumpTask);
+         }
+ 
+         public int Scan(ref NetworkInfo[] info, ScanFilter filter, string passphrase, HostedGame exclude)
+diff --git a/Program.cs b/Program.cs
+index c5eb6fd..b511def 100644
+--- a/Program.cs
++++ b/Program.cs
+@@ -1,86 +1,69 @@
+ ﻿using System;
+-using System.Net;
+-using LanPlayServer.Stats;
+-using LanPlayServer.Utils;
+ using System.IO;
++using System.Net;
+ using System.Net.Sockets;
+ using System.Runtime.InteropServices;
+ using System.Threading;
++using System.Threading.Tasks;
+ 
+ namespace LanPlayServer
+ {
+     static class Program
+     {
+-        private static readonly IPAddress Host = IPAddress.Parse(Environment.GetEnvironmentVariable("LDN_HOST") ?? "0.0.0.0");
+-        private static readonly int Port = int.Parse(Environment.GetEnvironmentVariable("LDN_PORT") ?? "30456");
+-        private static readonly string GamelistPath = Environment.GetEnvironmentVariable("LDN_GAMELIST_PATH") ?? "gamelist.json";
+-        private static readonly string RedisSocketPath = Environment.GetEnvironmentVariable("LDN_REDIS_SOCKET") ?? "";
+-        private static readonly string RedisHost = Environment.GetEnvironmentVariable("LDN_REDIS_HOST") ?? "127.0.0.1";
+-        private static readonly int RedisPort = int.Parse(Environment.GetEnvironmentVariable("LDN_REDIS_PORT") ?? "6379");
+-
+-        private static readonly ManualResetEventSlim StopEvent = new();
+-
+-        private static LdnServer _ldnServer;
+-
+-        static void Main()
++        static int Main()
+         {
+-            Console.CancelKeyPress += (_, _) => StopEvent.Set();
+-            PosixSignalRegistration.Create(PosixSignal.SIGINT, _ => StopEvent.Set());
+-            PosixSignalRegistration.Create(PosixSignal.SIGHUP, _ => StopEvent.Set());
+-            PosixSignalRegistration.Create(PosixSignal.SIGQUIT, _ => StopEvent.Set());
+-            PosixSignalRegistration.Create(PosixSignal.SIGTERM, _ => StopEvent.Set());
+-
+-            Console.WriteLine();
+-            Console.WriteLine( "__________                     __ .__                  .____         .___        ");
+-            Console.WriteLine(@"\______   \ ___.__. __ __     |__||__|  ____  ___  ___ |    |      __| _/  ____  ");
+-            Console.WriteLine(@" |       _/<   |  ||  |  \    |  ||  | /    \ \  \/  / |    |     / __ |  /    \ ");
+-            Console.WriteLine(@" |    |   \ \___  ||  |  /    |  ||  ||   |  \ >    <  |    |___ / /_/ | |   |  \");
+-            Console.WriteLine(@" |____|_  / / ____||____/ /\__|  ||__||___|  //__/\_ \ |_______ \\____ | |___|  /");
+-            Console.WriteLine(@"        \/  \/            \______|         \/       \/         \/     \/      \/ ");
+-            Console.WriteLine();
+-            Console.WriteLine( "_________________________________________________________________________________");
+-            Console.WriteLine();
+-            Console.WriteLine("- Information");
+-
+-            Console.Write($"\tReading '{GamelistPath}'...");
+-            GameList.Initialize(File.ReadAllText(GamelistPath));
+-            Console.WriteLine(" Done!");
+-
+-            _ldnServer = new(Host, Port);
+-
+-            var bannedIPs = BanList.GetBannedIPs();
+-
+-            Console.WriteLine($"Loaded {bannedIPs.Count} banned IPs");
+-
+-            Console.Write($"\tLdnServer (port: {Port}) starting...");
+-            _ldnServer.Start();
+-            Console.WriteLine(" Done!");
+-
+-            bool usingUnixSocket = !string.IsNullOrWhiteSpace(RedisSocketPath);
+-            EndPoint redisEndpoint;
++            string configuredPort = Environment.GetEnvironmentVariable("LDN_PORT") ?? "30456";
++            if (!int.TryParse(configuredPort, out int port) || port is < 1 or > 65535)
++            {
++                Console.Error.WriteLine("Invalid LDN_PORT.");
++                return 1;
++            }
+ 
+-            if (usingUnixSocket)
++            var stop = new ManualResetEventSlim();
++            void Stop(PosixSignalContext signal)
+             {
+-                redisEndpoint = new UnixDomainSocketEndPoint(RedisSocketPath);
++                signal.Cancel = true;
++                stop.Set();
+             }
+-            else
++
++            using var interrupt = PosixSignalRegistration.Create(PosixSignal.SIGINT, Stop);
++            using var terminate = PosixSignalRegistration.Create(PosixSignal.SIGTERM, Stop);
++            using var server = new LdnServer(IPAddress.Loopback, port) { OptionExclusiveAddressUse = true };
++            try
+             {
+-                if (!IPAddress.TryParse(RedisHost, out IPAddress ipAddress))
++                if (!server.Start())
+                 {
+-                    ipAddress = Dns.GetHostEntry(RedisHost!).AddressList[0];
++                    Console.Error.WriteLine($"Could not start the LDN listener on 127.0.0.1:{port}.");
++                    return 1;
+                 }
+-
+-                redisEndpoint = new IPEndPoint(ipAddress, RedisPort);
++            }
++            catch (SocketException error)
++            {
++                Console.Error.WriteLine($"Could not start the LDN listener on 127.0.0.1:{port}: {error.SocketErrorCode}");
++                return 1;
+             }
+ 
+-            Console.Write($"\tRedis analytics starting (using unix socket: {usingUnixSocket})...");
+-            StatsDumper.Start(redisEndpoint);
+-            Console.WriteLine(" Done!");
+-
+-            StopEvent.Wait();
++            Console.WriteLine("Room is open.");
++            _ = Task.Run(() =>
++            {
++                try
++                {
++                    while (Console.In.Read() != -1)
++                    {
++                    }
++                }
++                catch (IOException)
++                {
++                }
++                finally
++                {
++                    stop.Set();
++                }
++            });
+ 
+-            StatsDumper.Stop();
+-            _ldnServer.Dispose();
++            stop.Wait();
++            server.Stop();
++            return 0;
+         }
+     }
+-}
+\ No newline at end of file
++}

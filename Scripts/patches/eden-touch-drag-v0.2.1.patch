@@ -1,0 +1,15 @@
+Backport boomycs' touch-slot fix from Eden pull request 4954.
+https://git.eden-emu.dev/eden-emu/eden/pulls/4954
+Upstream commit: 91d2966ef57a40cf4a0d0a213445e3b2a2af3870
+
+--- a/src/input_common/drivers/touch_screen.cpp
++++ b/src/input_common/drivers/touch_screen.cpp
+@@ -90,7 +90,7 @@ void TouchScreen::ClearActiveFlag() {
+ 
+ void TouchScreen::ReleaseInactiveTouch() {
+     for (const auto& finger : fingers) {
+-        if (!finger.is_active) {
++        if (finger.is_enabled && !finger.is_active) {
+             TouchReleased(finger.finger_id);
+         }
+     }

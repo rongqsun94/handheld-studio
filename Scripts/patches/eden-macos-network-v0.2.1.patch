@@ -1,0 +1,67 @@
+--- a/src/core/internal_network/network_interface.cpp
++++ b/src/core/internal_network/network_interface.cpp
+@@ -8,12 +8,14 @@
+ #include <numeric>
+ #include <ranges>
+ #include <bit>
++#include <cstddef>
++#include <cstring>
+ 
+ #ifdef _WIN32
+ #include <winsock2.h>
+ #include <windows.h>
+ #include <iphlpapi.h>
+-#elif defined(__linux__) || defined(__ANDROID__)
++#elif defined(__linux__) || defined(__ANDROID__) || defined(__APPLE__)
+ #include <cerrno>
+ #include <ifaddrs.h>
+ #include <net/if.h>
+@@ -103,8 +105,22 @@
+ 
+ #else
+ 
++#ifdef __APPLE__
++static in_addr ReadIPv4Address(const sockaddr* address) {
++    const auto offset = offsetof(sockaddr_in, sin_addr);
++    in_addr result{};
++    // Darwin can omit the trailing zero bytes in a netmask sockaddr.
++    if (address->sa_len > offset) {
++        const auto available = static_cast<std::size_t>(address->sa_len) - offset;
++        std::memcpy(&result, reinterpret_cast<const char*>(address) + offset,
++                    std::min(sizeof(result), available));
++    }
++    return result;
++}
++#endif
++
+ std::vector<Network::NetworkInterface> GetAvailableNetworkInterfaces() {
+-#if defined(__ANDROID__) || defined(__linux__)
++#if defined(__ANDROID__) || defined(__linux__) || defined(__APPLE__)
+     struct ifaddrs* ifaddr = nullptr;
+     if (getifaddrs(&ifaddr) != 0) {
+         LOG_ERROR(Network, "getifaddrs: {}", std::strerror(errno));
+@@ -119,9 +135,7 @@
+         u32 flags;
+     };
+     std::vector<RoutingEntry> routes{};
+-#ifdef __ANDROID__
+-    // Even through Linux based, we can't reliably obtain routing information from there :(
+-#else
++#if defined(__linux__) && !defined(__ANDROID__)
+     if (std::ifstream file("/proc/net/route"); file.is_open()) {
+         file.ignore((std::numeric_limits<std::streamsize>::max)(), '\n'); //ignore header
+         for (std::string line; std::getline(file, line);) {
+@@ -151,8 +165,13 @@
+         gw.s_addr = it != routes.end() ? it->gateway : 0;
+         ifaces.emplace_back(Network::NetworkInterface{
+             .name = ifa->ifa_name,
++#ifdef __APPLE__
++            .ip_address = ReadIPv4Address(ifa->ifa_addr),
++            .subnet_mask = ReadIPv4Address(ifa->ifa_netmask),
++#else
+             .ip_address = std::bit_cast<struct sockaddr_in>(*ifa->ifa_addr).sin_addr,
+             .subnet_mask = std::bit_cast<struct sockaddr_in>(*ifa->ifa_netmask).sin_addr,
++#endif
+             .gateway = gw
+         });
+     }

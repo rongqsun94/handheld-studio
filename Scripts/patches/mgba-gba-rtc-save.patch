@@ -1,0 +1,477 @@
+Persist live GBA Flash1M RTC anchors and honor valid GPIO clock writes.
+
+diff --git a/include/mgba/internal/gba/cart/gpio.h b/include/mgba/internal/gba/cart/gpio.h
+index 1f870cfd5e9d40a921680c0d0406eb60e4283345..6bf694f6dc31bf3296f8455a98fbb38c4013622b 100644
+--- a/include/mgba/internal/gba/cart/gpio.h
++++ b/include/mgba/internal/gba/cart/gpio.h
+@@ -97,6 +97,10 @@ void GBAHardwareInitRumble(struct GBACartridgeHardware* gpio);
+ void GBAHardwareInitLight(struct GBACartridgeHardware* gpio);
+ void GBAHardwareInitTilt(struct GBACartridgeHardware* gpio);
+ 
++bool GBARTCValidDate(const uint8_t date[7], bool hour24);
++time_t GBARTCToTime(const uint8_t date[7], bool hour24);
++bool GBAHardwareSampleRTC(const struct GBACartridgeHardware* gpio, uint8_t date[7], time_t* sampledAt, bool hour24);
++
+ void GBAHardwareGPIOWrite(struct GBACartridgeHardware* gpio, uint32_t address, uint16_t value);
+ void GBAHardwareTiltWrite(struct GBACartridgeHardware* gpio, uint32_t address, uint8_t value);
+ uint8_t GBAHardwareTiltRead(struct GBACartridgeHardware* gpio, uint32_t address);
+diff --git a/include/mgba/internal/gba/savedata.h b/include/mgba/internal/gba/savedata.h
+index 70794dba08ad8bee7545b74d59c434e82a91f79e..e9b863160c4e3fdd020660af8aa5385d60f1902a 100644
+--- a/include/mgba/internal/gba/savedata.h
++++ b/include/mgba/internal/gba/savedata.h
+@@ -120,6 +120,7 @@ void GBASavedataClean(struct GBASavedata* savedata, uint32_t frameCount);
+ void GBASavedataRTCRead(struct GBASavedata* savedata);
+ void GBASavedataRTCWrite(struct GBASavedata* savedata);
+ bool GBASavedataRTCApply(struct GBASavedata* savedata, const uint8_t* bytes, size_t size);
++bool GBASavedataRTCCapture(const struct GBASavedata* savedata, void* bytes, size_t size);
+ 
+ struct GBASerializedState;
+ void GBASavedataSerialize(const struct GBASavedata* savedata, struct GBASerializedState* state);
+diff --git a/src/gba/cart/gpio.c b/src/gba/cart/gpio.c
+index f714cf85828a9a5d69448ed2e497e270931104aa..720ac8f11689ac408a3f7e57ee77d9ab14124d9d 100644
+--- a/src/gba/cart/gpio.c
++++ b/src/gba/cart/gpio.c
+@@ -12,6 +12,10 @@
+ #include <mgba-util/hash.h>
+ #include <mgba-util/memory.h>
+ 
++#ifdef PSP2
++#include <psp2/rtc.h>
++#endif
++
+ mLOG_DEFINE_CATEGORY(GBA_HW, "GBA Pak Hardware", "gba.hardware");
+ 
+ MGBA_EXPORT const int GBA_LUX_LEVELS[10] = { 5, 11, 18, 27, 42, 62, 84, 109, 139, 183 };
+@@ -24,6 +28,7 @@ static unsigned _rtcOutput(struct GBACartridgeHardware* hw);
+ static void _rtcBeginCommand(struct GBACartridgeHardware* hw);
+ static void _rtcProcessByte(struct GBACartridgeHardware* hw);
+ static void _rtcUpdateClock(struct GBACartridgeHardware* hw);
++static void _rtcCommitClock(struct GBACartridgeHardware* hw);
+ static unsigned _rtcBCD(unsigned value);
+ 
+ static void _gyroReadPins(struct GBACartridgeHardware* hw);
+@@ -263,10 +268,19 @@ void _rtcProcessByte(struct GBACartridgeHardware* hw) {
+ 		mLOG(GBA_HW, STUB, "Unimplemented RTC command %u", RTCCommandDataGetCommand(hw->rtc.command));
+ 		break;
+ 	case RTC_RESET:
++		break;
+ 	case RTC_DATETIME:
+-	case RTC_TIME:
++	case RTC_TIME: {
++		const unsigned index = 7U - (unsigned) hw->rtc.bytesRemaining;
++		if (index < sizeof(hw->rtc.time)) {
++			hw->rtc.time[index] = hw->rtc.bits;
++		}
++		if (hw->rtc.bytesRemaining == 1) {
++			_rtcCommitClock(hw);
++		}
+ 		break;
+ 	}
++	}
+ 
+ 	hw->rtc.bits = 0;
+ 	hw->rtc.bitsRead = 0;
+@@ -297,33 +311,110 @@ unsigned _rtcOutput(struct GBACartridgeHardware* hw) {
+ 	return output;
+ }
+ 
+-void _rtcUpdateClock(struct GBACartridgeHardware* hw) {
+-	time_t t;
++static time_t _rtcSourceTime(const struct GBACartridgeHardware* hw) {
+ 	struct mRTCSource* rtc = hw->p->rtcSource;
+ 	if (rtc) {
+ 		if (rtc->sample) {
+ 			rtc->sample(rtc);
+ 		}
+-		t = rtc->unixTime(rtc);
+-	} else {
+-		t = time(0);
++		return rtc->unixTime(rtc);
+ 	}
+-	hw->rtc.lastLatch = t;
+-	t -= hw->rtc.offset;
++	return time(NULL);
++}
+ 
++bool GBAHardwareSampleRTC(const struct GBACartridgeHardware* hw, uint8_t time[7], time_t* sampledAt, bool hour24) {
++	const time_t now = _rtcSourceTime(hw);
++	const time_t t = now - hw->rtc.offset;
+ 	struct tm date;
+-	localtime_r(&t, &date);
+-	hw->rtc.time[0] = _rtcBCD(date.tm_year - 100);
+-	hw->rtc.time[1] = _rtcBCD(date.tm_mon + 1);
+-	hw->rtc.time[2] = _rtcBCD(date.tm_mday);
+-	hw->rtc.time[3] = _rtcBCD(date.tm_wday);
+-	if (RTCControlIsHour24(hw->rtc.control)) {
+-		hw->rtc.time[4] = _rtcBCD(date.tm_hour);
+-	} else {
+-		hw->rtc.time[4] = _rtcBCD(date.tm_hour % 12);
++	if (!localtime_r(&t, &date)) {
++		return false;
++	}
++	*sampledAt = now;
++	time[0] = _rtcBCD((date.tm_year % 100 + 100) % 100);
++	time[1] = _rtcBCD(date.tm_mon + 1);
++	time[2] = _rtcBCD(date.tm_mday);
++	time[3] = date.tm_wday;
++	time[4] = _rtcBCD(hour24 ? date.tm_hour : date.tm_hour % 12);
++	if (!hour24 && date.tm_hour >= 12) {
++		time[4] |= 0x80;
++	}
++	time[5] = _rtcBCD(date.tm_min);
++	time[6] = _rtcBCD(date.tm_sec);
++	return true;
++}
++
++void _rtcUpdateClock(struct GBACartridgeHardware* hw) {
++	GBAHardwareSampleRTC(hw, hw->rtc.time, &hw->rtc.lastLatch, RTCControlIsHour24(hw->rtc.control));
++}
++
++static unsigned _rtcFromBCD(uint8_t value) {
++	return (value >> 4) * 10 + (value & 0xF);
++}
++
++static bool _rtcValidBCD(uint8_t value, unsigned maximum) {
++	return (value & 0xF) <= 9 && _rtcFromBCD(value) <= maximum;
++}
++
++bool GBARTCValidDate(const uint8_t date[7], bool hour24) {
++	if (!_rtcValidBCD(date[0], 99) || !_rtcValidBCD(date[1], 12) || !date[1] ||
++	    !_rtcValidBCD(date[2], 31) || !date[2] || date[3] > 6 ||
++	    !_rtcValidBCD(date[4] & 0x7F, hour24 ? 23 : 11) ||
++	    !_rtcValidBCD(date[5], 59) || !_rtcValidBCD(date[6], 59)) {
++		return false;
++	}
++	static const unsigned monthDays[] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
++	unsigned month = _rtcFromBCD(date[1]);
++	unsigned days = monthDays[month - 1] + (month == 2 && _rtcFromBCD(date[0]) % 4 == 0);
++	return _rtcFromBCD(date[2]) <= days;
++}
++
++time_t GBARTCToTime(const uint8_t regs[7], bool hour24) {
++	const unsigned hour = _rtcFromBCD(regs[4] & 0x7F) + (!hour24 && (regs[4] & 0x80) ? 12 : 0);
++#ifndef PSP2
++	struct tm date = {
++		.tm_year = _rtcFromBCD(regs[0]) + 100,
++		.tm_mon = (int) _rtcFromBCD(regs[1]) - 1,
++		.tm_mday = _rtcFromBCD(regs[2]),
++		.tm_hour = hour,
++		.tm_min = _rtcFromBCD(regs[5]),
++		.tm_sec = _rtcFromBCD(regs[6]),
++		.tm_isdst = -1,
++	};
++	return mktime(&date);
++#else
++	struct SceDateTime date = {
++		.year = _rtcFromBCD(regs[0]) + 2000,
++		.month = _rtcFromBCD(regs[1]),
++		.day = _rtcFromBCD(regs[2]),
++		.hour = hour,
++		.minute = _rtcFromBCD(regs[5]),
++		.second = _rtcFromBCD(regs[6]),
++		.microsecond = 0,
++	};
++	struct SceRtcTick tick;
++	time_t selected;
++	if (sceRtcConvertDateTimeToTick(&date, &tick) < 0 ||
++	    sceRtcConvertLocalTimeToUtc(&tick, &tick) < 0 ||
++	    sceRtcConvertTickToDateTime(&tick, &date) < 0 ||
++	    sceRtcConvertDateTimeToTime_t(&date, &selected) < 0) {
++		return (time_t) -1;
++	}
++	return selected;
++#endif
++}
++
++static void _rtcCommitClock(struct GBACartridgeHardware* hw) {
++	const uint8_t* regs = hw->rtc.time;
++	const bool hour24 = RTCControlIsHour24(hw->rtc.control);
++	if (!GBARTCValidDate(regs, hour24)) {
++		return;
++	}
++
++	const time_t selected = GBARTCToTime(regs, hour24);
++	if (selected != (time_t) -1) {
++		hw->rtc.lastLatch = _rtcSourceTime(hw);
++		hw->rtc.offset = hw->rtc.lastLatch - selected;
+ 	}
+-	hw->rtc.time[5] = _rtcBCD(date.tm_min);
+-	hw->rtc.time[6] = _rtcBCD(date.tm_sec);
+ }
+ 
+ unsigned _rtcBCD(unsigned value) {
+diff --git a/src/gba/savedata.c b/src/gba/savedata.c
+index 30be2c8c4fc924a6963969cb89e3298cff692fa6..99b1141853d59ef332b82faa5c0ea1cf61e3c871 100644
+--- a/src/gba/savedata.c
++++ b/src/gba/savedata.c
+@@ -13,10 +13,6 @@
+ #include <mgba-util/memory.h>
+ #include <mgba-util/vfs.h>
+ 
+-#ifdef PSP2
+-#include <psp2/rtc.h>
+-#endif
+-
+ #include <errno.h>
+ #include <fcntl.h>
+ 
+@@ -603,16 +599,31 @@ void GBASavedataClean(struct GBASavedata* savedata, uint32_t frameCount) {
+ 	}
+ }
+ 
++static bool _GBASavedataRTCValidLatch(uint64_t lastLatch) {
++	return lastLatch && lastLatch <= UINT64_C(253402300799) && (uint64_t) (time_t) lastLatch == lastLatch;
++}
++
++static bool _GBASavedataRTCSample(const struct GBACartridgeHardware* hw, struct GBASavedataRTCBuffer* buffer) {
++	// The trailer's calendar uses 24-hour BCD regardless of the cartridge's
++	// mode. Sampling leaves a partly shifted GPIO command undisturbed.
++	time_t lastLatch;
++	if (!GBAHardwareSampleRTC(hw, buffer->time, &lastLatch, true) || !_GBASavedataRTCValidLatch(lastLatch)) {
++		return false;
++	}
++	buffer->control = hw->rtc.control;
++	STORE_64LE(lastLatch, 0, &buffer->lastLatch);
++	return true;
++}
++
+ void GBASavedataRTCWrite(struct GBASavedata* savedata) {
+ 	if (!(savedata->p->memory.hw.devices & HW_RTC) || !savedata->vf || savedata->mapMode == MAP_READ) {
+ 		return;
+ 	}
+ 
+ 	struct GBASavedataRTCBuffer buffer;
+-
+-	memcpy(&buffer.time, savedata->p->memory.hw.rtc.time, 7);
+-	buffer.control = savedata->p->memory.hw.rtc.control;
+-	STORE_64LE(savedata->p->memory.hw.rtc.lastLatch, 0, &buffer.lastLatch);
++	if (!_GBASavedataRTCSample(&savedata->p->memory.hw, &buffer)) {
++		return;
++	}
+ 
+ 	size_t size = GBASavedataSize(savedata);
+ 	savedata->vf->seek(savedata->vf, size & ~0xFF, SEEK_SET);
+@@ -637,11 +648,11 @@ void GBASavedataRTCWrite(struct GBASavedata* savedata) {
+ 	}
+ }
+ 
+-static uint8_t _unBCD(uint8_t byte) {
+-	return (byte >> 4) * 10 + (byte & 0xF);
+-}
+-
+-static void _GBASavedataRTCDecode(struct GBASavedata* savedata, const struct GBASavedataRTCBuffer* buffer) {
++static bool _GBASavedataRTCDecode(struct GBASavedata* savedata, const struct GBASavedataRTCBuffer* buffer) {
++	const time_t rtcTime = GBARTCToTime(buffer->time, true);
++	if (rtcTime == (time_t) -1) {
++		return false;
++	}
+ 	memcpy(savedata->p->memory.hw.rtc.time, buffer->time, 7);
+ 
+ 	// Older FlashGBX sets this to 0x01 instead of the control flag.
+@@ -652,51 +663,10 @@ static void _GBASavedataRTCDecode(struct GBASavedata* savedata, const struct GBA
+ 	}
+ 	LOAD_64LE(savedata->p->memory.hw.rtc.lastLatch, 0, &buffer->lastLatch);
+ 
+-	time_t rtcTime;
+-
+-#ifndef PSP2
+-	struct tm date;
+-	date.tm_year = _unBCD(savedata->p->memory.hw.rtc.time[0]) + 100;
+-	date.tm_mon = _unBCD(savedata->p->memory.hw.rtc.time[1]) - 1;
+-	date.tm_mday = _unBCD(savedata->p->memory.hw.rtc.time[2]);
+-	date.tm_hour = _unBCD(savedata->p->memory.hw.rtc.time[4]);
+-	date.tm_min = _unBCD(savedata->p->memory.hw.rtc.time[5]);
+-	date.tm_sec = _unBCD(savedata->p->memory.hw.rtc.time[6]);
+-	date.tm_isdst = -1;
+-	rtcTime = mktime(&date);
+-#else
+-	struct SceDateTime date;
+-	date.year = _unBCD(savedata->p->memory.hw.rtc.time[0]) + 2000;
+-	date.month = _unBCD(savedata->p->memory.hw.rtc.time[1]);
+-	date.day = _unBCD(savedata->p->memory.hw.rtc.time[2]);
+-	date.hour = _unBCD(savedata->p->memory.hw.rtc.time[4]);
+-	date.minute = _unBCD(savedata->p->memory.hw.rtc.time[5]);
+-	date.second = _unBCD(savedata->p->memory.hw.rtc.time[6]);
+-	date.microsecond = 0;
+-
+-	struct SceRtcTick tick;
+-	int res;
+-	res = sceRtcConvertDateTimeToTick(&date, &tick);
+-	if (res < 0) {
+-		mLOG(GBA_SAVE, ERROR, "sceRtcConvertDateTimeToTick %lx", res);
+-	}
+-	res = sceRtcConvertLocalTimeToUtc(&tick, &tick);
+-	if (res < 0) {
+-		mLOG(GBA_SAVE, ERROR, "sceRtcConvertUtcToLocalTime %lx", res);
+-	}
+-	res = sceRtcConvertTickToDateTime(&tick, &date);
+-	if (res < 0) {
+-		mLOG(GBA_SAVE, ERROR, "sceRtcConvertTickToDateTime %lx", res);
+-	}
+-	res = sceRtcConvertDateTimeToTime_t(&date, &rtcTime);
+-	if (res < 0) {
+-		mLOG(GBA_SAVE, ERROR, "sceRtcConvertDateTimeToTime_t %lx", res);
+-	}
+-#endif
+-
+ 	savedata->p->memory.hw.rtc.offset = savedata->p->memory.hw.rtc.lastLatch - rtcTime;
+ 
+ 	mLOG(GBA_SAVE, DEBUG, "Savegame time offset set to %li", savedata->p->memory.hw.rtc.offset);
++	return true;
+ }
+ 
+ void GBASavedataRTCRead(struct GBASavedata* savedata) {
+@@ -712,10 +682,6 @@ void GBASavedataRTCRead(struct GBASavedata* savedata) {
+ 	}
+ }
+ 
+-static bool _validBCD(uint8_t value, unsigned maximum) {
+-	return (value & 0xF) <= 9 && _unBCD(value) <= maximum;
+-}
+-
+ bool GBASavedataRTCApply(struct GBASavedata* savedata, const uint8_t* bytes, size_t size) {
+ 	struct GBASavedataRTCBuffer buffer;
+ 	if (!bytes || size != 16 || sizeof(buffer) != 16 || savedata->type != GBA_SAVEDATA_FLASH1M ||
+@@ -723,25 +689,26 @@ bool GBASavedataRTCApply(struct GBASavedata* savedata, const uint8_t* bytes, siz
+ 		return false;
+ 	}
+ 	memcpy(&buffer, bytes, sizeof(buffer));
+-	const uint8_t* date = buffer.time;
+-	if (!_validBCD(date[0], 99) || !_validBCD(date[1], 12) || !date[1] ||
+-	    !_validBCD(date[2], 31) || !date[2] || date[3] > 6 ||
+-	    !_validBCD(date[4], 23) || !_validBCD(date[5], 59) || !_validBCD(date[6], 59)) {
+-		return false;
+-	}
+-	static const unsigned monthDays[] = { 31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31 };
+-	unsigned month = _unBCD(date[1]);
+-	unsigned days = monthDays[month - 1] + (month == 2 && _unBCD(date[0]) % 4 == 0);
+-	if (_unBCD(date[2]) > days) {
++	if ((buffer.time[4] & 0x80) || !GBARTCValidDate(buffer.time, true)) {
+ 		return false;
+ 	}
+ 	// A desktop trailer records a positive Unix timestamp alongside the 2000–2099 calendar.
+ 	uint64_t lastLatch;
+ 	LOAD_64LE(lastLatch, 0, &buffer.lastLatch);
+-	if (!lastLatch || lastLatch > UINT64_C(253402300799) || (uint64_t) (time_t) lastLatch != lastLatch) {
++	if (!_GBASavedataRTCValidLatch(lastLatch)) {
++		return false;
++	}
++	return _GBASavedataRTCDecode(savedata, &buffer);
++}
++
++bool GBASavedataRTCCapture(const struct GBASavedata* savedata, void* bytes, size_t size) {
++	struct GBASavedataRTCBuffer buffer;
++	const struct GBACartridgeHardware* hw = &savedata->p->memory.hw;
++	if (!bytes || size != 16 || sizeof(buffer) != 16 || savedata->type != GBA_SAVEDATA_FLASH1M ||
++	    !(hw->devices & HW_RTC) || !_GBASavedataRTCSample(hw, &buffer)) {
+ 		return false;
+ 	}
+-	_GBASavedataRTCDecode(savedata, &buffer);
++	memcpy(bytes, &buffer, sizeof(buffer));
+ 	return true;
+ }
+ 
+diff --git a/src/platform/libretro/libretro.c b/src/platform/libretro/libretro.c
+index 9a6dc7ba3558013390015923f14b1e5eacf7cc26..a9c67333a9ab6dbff94881d0f5337f2fcaf8bbf0 100644
+--- a/src/platform/libretro/libretro.c
++++ b/src/platform/libretro/libretro.c
+@@ -123,7 +123,12 @@ static bool updateAudioLatency;
+ static bool updateAudioRate;
+ static bool deferredSetup = false;
+ #ifdef M_CORE_GBA
+-static bool gbaRTCTrailerApplied;
++static struct {
++	uint8_t bytes[16];
++	time_t offset;
++	RTCControl control;
++	bool available;
++} gbaRTCSnapshot;
+ #endif
+ static bool useBitmasks = true;
+ static bool envVarsUpdated;
+@@ -1295,7 +1300,7 @@ static struct GBA* _gbaWithFlashRTC(void) {
+ 
+ RETRO_API bool retro_mgba_load_gba_rtc(const uint8_t* bytes, size_t size) {
+ 	if (!core || !savedata || core->platform(core) != mPLATFORM_GBA ||
+-	    (bytes ? size != 16 : size != 0 || !gbaRTCTrailerApplied)) {
++	    (bytes ? size != sizeof(gbaRTCSnapshot.bytes) : size != 0)) {
+ 		return false;
+ 	}
+ 	// The frontend has staged SRAM, but the cartridge hardware is detected on reset.
+@@ -1309,13 +1314,38 @@ RETRO_API bool retro_mgba_load_gba_rtc(const uint8_t* bytes, size_t size) {
+ 	}
+ 	if (!bytes) {
+ 		GBAHardwareInitRTC(&gba->memory.hw);
+-		gbaRTCTrailerApplied = false;
++		gbaRTCSnapshot.available = false;
+ 		return true;
+ 	}
+ 	if (!GBASavedataRTCApply(&gba->memory.savedata, bytes, size)) {
+ 		return false;
+ 	}
+-	gbaRTCTrailerApplied = true;
++	memcpy(gbaRTCSnapshot.bytes, bytes, size);
++	gbaRTCSnapshot.offset = gba->memory.hw.rtc.offset;
++	gbaRTCSnapshot.control = gba->memory.hw.rtc.control;
++	gbaRTCSnapshot.available = true;
++	return true;
++}
++
++RETRO_API bool retro_mgba_save_gba_rtc(void* bytes, size_t size) {
++	if (!bytes || size != sizeof(gbaRTCSnapshot.bytes) || deferredSetup) {
++		return false;
++	}
++	struct GBA* gba = _gbaWithFlashRTC();
++	if (!gba) {
++		return false;
++	}
++	const struct GBARTC* clock = &gba->memory.hw.rtc;
++	// An unchanged anchor already represents the advance of wall-clock time.
++	if (!gbaRTCSnapshot.available || gbaRTCSnapshot.offset != clock->offset || gbaRTCSnapshot.control != clock->control) {
++		if (!GBASavedataRTCCapture(&gba->memory.savedata, gbaRTCSnapshot.bytes, size)) {
++			return false;
++		}
++		gbaRTCSnapshot.offset = clock->offset;
++		gbaRTCSnapshot.control = clock->control;
++		gbaRTCSnapshot.available = true;
++	}
++	memcpy(bytes, gbaRTCSnapshot.bytes, size);
+ 	return true;
+ }
+ #endif
+@@ -1380,7 +1410,7 @@ void retro_get_system_info(struct retro_system_info* info) {
+ 	info->valid_extensions = "gba";
+ #endif
+ 	static char studioVersion[128];
+-	snprintf(studioVersion, sizeof(studioVersion), "%s+cheat-reset1+rtc1+gba-rtc-tail1", projectVersion);
++	snprintf(studioVersion, sizeof(studioVersion), "%s+cheat-reset1+rtc1+gba-rtc-tail2", projectVersion);
+ 	info->library_version = studioVersion;
+ 	info->library_name = projectName;
+ 	info->block_extract = false;
+@@ -1976,7 +2006,7 @@ static void _setupMaps(struct mCore* core) {
+ 
+ void retro_reset(void) {
+ #ifdef M_CORE_GBA
+-	struct GBA* gba = gbaRTCTrailerApplied ? _gbaWithFlashRTC() : NULL;
++	struct GBA* gba = _gbaWithFlashRTC();
+ 	struct GBARTC clock;
+ 	if (gba) {
+ 		clock = gba->memory.hw.rtc;
+@@ -2118,7 +2148,7 @@ bool retro_load_game(const struct retro_game_info* game) {
+ 	core->loadROM(core, rom);
+ 	deferredSetup = true;
+ #ifdef M_CORE_GBA
+-	gbaRTCTrailerApplied = false;
++	gbaRTCSnapshot.available = false;
+ #endif
+ 
+ 	const char* sysDir = 0;
+@@ -2195,7 +2225,7 @@ void retro_unload_game(void) {
+ 	mappedMemoryFree(savedata, GBA_SIZE_FLASH1M);
+ 	savedata = 0;
+ #ifdef M_CORE_GBA
+-	gbaRTCTrailerApplied = false;
++	gbaRTCSnapshot.available = false;
+ #endif
+ }
+ 

@@ -1,0 +1,164 @@
+--- a/src/gba/cart/ereader.c
++++ b/src/gba/cart/ereader.c
+@@ -366,6 +366,10 @@
+ void GBACartEReaderScan(struct GBACartEReader* ereader, const void* data, size_t size) {
+ 	if (!ereader->dots) {
+ 		ereader->dots = anonymousMemoryMap(EREADER_DOTCODE_SIZE);
++		if (!ereader->dots || ereader->dots == (void*) -1) {
++			ereader->dots = NULL;
++			return;
++		}
+ 	}
+ 	ereader->scanX = -24;
+ 	memset(ereader->dots, 0, EREADER_DOTCODE_SIZE);
+@@ -500,10 +504,9 @@
+ 		_eReaderAlignment(&origin[EREADER_DOTCODE_STRIDE * 37]);
+ 
+ 		const uint8_t* blockData;
+-		uint8_t parsedBlockData[104];
++		uint8_t parsedBlockData[104] = {0};
+ 		if (parsed) {
+-			memset(parsedBlockData, 0, sizeof(*parsedBlockData));
+-			const uint8_t* header = BLOCK_HEADER[size == 1344 ? 0 : 1];
++			const uint8_t* header = BLOCK_HEADER[blocks == 18 ? 0 : 1];
+ 			parsedBlockData[0] = header[(2 * i) % 0x18];
+ 			parsedBlockData[1] = header[(2 * i) % 0x18 + 1];
+ 			int j;
+@@ -695,26 +698,15 @@
+ 			memset(ereader->data, 0, EREADER_BLOCK_SIZE);
+ 		} else {
+ 			int i;
+-			uint8_t* origin = &ereader->dots[EREADER_DOTCODE_STRIDE * (y / 3) + 16];
++			const uint8_t* origin = &ereader->dots[EREADER_DOTCODE_STRIDE * (y / 3)];
+ 			for (i = 0; i < 20; ++i) {
+ 				uint16_t word = 0;
+-				int x = ereader->scanX + i * 16;
+-				word |= origin[(x +  0) / 3] << 8;
+-				word |= origin[(x +  1) / 3] << 9;
+-				word |= origin[(x +  2) / 3] << 10;
+-				word |= origin[(x +  3) / 3] << 11;
+-				word |= origin[(x +  4) / 3] << 12;
+-				word |= origin[(x +  5) / 3] << 13;
+-				word |= origin[(x +  6) / 3] << 14;
+-				word |= origin[(x +  7) / 3] << 15;
+-				word |= origin[(x +  8) / 3];
+-				word |= origin[(x +  9) / 3] << 1;
+-				word |= origin[(x + 10) / 3] << 2;
+-				word |= origin[(x + 11) / 3] << 3;
+-				word |= origin[(x + 12) / 3] << 4;
+-				word |= origin[(x + 13) / 3] << 5;
+-				word |= origin[(x + 14) / 3] << 6;
+-				word |= origin[(x + 15) / 3] << 7;
++				for (int bit = 0; bit < 16; ++bit) {
++					const int dot = 16 + (ereader->scanX + i * 16 + bit) / 3;
++					if (dot >= 0 && dot < EREADER_DOTCODE_STRIDE) {
++						word |= origin[dot] << ((bit + 8) % 16);
++					}
++				}
+ 				STORE_16(word, (19 - i) << 1, ereader->data);
+ 			}
+ 		}
+@@ -734,31 +726,70 @@
+ 	if (ereader->dots) {
+ 		memset(ereader->dots, 0, EREADER_DOTCODE_SIZE);
+ 	}
+-	int i;
+-	for (i = 0; i < EREADER_CARDS_MAX; ++i) {
+-		if (!ereader->cards[i].data) {
+-			continue;
+-		}
+-		GBACartEReaderScan(ereader, ereader->cards[i].data, ereader->cards[i].size);
+-		free(ereader->cards[i].data);
+-		ereader->cards[i].data = NULL;
+-		ereader->cards[i].size = 0;
+-		break;
+-	}
++	struct EReaderCard* cards = ereader->cards;
++	if (cards[0].data) {
++		GBACartEReaderScan(ereader, cards[0].data, cards[0].size);
++		free(cards[0].data);
++		memmove(cards, cards + 1, (EREADER_CARDS_MAX - 1) * sizeof(*cards));
++		cards[EREADER_CARDS_MAX - 1] = (struct EReaderCard) {0};
++	}
++}
++
++int GBACartEReaderPending(const struct GBA* gba) {
++	if (!gba || !(gba->memory.hw.devices & HW_EREADER)) {
++		return -1;
++	}
++	int count = 0;
++	while (count < EREADER_CARDS_MAX && gba->memory.ereader.cards[count].data) {
++		++count;
++	}
++	return count;
++}
++
++bool GBACartEReaderQueueCards(struct GBA* gba, const uint8_t* bytes, size_t byteCount, const size_t* stripSizes, size_t stripCount) {
++	const int pending = GBACartEReaderPending(gba);
++	if (pending < 0 || !bytes || !stripSizes || !stripCount || stripCount > (size_t) (EREADER_CARDS_MAX - pending)) {
++		return false;
++	}
++	size_t total = 0;
++	for (size_t i = 0; i < stripCount; ++i) {
++		const size_t length = stripSizes[i];
++		switch (length) {
++		case 1308: case 1344: case 1872: case 2076: case 2112: case 2912: case 3520: case 5456:
++			break;
++		default:
++			return false;
++		}
++		if (length > byteCount - total) {
++			return false;
++		}
++		total += length;
++	}
++	if (total != byteCount) {
++		return false;
++	}
++
++	struct EReaderCard batch[EREADER_CARDS_MAX];
++	size_t offset = 0;
++	for (size_t i = 0; i < stripCount; ++i) {
++		const size_t length = stripSizes[i];
++		batch[i].data = malloc(length);
++		if (!batch[i].data) {
++			while (i) {
++				free(batch[--i].data);
++			}
++			return false;
++		}
++		memcpy(batch[i].data, bytes + offset, length);
++		batch[i].size = length;
++		offset += length;
++	}
++	memcpy(gba->memory.ereader.cards + pending, batch, stripCount * sizeof(*batch));
++	return true;
+ }
+ 
+ void GBACartEReaderQueueCard(struct GBA* gba, const void* data, size_t size) {
+-	struct GBACartEReader* ereader = &gba->memory.ereader;
+-	int i;
+-	for (i = 0; i < EREADER_CARDS_MAX; ++i) {
+-		if (ereader->cards[i].data) {
+-			continue;
+-		}
+-		ereader->cards[i].data = malloc(size);
+-		memcpy(ereader->cards[i].data, data, size);
+-		ereader->cards[i].size = size;
+-		return;
+-	}
++	GBACartEReaderQueueCards(gba, data, size, &size, 1);
+ }
+ 
+ #ifdef USE_FFMPEG
+--- a/include/mgba/internal/gba/cart/ereader.h
++++ b/include/mgba/internal/gba/cart/ereader.h
+@@ -111,6 +111,8 @@
+ uint16_t GBACartEReaderRead(struct GBACartEReader* ereader, uint32_t address);
+ uint8_t GBACartEReaderReadFlash(struct GBACartEReader* ereader, uint32_t address);
+ void GBACartEReaderScan(struct GBACartEReader* ereader, const void* data, size_t size);
++int GBACartEReaderPending(const struct GBA* gba);
++bool GBACartEReaderQueueCards(struct GBA* gba, const uint8_t* bytes, size_t byteCount, const size_t* stripSizes, size_t stripCount);
+ 
+ struct EReaderScan* EReaderScanCreate(unsigned width, unsigned height);
+ void EReaderScanDetectParams(struct EReaderScan*);

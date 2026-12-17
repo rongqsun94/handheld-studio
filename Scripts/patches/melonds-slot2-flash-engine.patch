@@ -1,0 +1,255 @@
+Implement bounded GBA Slot-2 Flash erase, programming and bank commands.
+
+diff --git a/src/GBACart.cpp b/src/GBACart.cpp
+index 9671b979..089992c3 100644
+--- a/src/GBACart.cpp
++++ b/src/GBACart.cpp
+@@ -345,164 +345,131 @@ void CartGame::SRAMWrite_EEPROM(u32 addr, u8 val)
+     // TODO: could be used in homebrew?
+ }
+ 
+-// mostly ported from DeSmuME
++static constexpr u32 FlashBankSize = 0x10000;
++static constexpr u32 FlashSectorSize = 0x1000;
++
+ u8 CartGame::SRAMRead_FLASH(u32 addr)
+ {
+-    if (SRAMFlashState.cmd == 0) // no cmd
++    if (SRAMFlashState.cmd == 0xF0) // pending reset in an older savestate
+     {
+-        return *(u8*)&SRAM[addr + 0x10000 * SRAMFlashState.bank];
++        SRAMFlashState.state = 0;
++        SRAMFlashState.cmd = 0;
++        return 0xFF;
+     }
+ 
+-    switch (SRAMFlashState.cmd)
++    if (SRAMFlashState.cmd == 0x90) // chip ID
+     {
+-        case 0x90: // chip ID
+-            if (addr == 0x0000) return SRAMFlashState.manufacturer;
+-            if (addr == 0x0001) return SRAMFlashState.device;
+-            break;
+-        case 0xF0: // terminate command (TODO: break if non-Macronix chip and not at the end of an ID call?)
+-            SRAMFlashState.state = 0;
+-            SRAMFlashState.cmd = 0;
+-            break;
+-        case 0xA0: // write command
+-            break; // ignore here, handled in Write_Flash()
+-        case 0xB0: // bank switching (128K only)
+-            break; // ignore here, handled in Write_Flash()
+-        default:
+-            Log(LogLevel::Warn, "GBACart_SRAM::Read_Flash: unknown command 0x%02X @ 0x%04X\n", SRAMFlashState.cmd, addr);
+-            break;
++        if (addr == 0x0000) return SRAMFlashState.manufacturer;
++        if (addr == 0x0001) return SRAMFlashState.device;
++        return 0xFF;
++    }
++
++    if (SRAMFlashState.cmd == 0)
++    {
++        const u32 bankOffset = SRAMType == S_FLASH1M && SRAMFlashState.bank == 1 ? FlashBankSize : 0;
++        return SRAMRead_SRAM(bankOffset + addr);
+     }
+ 
+     return 0xFF;
+ }
+ 
+-// mostly ported from DeSmuME
+ void CartGame::SRAMWrite_FLASH(u32 addr, u8 val)
+ {
++    const u32 bankOffset = SRAMType == S_FLASH1M && SRAMFlashState.bank == 1 ? FlashBankSize : 0;
++    if (SRAMFlashState.state == 0 && SRAMFlashState.cmd == 0xA0)
++    {
++        // Once armed, the next write is always data, including bytes at the unlock address.
++        const u32 offset = bankOffset + addr;
++        SRAMWrite_SRAM(offset, SRAMRead_SRAM(offset) & val);
++        SRAMFlashState.cmd = 0;
++        return;
++    }
++    if (SRAMFlashState.state == 0 && SRAMFlashState.cmd == 0xB0)
++    {
++        if (addr == 0 && SRAMType == S_FLASH1M && val <= 1)
++            SRAMFlashState.bank = val;
++        else
++            Log(LogLevel::Debug, "GBA Slot-2 Flash ignored invalid bank selection\n");
++        SRAMFlashState.cmd = 0;
++        return;
++    }
++
++    // The three-byte ID exit sequence and the single reset command both end the mode.
++    if (addr == 0x5555 && val == 0xF0)
++    {
++        SRAMFlashState.state = 0;
++        SRAMFlashState.cmd = 0;
++        return;
++    }
++
+     switch (SRAMFlashState.state)
+     {
+         case 0x00:
+-            if (addr == 0x5555)
+-            {
+-                if (val == 0xF0)
+-                {
+-                    // reset
+-                    SRAMFlashState.state = 0;
+-                    SRAMFlashState.cmd = 0;
+-                    return;
+-                }
+-                else if (val == 0xAA)
+-                {
+-                    SRAMFlashState.state = 1;
+-                    return;
+-                }
+-            }
+-            if (addr == 0x0000)
+-            {
+-                if (SRAMFlashState.cmd == 0xB0)
+-                {
+-                    // bank switching
+-                    SRAMFlashState.bank = val;
+-                    SRAMFlashState.cmd = 0;
+-                    return;
+-                }
+-            }
++        case 0x90: // in ID mode, accept a fresh unlock sequence
++            if (addr == 0x5555 && val == 0xAA)
++                SRAMFlashState.state = 1;
+             break;
+         case 0x01:
+-            if (addr == 0x2AAA && val == 0x55)
+-            {
+-                SRAMFlashState.state = 2;
+-                return;
+-            }
+-            SRAMFlashState.state = 0;
++        case 0x91: // ID exit sequence in an older state
++            SRAMFlashState.state = addr == 0x2AAA && val == 0x55 ? 2 : 0;
+             break;
+         case 0x02:
+-            if (addr == 0x5555)
++            SRAMFlashState.state = 0;
++            if (addr != 0x5555)
++                break;
++            switch (val)
+             {
+-                // send command
+-                switch (val)
+-                {
+-                    case 0x80: // erase
+-                        SRAMFlashState.state = 0x80;
+-                        break;
+-                    case 0x90: // chip ID
+-                        SRAMFlashState.state = 0x90;
+-                        break;
+-                    case 0xA0: // write
+-                        SRAMFlashState.state = 0;
+-                        break;
+-                    default:
+-                        SRAMFlashState.state = 0;
+-                        break;
+-                }
+-
+-                SRAMFlashState.cmd = val;
+-                return;
++                case 0x80: // erase unlock sequence follows
++                case 0x90: // chip ID
++                    SRAMFlashState.state = val;
++                    SRAMFlashState.cmd = val;
++                    break;
++                case 0xA0: // program one byte
++                    SRAMFlashState.cmd = val;
++                    break;
++                case 0xB0: // select 64 KiB bank on Flash1M
++                    if (SRAMType == S_FLASH1M)
++                        SRAMFlashState.cmd = val;
++                    break;
+             }
+-            SRAMFlashState.state = 0;
+             break;
+-        // erase
+         case 0x80:
+-            if (addr == 0x5555 && val == 0xAA)
+-            {
+-                SRAMFlashState.state = 0x81;
+-                return;
+-            }
+-            SRAMFlashState.state = 0;
++            SRAMFlashState.state = addr == 0x5555 && val == 0xAA ? 0x81 : 0;
+             break;
+         case 0x81:
+-            if (addr == 0x2AAA && val == 0x55)
+-            {
+-                SRAMFlashState.state = 0x82;
+-                return;
+-            }
+-            SRAMFlashState.state = 0;
++            SRAMFlashState.state = addr == 0x2AAA && val == 0x55 ? 0x82 : 0;
+             break;
+         case 0x82:
+-            if (val == 0x30)
++        {
++            const u32 length = std::min(SRAMLength, SRAMType == S_FLASH1M ? 2 * FlashBankSize : FlashBankSize);
++            if (SRAM && val == 0x30) // sector address is given by the upper address bits
+             {
+-                u32 start_addr = addr + 0x10000 * SRAMFlashState.bank;
+-                memset((u8*)&SRAM[start_addr], 0xFF, 0x1000);
+-
+-                Platform::WriteGBASave(SRAM.get(), SRAMLength, start_addr, 0x1000, UserData);
++                const u32 start = bankOffset + (addr & ~(FlashSectorSize - 1));
++                if (start < length && FlashSectorSize <= length - start)
++                {
++                    memset(&SRAM[start], 0xFF, FlashSectorSize);
++                    Platform::WriteGBASave(SRAM.get(), SRAMLength, start, FlashSectorSize, UserData);
++                }
+             }
+-            SRAMFlashState.state = 0;
+-            SRAMFlashState.cmd = 0;
+-            return;
+-        // chip ID
+-        case 0x90:
+-            if (addr == 0x5555 && val == 0xAA)
++            else if (SRAM && val == 0x10 && addr == 0x5555) // whole chip, excluding any RTC trailer
+             {
+-                SRAMFlashState.state = 0x91;
+-                return;
++                memset(SRAM.get(), 0xFF, length);
++                Platform::WriteGBASave(SRAM.get(), SRAMLength, 0, length, UserData);
+             }
+             SRAMFlashState.state = 0;
+             break;
+-        case 0x91:
+-            if (addr == 0x2AAA && val == 0x55)
+-            {
+-                SRAMFlashState.state = 0x92;
+-                return;
+-            }
++        }
++        case 0x92: // invalid ID exit in an older state
+             SRAMFlashState.state = 0;
+             break;
+-        case 0x92:
+-            SRAMFlashState.state = 0;
+-            SRAMFlashState.cmd = 0;
+-            return;
+         default:
++            SRAMFlashState.state = 0;
+             break;
+     }
+ 
+-    if (SRAMFlashState.cmd == 0xA0) // write
+-    {
+-        SRAMWrite_SRAM(addr + 0x10000 * SRAMFlashState.bank, val);
+-        SRAMFlashState.state = 0;
++    // Interrupted erase sequences must return to ordinary reads.
++    if (SRAMFlashState.state == 0 && SRAMFlashState.cmd == 0x80)
+         SRAMFlashState.cmd = 0;
+-        return;
+-    }
+-
+-    Log(LogLevel::Debug, "GBACart_SRAM::Write_Flash: unknown write 0x%02X @ 0x%04X (state: 0x%02X)\n",
+-        val, addr, SRAMFlashState.state);
+ }
+ 
+ u8 CartGame::SRAMRead_SRAM(u32 addr)

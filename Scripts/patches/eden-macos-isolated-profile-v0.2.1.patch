@@ -1,0 +1,25 @@
+--- a/src/yuzu/main.cpp
++++ b/src/yuzu/main.cpp
+@@ -1,6 +1,7 @@
+ // SPDX-FileCopyrightText: Copyright 2026 Eden Emulator Project
+ // SPDX-License-Identifier: GPL-3.0-or-later
+ 
++#include <cstdlib>
+ #include <QApplication>
+ #include "startup_checks.h"
+ 
+@@ -135,7 +136,12 @@
+     // But since we require the working directory to be the executable path for the location of
+     // the user folder in the Qt Frontend, we need to cd into that working directory
+-    const auto bin_path = Common::FS::GetBundleDirectory() / "..";
+-    chdir(Common::FS::PathToUTF8String(bin_path).c_str());
++    // Handheld Studio starts each client from its own profile directory and supplies XDG paths.
++    // Keep that directory when launched by Studio so the profile lookup never depends on
++    // reading the application bundle's parent folder.
++    if (!std::getenv("HANDHELD_STUDIO_ISOLATED_PROFILE")) {
++        const auto bin_path = Common::FS::GetBundleDirectory() / "..";
++        chdir(Common::FS::PathToUTF8String(bin_path).c_str());
++    }
+ #endif
+ 
+ #ifdef __unix__

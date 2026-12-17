@@ -1,0 +1,202 @@
+--- a/src/core/hle/kernel/shared_page.h
++++ b/src/core/hle/kernel/shared_page.h
+@@ -131,11 +131,16 @@
+     /// Gets the system time in milliseconds since the year 1900.
+     u64 GetSystemTimeSince1900() const;
+ 
++    /// Refreshes the host clock reference before running the guest.
++    void SynchronizeHostClock(u64 reference_tick);
++
+ private:
++    void PublishTimeReference(u64 date_time, u64 update_tick, u64 ticks_per_second);
+     void UpdateTimeCallback(std::uintptr_t user_data, int cycles_late);
+     Core::Timing& timing;
+     Core::TimingEventType* update_time_event;
+     std::chrono::seconds init_time;
++    bool use_host_clock = false;
+ 
+     SharedPageDef shared_page;
+ 
+--- a/src/core/hle/kernel/shared_page.cpp
++++ b/src/core/hle/kernel/shared_page.cpp
+@@ -2,8 +2,10 @@
+ // Licensed under GPLv3 or any later version
+ // Refer to the LICENSE.txt file included.
+ 
++#include <algorithm>
+ #include <chrono>
+ #include <cstring>
++#include <limits>
+ #include <boost/serialization/base_object.hpp>
+ #include <boost/serialization/binary_object.hpp>
+ #include "common/archives.h"
+@@ -31,6 +33,36 @@
+ 
+ namespace SharedPage {
+ 
++static u64 GetHostTimeSince2000() {
++    using namespace std::chrono;
++    constexpr auto epoch = sys_days{year{2000} / January / 1};
++    const auto now = system_clock::now();
++    const auto whole_seconds = floor<seconds>(now);
++    const std::time_t instant = system_clock::to_time_t(whole_seconds);
++    std::tm local{};
++#ifdef _WIN32
++    const bool have_local_time = localtime_s(&local, &instant) == 0;
++#else
++    const bool have_local_time = localtime_r(&instant, &local) != nullptr;
++#endif
++    auto civil_time = whole_seconds;
++    if (have_local_time) {
++        const auto date = year{local.tm_year + 1900} / (local.tm_mon + 1) / local.tm_mday;
++        civil_time = sys_days{date} + hours{local.tm_hour} + minutes{local.tm_min} +
++                     seconds{local.tm_sec};
++    }
++
++    const s64 elapsed = duration_cast<seconds>(civil_time - epoch).count();
++    const s64 offset = Settings::values.init_time_offset.GetValue();
++    if (offset < -elapsed) {
++        return 0;
++    }
++    constexpr s64 max_seconds = (std::numeric_limits<s64>::max() - 3155673600000LL - 999) / 1000;
++    const s64 seconds_since_epoch = elapsed + std::min(offset, max_seconds - elapsed);
++    const s64 milliseconds_since_second = duration_cast<milliseconds>(now - whole_seconds).count();
++    return static_cast<u64>(seconds_since_epoch * 1000 + milliseconds_since_second);
++}
++
+ static std::chrono::seconds GetInitTime(u64 override_init_time) {
+     if (override_init_time != 0) {
+         // Override the clock init time with the one in the movie
+@@ -96,6 +128,9 @@
+ }
+ 
+ u64 Handler::GetSystemTimeSince2000() const {
++    if (use_host_clock) {
++        return GetHostTimeSince2000();
++    }
+     std::chrono::milliseconds now =
+         init_time + std::chrono::duration_cast<std::chrono::milliseconds>(timing.GetGlobalTimeUs());
+ 
+@@ -125,17 +160,37 @@
+     return 3155673600000ULL + GetSystemTimeSince2000();
+ }
+ 
+-void Handler::UpdateTimeCallback(std::uintptr_t user_data, int cycles_late) {
++void Handler::PublishTimeReference(u64 time, u64 tick, u64 ticks_per_second) {
+     DateTime& date_time =
+         shared_page.date_time_counter % 2 ? shared_page.date_time_0 : shared_page.date_time_1;
+ 
+-    date_time.date_time = GetSystemTimeSince1900();
+-    date_time.update_tick = timing.GetTicks();
+-    date_time.tick_to_second_coefficient = BASE_CLOCK_RATE_ARM11;
++    date_time.date_time = time;
++    date_time.update_tick = tick;
++    date_time.tick_to_second_coefficient = ticks_per_second;
+     date_time.tick_offset = 0;
+ 
+     ++shared_page.date_time_counter;
+-
++}
++
++void Handler::SynchronizeHostClock(u64 reference_tick) {
++    const bool first_reference = !use_host_clock;
++    use_host_clock = true;
++    const u64 time = GetSystemTimeSince1900();
++    // Guest code extrapolates between references. The frontend refreshes the RTC before each
++    // scheduler slice. Keep that extrapolation below a millisecond during normal slices so
++    // turbo advances the RTC with the host, while low-level emulated CPU ticks stay intact.
++    constexpr u64 host_reference_tick_rate = BASE_CLOCK_RATE_ARM11 * 16;
++    static_assert(host_reference_tick_rate <= std::numeric_limits<u32>::max());
++    PublishTimeReference(time, reference_tick, host_reference_tick_rate);
++    if (first_reference) {
++        PublishTimeReference(time, reference_tick, host_reference_tick_rate);
++    }
++}
++
++void Handler::UpdateTimeCallback(std::uintptr_t user_data, int cycles_late) {
++    if (!use_host_clock) {
++        PublishTimeReference(GetSystemTimeSince1900(), timing.GetTicks(), BASE_CLOCK_RATE_ARM11);
++    }
+     // system time is updated hourly
+     timing.ScheduleEvent(msToCycles(60 * 60 * 1000) - cycles_late, update_time_event);
+ }
+--- a/src/citra_libretro/citra_libretro.cpp
++++ b/src/citra_libretro/citra_libretro.cpp
+@@ -2,6 +2,7 @@
+ // Licensed under GPLv3 or any later version
+ // Refer to the LICENSE.txt file included.
+ 
++#include <algorithm>
+ #include <list>
+ #include <string_view>
+ #include <numeric>
+@@ -47,13 +48,16 @@
+ #include "core/cheats/gateway_cheat.h"
+ #include "core/cheats/libretro_cheats.h"
+ #include "core/core.h"
++#include "core/core_timing.h"
+ #include "core/frontend/applets/default_applets.h"
+ #include "core/frontend/image_interface.h"
+ #include "core/hle/kernel/kernel.h"
+ #include "core/hle/kernel/memory.h"
+ #include "core/hle/kernel/process.h"
++#include "core/hle/kernel/shared_page.h"
+ #include "core/loader/loader.h"
+ #include "core/memory.h"
++#include "core/movie.h"
+ 
+ #ifdef HAVE_LIBRETRO_VFS
+ #include <streams/file_stream_transforms.h>
+@@ -221,6 +225,20 @@
+     Core::System::GetInstance().ApplySettings();
+ }
+ 
++static void SynchronizeHostClock(Core::System& system) {
++    if (Settings::values.init_clock.GetValue() != Settings::InitClock::SystemTime ||
++        system.Movie().GetOverrideInitTime() != 0) {
++        return;
++    }
++    auto& timing = system.CoreTiming();
++    // svcGetSystemTick is per-core. The reference must be valid for the slowest core as well.
++    u64 reference_tick = timing.GetTimer(0)->GetTicks();
++    for (u32 id = 1; id < system.GetNumCores(); ++id) {
++        reference_tick = std::min(reference_tick, timing.GetTimer(id)->GetTicks());
++    }
++    system.Kernel().GetSharedPageHandler().SynchronizeHostClock(reference_tick);
++}
++
+ /**
+  * libretro callback; Called every game tick.
+  */
+@@ -294,8 +312,12 @@
+         Core::System::GetInstance().RegisterCoreLoopThreadId();
+     }
+ 
++    auto& system = Core::System::GetInstance();
+     while (!emu_instance->emu_window->HasSubmittedFrame()) {
+-        auto result = Core::System::GetInstance().RunLoop();
++        if (system.IsPoweredOn()) {
++            SynchronizeHostClock(system);
++        }
++        auto result = system.RunLoop();
+ 
+         if (result != Core::System::ResultStatus::Success) {
+             std::string errorContent = Core::System::GetInstance().GetStatusDetails();
+@@ -752,7 +774,11 @@
+     }
+ 
+     try {
+-        return system.LoadStateBuffer({static_cast<const u8*>(data), size});
++        if (!system.LoadStateBuffer({static_cast<const u8*>(data), size})) {
++            return false;
++        }
++        SynchronizeHostClock(system);
++        return true;
+     } catch (const std::exception& e) {
+         LOG_ERROR(Frontend, "Error loading state: {}", e.what());
+         return false;
+--- a/src/citra_libretro/environment.cpp
++++ b/src/citra_libretro/environment.cpp
+@@ -274 +274 @@
+-    static const std::string motion_version = std::string(info->library_version) + "+cheats1+motion1+state-stream1";
++    static const std::string motion_version = std::string(info->library_version) + "+cheats1+motion1+state-stream1+host-clock1";

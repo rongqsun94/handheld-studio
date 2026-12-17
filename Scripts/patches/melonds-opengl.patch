@@ -1,0 +1,13 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -116,6 +116,9 @@ else ()
+ endif()
+ 
+ string(APPEND MELONDSDS_VERSION " +slot2-sram1")
++if (HAVE_OPENGL)
++    string(APPEND MELONDSDS_VERSION "+opengl1")
++endif ()
+ message(STATUS "${MELONDSDS_NAME} version string: '${MELONDSDS_VERSION}'")
+ configure_file("${CMAKE_SOURCE_DIR}/melondsds_libretro.info.in" "${CMAKE_CURRENT_BINARY_DIR}/melondsds_libretro.info")
+ 

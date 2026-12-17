@@ -1,0 +1,210 @@
+--- a/src/citra_libretro/environment.cpp
++++ b/src/citra_libretro/environment.cpp
+@@ -267,7 +267,7 @@
+ void retro_get_system_info(struct retro_system_info* info) {
+     memset(info, 0, sizeof(*info));
+     info->library_name = "Azahar";
+-    info->library_version = "2127.1.1+state-workers1+save-roots1+camera1+stereo1";
++    info->library_version = "2127.1.1+state-workers1+save-roots1+camera1+stereo1+vk1";
+     info->need_fullpath = true;
+     info->valid_extensions = "3ds|3dsx|app|axf|bcci|bcxi|cci|cxi|elf|z3dsx|zcci|zcxi";
+ }
+--- a/src/citra_libretro/emu_window/libretro_window.cpp
++++ b/src/citra_libretro/emu_window/libretro_window.cpp
+@@ -66,8 +66,10 @@
+ EmuWindow_LibRetro::~EmuWindow_LibRetro() {}
+ 
+ // The Studio keeps a single touch panel centered beneath both full-width top views.
+-static bool UsesSharedSoftwareTouchscreen(const Layout::FramebufferLayout& layout) {
+-    return Settings::values.graphics_api.GetValue() == Settings::GraphicsAPI::Software &&
++static bool UsesSharedStudioTouchscreen(const Layout::FramebufferLayout& layout) {
++    const auto graphics_api = Settings::values.graphics_api.GetValue();
++    return (graphics_api == Settings::GraphicsAPI::Software ||
++            graphics_api == Settings::GraphicsAPI::Vulkan) &&
+            Settings::values.layout_option.GetValue() == Settings::LayoutOption::Default &&
+            layout.render_3d_mode == Settings::StereoRenderOption::SideBySideFull;
+ }
+@@ -174,7 +176,7 @@
+             }
+         }
+         if (layout.bottom_screen_enabled) {
+-            if (UsesSharedSoftwareTouchscreen(layout)) {
++            if (UsesSharedStudioTouchscreen(layout)) {
+                 blit_screen(VideoCore::ScreenId::Bottom, layout.bottom_screen.TranslateX(layout.width / 4));
+             } else {
+                 blit_screen(VideoCore::ScreenId::Bottom, layout.bottom_screen);
+@@ -232,7 +234,7 @@
+ 
+     if (enableEmulatedPointer && tracker) {
+         auto pointer_layout = GetFramebufferLayout();
+-        const auto touch_offset = UsesSharedSoftwareTouchscreen(pointer_layout) ? pointer_layout.width / 4 : 0;
++        const auto touch_offset = UsesSharedStudioTouchscreen(pointer_layout) ? pointer_layout.width / 4 : 0;
+         if (touch_offset != 0) {
+             pointer_layout.bottom_screen = pointer_layout.bottom_screen.TranslateX(touch_offset);
+             pointer_layout.render_3d_mode = Settings::StereoRenderOption::Off;
+@@ -322,7 +324,9 @@
+         break;
+     }
+ 
+-    if (Settings::values.graphics_api.GetValue() == Settings::GraphicsAPI::Software &&
++    const auto graphics_api = Settings::values.graphics_api.GetValue();
++    if ((graphics_api == Settings::GraphicsAPI::Software ||
++         graphics_api == Settings::GraphicsAPI::Vulkan) &&
+         Settings::values.render_3d.GetValue() == Settings::StereoRenderOption::SideBySideFull) {
+         baseX *= 2;
+     }
+--- a/src/video_core/renderer_vulkan/renderer_vulkan.cpp
++++ b/src/video_core/renderer_vulkan/renderer_vulkan.cpp
+@@ -252,7 +252,13 @@
+         clear_color.float32[3] = 1.0f;
+ 
+         DrawScreens(frame, layout, flipped);
++#ifdef HAVE_LIBRETRO
++        // The libretro window publishes this image without a render semaphore.
++        // Make its writes visible before the frontend reads the image synchronously.
++        scheduler.Finish();
++#else
+         scheduler.Flush(frame->render_ready);
++#endif
+         window.Present(frame);
+         if ((secondaryWindowEnabled && isSecondaryWindow) || (!secondaryWindowEnabled)) {
+             Core::PerfStats::game_frames_updated = false;
+@@ -953,6 +959,13 @@
+     }
+ }
+ 
++#ifdef HAVE_LIBRETRO
++static bool UsesSharedStudioTouchscreen(const Layout::FramebufferLayout& layout) {
++    return Settings::values.layout_option.GetValue() == Settings::LayoutOption::Default &&
++           layout.render_3d_mode == Settings::StereoRenderOption::SideBySideFull;
++}
++#endif
++
+ void RendererVulkan::DrawBottomScreen(const Layout::FramebufferLayout& layout,
+                                       const Common::Rectangle<u32>& bottom_screen) {
+     if (!layout.bottom_screen_enabled) {
+@@ -985,6 +998,13 @@
+         break;
+     }
+     case Settings::StereoRenderOption::SideBySideFull: {
++#ifdef HAVE_LIBRETRO
++        if (UsesSharedStudioTouchscreen(layout)) {
++            DrawSingleScreen(2, bottom_screen_left + layout.width / 4, bottom_screen_top,
++                             bottom_screen_width, bottom_screen_height, orientation);
++            break;
++        }
++#endif
+         DrawSingleScreen(2, bottom_screen_left, bottom_screen_top, bottom_screen_width,
+                          bottom_screen_height, orientation);
+         draw_info.layer = 1;
+@@ -1072,20 +1092,27 @@
+     const float buf_w = static_cast<float>(layout.width);
+     const float buf_h = static_cast<float>(layout.height);
+ 
++    auto cursor_screen = layout.bottom_screen;
++#ifdef HAVE_LIBRETRO
++    if (UsesSharedStudioTouchscreen(layout)) {
++        cursor_screen = cursor_screen.TranslateX(layout.width / 4);
++    }
++#endif
++
+     // Convert from bottom-screen-local to layout-absolute, then to NDC
+-    const float abs_x = layout.bottom_screen.left + cursor.projected_x;
+-    const float abs_y = layout.bottom_screen.top + cursor.projected_y;
++    const float abs_x = cursor_screen.left + cursor.projected_x;
++    const float abs_y = cursor_screen.top + cursor.projected_y;
+     const float cx = (abs_x / buf_w) * 2.0f - 1.0f;
+     const float cy = (abs_y / buf_h) * 2.0f - 1.0f;
+-    const float ratio = static_cast<float>(layout.bottom_screen.GetHeight()) / 30.0f;
++    const float ratio = static_cast<float>(cursor_screen.GetHeight()) / 30.0f;
+     const float rw = ratio / buf_w;
+     const float rh = ratio / buf_h;
+ 
+     // Bottom screen bounds in NDC
+-    const float bl = (layout.bottom_screen.left / buf_w) * 2.0f - 1.0f;
+-    const float bt = (layout.bottom_screen.top / buf_h) * 2.0f - 1.0f;
+-    const float br = (layout.bottom_screen.right / buf_w) * 2.0f - 1.0f;
+-    const float bb = (layout.bottom_screen.bottom / buf_h) * 2.0f - 1.0f;
++    const float bl = (cursor_screen.left / buf_w) * 2.0f - 1.0f;
++    const float bt = (cursor_screen.top / buf_h) * 2.0f - 1.0f;
++    const float br = (cursor_screen.right / buf_w) * 2.0f - 1.0f;
++    const float bb = (cursor_screen.bottom / buf_h) * 2.0f - 1.0f;
+ 
+     // Crosshair geometry clamped to bottom screen bounds
+     const float vl = std::fmax(cx - rw / 5.0f, bl);
+--- a/src/citra_libretro/libretro_vk.h
++++ b/src/citra_libretro/libretro_vk.h
+@@ -21,7 +21,7 @@
+ 
+ namespace LibRetro {
+ 
+-extern void VulkanResetContext();
++bool VulkanResetContext();
+ 
+ /// Returns VkApplicationInfo for negotiation interface
+ const VkApplicationInfo* GetVulkanApplicationInfo();
+--- a/src/citra_libretro/libretro_vk.cpp
++++ b/src/citra_libretro/libretro_vk.cpp
+@@ -307,14 +307,18 @@
+     return true;
+ }
+ 
+-void VulkanResetContext() {
+-    LibRetro::GetHWRenderInterface((void**)&vulkan_intf);
+-
+-    // Initialize dispatcher with LibRetro's function pointers
++bool VulkanResetContext() {
++    vulkan_intf = nullptr;
++    if (!LibRetro::GetHWRenderInterface((void**)&vulkan_intf) || !vulkan_intf ||
++        vulkan_intf->interface_type != RETRO_HW_RENDER_INTERFACE_VULKAN ||
++        vulkan_intf->interface_version != RETRO_HW_RENDER_INTERFACE_VULKAN_VERSION ||
++        !vulkan_intf->get_instance_proc_addr || !vulkan_intf->instance || !vulkan_intf->device) {
++        return false;
++    }
++
+     VULKAN_HPP_DEFAULT_DISPATCHER.init(vulkan_intf->get_instance_proc_addr);
+-
+-    vk::Instance vk_instance{vulkan_intf->instance};
+-    VULKAN_HPP_DEFAULT_DISPATCHER.init(vk_instance);
++    VULKAN_HPP_DEFAULT_DISPATCHER.init(vk::Instance{vulkan_intf->instance});
++    return true;
+ }
+ 
+ } // namespace LibRetro
+--- a/src/citra_libretro/citra_libretro.cpp
++++ b/src/citra_libretro/citra_libretro.cpp
+@@ -474,7 +474,11 @@
+ #endif
+ #ifdef ENABLE_VULKAN
+     case Settings::GraphicsAPI::Vulkan:
+-        LibRetro::VulkanResetContext();
++        if (!LibRetro::VulkanResetContext()) {
++            LibRetro::DisplayMessage("Azahar could not initialize the frontend Vulkan interface.");
++            LibRetro::Shutdown();
++            return;
++        }
+         break;
+ #endif
+     default:
+@@ -486,6 +490,10 @@
+ 
+     if (!emu_instance->game_loaded) {
+         emu_instance->game_loaded = do_load_game();
++        if (!emu_instance->game_loaded &&
++            Settings::values.graphics_api.GetValue() == Settings::GraphicsAPI::Vulkan) {
++            LibRetro::Shutdown();
++        }
+     } else {
+         // Game is already loaded, just recreate the renderer for the new GL context
+         if (Settings::values.graphics_api.GetValue() == Settings::GraphicsAPI::OpenGL) {
+@@ -508,6 +516,10 @@
+     LOG_DEBUG(Frontend, "retro_reset");
+     Core::System::GetInstance().Shutdown();
+     emu_instance->game_loaded = do_load_game();
++    if (!emu_instance->game_loaded &&
++        Settings::values.graphics_api.GetValue() == Settings::GraphicsAPI::Vulkan) {
++        LibRetro::Shutdown();
++    }
+     emu_instance->first_run_loop = true;
+ }
+ 

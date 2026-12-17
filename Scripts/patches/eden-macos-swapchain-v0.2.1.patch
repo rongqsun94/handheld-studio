@@ -1,0 +1,55 @@
+Synchronize MoltenVK swapchain teardown and defer SUBOPTIMAL recreation.
+Adapted to Eden v0.2.1 from the synchronization changes in Eden PR #4660.
+
+--- a/src/video_core/renderer_vulkan/vk_swapchain.cpp
++++ b/src/video_core/renderer_vulkan/vk_swapchain.cpp
+@@ -7,6 +7,7 @@
+ #include <algorithm>
+ #include <array>
+ #include <limits>
++#include <mutex>
+ #include <vector>
+ 
+ #ifdef __ANDROID__
+@@ -146,6 +147,12 @@
+         return;
+     }
+ 
++    // MoltenVK may still have commands referencing the old drawable and semaphores.
++    std::unique_lock submit_lock{scheduler.submit_mutex, std::defer_lock};
++    if (device.IsMoltenVK() && swapchain) {
++        submit_lock.lock();
++        vk::Check(device.GetLogical().WaitIdle());
++    }
+     Destroy();
+ 
+     CreateSwapchain(capabilities);
+@@ -167,7 +174,7 @@
+         break;
+     case VK_ERROR_OUT_OF_DATE_KHR:
+         is_outdated = true;
+-        break;
++        return true;
+     case VK_ERROR_SURFACE_LOST_KHR:
+         vk::Check(result);
+         break;
+@@ -208,7 +215,8 @@
+ 
+     resource_ticks[image_index] = scheduler.CurrentTick();
+ 
+-    return is_suboptimal || is_outdated;
++    // SUBOPTIMAL still acquired an image. Consume its semaphore and present it before rebuilding.
++    return is_outdated || (is_suboptimal && !device.IsMoltenVK());
+ }
+ 
+ void Swapchain::Present(VkSemaphore render_semaphore) {
+@@ -228,6 +236,9 @@
+     case VK_SUCCESS:
+         break;
+     case VK_SUBOPTIMAL_KHR:
++        if (device.IsMoltenVK()) {
++            is_suboptimal = true;
++        }
+         LOG_DEBUG(Render_Vulkan, "Suboptimal swapchain");
+         break;
+     case VK_ERROR_OUT_OF_DATE_KHR:

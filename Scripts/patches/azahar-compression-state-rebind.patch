@@ -1,0 +1,122 @@
+Keep live Azahar cartridge file handles usable when the current ROM changes
+between a plain file and its Z3DS encoding. Keep the existing archive layout.
+Rebind the active read-only cartridge beneath restored file views while
+retaining logical offsets and leaving other files alone.
+
+diff --git a/src/citra_libretro/environment.cpp b/src/citra_libretro/environment.cpp
+index c0586d0..cc061f1 100644
+--- a/src/citra_libretro/environment.cpp
++++ b/src/citra_libretro/environment.cpp
+@@ -273,3 +273,4 @@ void retro_get_system_info(struct retro_system_info* info) {
+     info->valid_extensions = "3ds|3dsx|app|axf|bcci|bcxi|cci|cxi|elf|z3dsx|zcci|zcxi";
+-    static const std::string motion_version = std::string(info->library_version) + "+cheats1+motion1+state-stream1+host-clock1";
++    static const std::string motion_version =
++        std::string(info->library_version) + "+cheats1+motion1+state-stream1+host-clock1+rom-rebind1";
+     info->library_version = motion_version.c_str();
+diff --git a/src/common/file_derived.cpp b/src/common/file_derived.cpp
+index d05f013..e9f767c 100644
+--- a/src/common/file_derived.cpp
++++ b/src/common/file_derived.cpp
+@@ -2,6 +2,8 @@
+ // Licensed under GPLv3 or any later version
+ // Refer to the LICENSE.txt file included.
+ 
++#include <stdexcept>
++#include <utility>
+ #include <cryptopp/aes.h>
+ #include <cryptopp/modes.h>
+ #include <cryptopp/sha.h>
+@@ -970,10 +972,64 @@ void Z3DSReadIOFile::serialize(Archive& ar, const unsigned int) {
+     is_serializing = false;
+ }
+ 
++void IOFileBase::RebindRestoredCartridge() {
++    // Only offset-preserving views can switch their backing stream. A Z3DS view
++    // must deserialize its original child and logical position before we replace it.
++    if (MyType() != IOType::Type::SubIOFile && MyType() != IOType::Type::CryptoFile) {
++        return;
++    }
++
++    auto* z3ds = dynamic_cast<Z3DSReadIOFile*>(child_file.get());
++    auto* disk = dynamic_cast<IOFile*>(z3ds ? z3ds->Child().get() : child_file.get());
++    if (!disk || !disk->IsOpen() || disk->openmode != "rb" ||
++        disk->Filename() != GetCurrentRomPath()) {
++        return;
++    }
++
++    constexpr u32 ncch = MakeMagic('N', 'C', 'C', 'H');
++    constexpr u32 ncsd = MakeMagic('N', 'C', 'S', 'D');
++    constexpr u32 homebrew = MakeMagic('3', 'D', 'S', 'X');
++    const auto disk_magic = Z3DSReadIOFile::GetUnderlyingFileMagic(disk);
++    if (disk_magic) {
++        if (z3ds || (*disk_magic != ncch && *disk_magic != ncsd && *disk_magic != homebrew)) {
++            return;
++        }
++    } else {
++        if (!z3ds) {
++            return;
++        }
++        u32 magic = 0;
++        const bool is_cartridge =
++            disk->ReadAtBytes(&magic, sizeof(magic), 0x100) == sizeof(magic) &&
++            (magic == ncch || magic == ncsd);
++        if (!is_cartridge &&
++            (disk->ReadAtBytes(&magic, sizeof(magic), 0) != sizeof(magic) || magic != homebrew)) {
++            return;
++        }
++    }
++
++    const u64 position = child_file->Tell();
++    if (position > std::numeric_limits<s64>::max()) {
++        throw std::runtime_error("Invalid save-state cartridge position");
++    }
++
++    if (disk_magic) {
++        child_file = std::make_unique<Z3DSReadIOFile>(std::move(child_file));
++    } else {
++        // Leave a valid child for the old Z3DS view to close when it is destroyed.
++        auto disk_file = std::exchange(z3ds->Child(), std::make_unique<NullIOFile>());
++        child_file = std::move(disk_file);
++    }
++
++    if (!child_file->IsGood() || !child_file->Seek(static_cast<s64>(position), SEEK_SET)) {
++        throw std::runtime_error("Could not reopen the save-state cartridge stream");
++    }
++}
++
+ } // namespace FileUtil
+ 
+ SERIALIZE_EXPORT_IMPL(FileUtil::NullIOFile);
+ SERIALIZE_EXPORT_IMPL(FileUtil::SubIOFile);
+ SERIALIZE_EXPORT_IMPL(FileUtil::CryptoIOFile);
+ SERIALIZE_EXPORT_IMPL(FileUtil::Z3DSReadIOFile);
+-SERIALIZE_EXPORT_IMPL(FileUtil::Z3DSWriteIOFile);
+\ No newline at end of file
++SERIALIZE_EXPORT_IMPL(FileUtil::Z3DSWriteIOFile);
+diff --git a/src/common/file_util.h b/src/common/file_util.h
+index 400a2e6..f147078 100644
+--- a/src/common/file_util.h
++++ b/src/common/file_util.h
+@@ -591,10 +591,14 @@ private:
+     }
+ 
+     std::unique_ptr<IOFileBase> child_file{};
++    void RebindRestoredCartridge();
+ 
+     template <class Archive>
+     void serialize(Archive& ar, const unsigned int) {
+         ar & child_file;
++        if constexpr (Archive::is_loading::value) {
++            RebindRestoredCartridge();
++        }
+     }
+     friend class boost::serialization::access;
+ };
+@@ -666,6 +670,7 @@ private:
+     std::string filename;
+     std::string openmode;
+     u32 flags = 0;
++    friend class IOFileBase;
+ 
+     template <class Archive>
+     void serialize(Archive& ar, const unsigned int) {

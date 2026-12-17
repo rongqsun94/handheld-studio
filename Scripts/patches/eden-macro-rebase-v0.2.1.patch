@@ -1,0 +1,64 @@
+Narrow backport of the macro rebase fix from Eden commit
+54046ac60ef5d8876b550be2546b89d48751de7e.
+
+--- a/src/video_core/macro.cpp
++++ b/src/video_core/macro.cpp
+@@ -8,6 +8,7 @@
+ #include <fstream>
+ #include <optional>
+ #include <span>
++#include <utility>
+ 
+ #include <fstream>
+ #include <variant>
+@@ -1404,9 +1405,9 @@
+         execute_variant(ci.program);
+     } else {
+         // Macro not compiled, check if it's uploaded and if so, compile it
+-        std::optional<u32> mid_method;
+-        const auto macro_code = uploaded_macro_code.find(method);
++        auto macro_code = uploaded_macro_code.find(method);
+         if (macro_code == uploaded_macro_code.end()) {
++            std::optional<u32> mid_method;
+             for (const auto& [method_base, code] : uploaded_macro_code) {
+                 if (method >= method_base && (method - method_base) < code.size()) {
+                     mid_method = method_base;
+@@ -1417,20 +1418,16 @@
+                 ASSERT_MSG(false, "Macro 0x{0:x} was not uploaded", method);
+                 return;
+             }
+-        }
++            const auto& source = uploaded_macro_code.find(*mid_method)->second;
++            const auto offset = method - *mid_method;
++            // Insertion can relocate values in the dense map, so copy the suffix first.
++            std::vector<u32> rebased_code(source.begin() + offset, source.end());
++            macro_code = uploaded_macro_code.emplace(method, std::move(rebased_code)).first;
++        }
++        const auto& code = macro_code->second;
+         auto& ci = macro_cache[method];
+-        if (mid_method) {
+-            const auto& macro_cached = uploaded_macro_code[mid_method.value()];
+-            const auto rebased_method = method - mid_method.value();
+-            auto& code = uploaded_macro_code[method];
+-            code.resize(macro_cached.size() - rebased_method);
+-            std::memcpy(code.data(), macro_cached.data() + rebased_method, code.size() * sizeof(u32));
+-            ci.hash = Common::HashValue(code);
+-            ci.program = Compile(maxwell3d, code);
+-        } else {
+-            ci.program = Compile(maxwell3d, macro_code->second);
+-            ci.hash = Common::HashValue(macro_code->second);
+-        }
++        ci.program = Compile(maxwell3d, code);
++        ci.hash = Common::HashValue(code);
+         if (CanBeHLEProgram(ci.hash) && !Settings::values.disable_macro_hle) {
+             ci.program = GetHLEProgram(ci.hash);
+         } else {
+@@ -1438,7 +1435,7 @@
+         }
+         execute_variant(ci.program);
+         if (Settings::values.dump_macros) {
+-            Dump(ci.hash, macro_code->second, !std::holds_alternative<std::monostate>(ci.program));
++            Dump(ci.hash, code, !std::holds_alternative<std::monostate>(ci.program));
+         }
+     }
+ }

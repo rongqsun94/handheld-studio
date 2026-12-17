@@ -1,0 +1,13 @@
+.build/
+.swiftpm/
+Cores/
+Fixtures/
+dist/*
+!dist/Verification/
+dist/Verification/*
+!dist/Verification/Single-Player-0.85.log
+!dist/Verification/Single-Player-DS-Quina.png
+!dist/Verification/Single-Player-3DS-2048.png
+!dist/Verification/3DS-Audio-NDSP-0.85.log
+!dist/Verification/3DS-Audio-NDSP-0.85.wav
+.DS_Store

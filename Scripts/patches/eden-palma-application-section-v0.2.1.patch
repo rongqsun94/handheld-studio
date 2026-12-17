@@ -1,0 +1,605 @@
+diff --git a/src/hid_core/hid_result.h b/src/hid_core/hid_result.h
+--- a/src/hid_core/hid_result.h
++++ b/src/hid_core/hid_result.h
+@@ -7,7 +7,7 @@
+ 
+ namespace Service::HID {
+ 
+-constexpr Result PalmaResultSuccess{ErrorModule::HID, 0};
++constexpr Result PalmaResultSuccess = ResultSuccess;
+ 
+ constexpr Result ResultTouchNotInitialized{ErrorModule::HID, 41};
+ constexpr Result ResultTouchOverflow{ErrorModule::HID, 42};
+diff --git a/src/hid_core/resources/palma/palma.h b/src/hid_core/resources/palma/palma.h
+--- a/src/hid_core/resources/palma/palma.h
++++ b/src/hid_core/resources/palma/palma.h
+@@ -4,6 +4,7 @@
+ #pragma once
+ 
+ #include <array>
++#include <mutex>
+ #include <span>
+ 
+ #include "common/common_funcs.h"
+@@ -135,15 +136,19 @@
+ 
+     Result GetPalmaConnectionHandle(Core::HID::NpadIdType npad_id, PalmaConnectionHandle& handle);
+     Result InitializePalma(const PalmaConnectionHandle& handle);
+-    Kernel::KReadableEvent& AcquirePalmaOperationCompleteEvent(
+-        const PalmaConnectionHandle& handle) const;
++    Result AcquirePalmaOperationCompleteEvent(const PalmaConnectionHandle& handle,
++                                              Kernel::KReadableEvent*& event) const;
+     Result GetPalmaOperationInfo(const PalmaConnectionHandle& handle,
+-                                 PalmaOperationType& operation_type, std::span<u8> out_data) const;
++                                 PalmaOperationType& operation_type, std::span<u8> out_data);
+     Result PlayPalmaActivity(const PalmaConnectionHandle& handle, u64 palma_activity);
+     Result SetPalmaFrModeType(const PalmaConnectionHandle& handle, PalmaFrModeType fr_mode_);
+     Result ReadPalmaStep(const PalmaConnectionHandle& handle);
+     Result EnablePalmaStep(const PalmaConnectionHandle& handle, bool is_enabled);
+     Result ResetPalmaStep(const PalmaConnectionHandle& handle);
++    Result ReadPalmaApplicationSection(const PalmaConnectionHandle& handle, u64 program_id,
++                                       u64 offset, u64 size);
++    Result WritePalmaApplicationSection(const PalmaConnectionHandle& handle, u64 program_id,
++                                        u64 offset, u64 size, const PalmaApplicationSection& data);
+     Result ReadPalmaUniqueCode(const PalmaConnectionHandle& handle);
+     Result SetPalmaUniqueCodeInvalid(const PalmaConnectionHandle& handle);
+     Result WritePalmaRgbLedPatternEntry(const PalmaConnectionHandle& handle, u64 unknown);
+@@ -158,8 +163,8 @@
+     void SetPalmaBoostMode(bool boost_mode);
+ 
+ private:
+-    void ReadPalmaApplicationSection();
+-    void WritePalmaApplicationSection();
++    [[nodiscard]] Result CheckOperationSlot(const PalmaConnectionHandle& handle) const;
++    void CompleteOperation(PackedPalmaOperationType type, const PalmaOperationData& data = {});
+     void WritePalmaActivityEntry();
+     void SuspendPalmaFeature();
+     void ReadPalmaPlayLog();
+@@ -172,9 +177,14 @@
+ 
+     bool is_connectable{};
+     s32 database_id_version{};
+-    PalmaOperationInfo operation{};
++    mutable std::mutex state_mutex;
++    std::array<PalmaOperationInfo, 4> completions{};
++    std::size_t completion_head{};
++    std::size_t completion_count{};
++    Result last_operation_result{PalmaResultSuccess};
++    PalmaApplicationSection transient_application_section{};
+     PalmaFrModeType fr_mode{};
+-    PalmaConnectionHandle active_handle{};
++    PalmaConnectionHandle active_handle{Core::HID::NpadIdType::Invalid};
+ 
+     Core::HID::EmulatedController* controller;
+ 
+diff --git a/src/hid_core/resources/palma/palma.cpp b/src/hid_core/resources/palma/palma.cpp
+--- a/src/hid_core/resources/palma/palma.cpp
++++ b/src/hid_core/resources/palma/palma.cpp
+@@ -4,15 +4,107 @@
+ // SPDX-FileCopyrightText: Copyright 2022 yuzu Emulator Project
+ // SPDX-License-Identifier: GPL-2.0-or-later
+ 
++#include <algorithm>
++#include <filesystem>
++#include <system_error>
++
++#include <fmt/format.h>
++
++#ifndef _WIN32
++#include <fcntl.h>
++#include <sys/file.h>
++#include <sys/stat.h>
++#include <unistd.h>
++#endif
++
++#include "common/fs/file.h"
++#include "common/fs/path_util.h"
++#include "common/scope_exit.h"
++#include "common/uuid.h"
+ #include "core/core_timing.h"
+ #include "core/hle/kernel/k_event.h"
+ #include "core/hle/kernel/k_readable_event.h"
++#include "core/hle/kernel/svc_results.h"
+ #include "core/hle/service/kernel_helpers.h"
+ #include "hid_core/frontend/emulated_controller.h"
+ #include "hid_core/hid_core.h"
++#include "hid_core/hid_util.h"
+ #include "hid_core/resources/palma/palma.h"
+ 
+ namespace Service::HID {
++namespace {
++
++namespace fs = std::filesystem;
++using Common::FS::FileAccessMode;
++using Common::FS::IOFile;
++
++fs::path ApplicationSectionPath(u64 program_id) {
++    const auto& nand = Common::FS::GetEdenPath(Common::FS::EdenPath::NANDDir);
++    return nand / "palma" / fmt::format("{:016x}.bin", program_id);
++}
++
++bool LoadApplicationSection(const fs::path& path, Palma::PalmaApplicationSection& section) {
++    std::error_code error;
++    const auto entry = fs::symlink_status(path, error);
++    if (error == std::errc::no_such_file_or_directory ||
++        (!error && entry.type() == fs::file_type::not_found)) {
++        section = {};
++        return true;
++    }
++    if (error || !fs::is_regular_file(entry)) {
++        return false;
++    }
++    const IOFile file{path, FileAccessMode::Read};
++    return file.IsOpen() && file.GetSize() == section.size() && file.Read(section) == section.size();
++}
++
++bool StoreApplicationSection(const fs::path& path, std::size_t offset, std::span<const u8> data) {
++    const auto directory = path.parent_path();
++    std::error_code error;
++    fs::create_directory(directory, error);
++    if (error || !fs::is_directory(fs::symlink_status(directory, error)) || error) {
++        return false;
++    }
++#ifndef _WIN32
++    // Preserve untouched bytes even if another emulator process uses this profile and title.
++    auto lock_path = path;
++    lock_path.replace_extension(".lock");
++    const int lease = open(lock_path.c_str(), O_RDWR | O_CREAT | O_NOFOLLOW | O_CLOEXEC, 0600);
++    if (lease < 0) {
++        return false;
++    }
++    SCOPE_EXIT { close(lease); };
++    struct stat status {};
++    if (fstat(lease, &status) != 0 || !S_ISREG(status.st_mode) || flock(lease, LOCK_EX | LOCK_NB) != 0) {
++        return false;
++    }
++#endif
++    Palma::PalmaApplicationSection section{};
++    if (!LoadApplicationSection(path, section)) {
++        return false;
++    }
++    std::ranges::copy(data, section.begin() + offset);
++    const auto stage = directory / (".write-" + Common::UUID::MakeRandom().RawString());
++    if (!fs::create_directory(stage, error)) {
++        return false;
++    }
++    const auto temporary = stage / "section.bin";
++    SCOPE_EXIT {
++        std::error_code cleanup;
++        fs::remove(temporary, cleanup);
++        fs::remove(stage, cleanup);
++    };
++    IOFile output{temporary, FileAccessMode::Write};
++    if (!output.IsOpen() || output.Write(section) != section.size() || !output.Commit()) {
++        return false;
++    }
++    output.Close();
++    // Rename commits the complete fixed-size section without exposing partial writes.
++    fs::rename(temporary, path, error);
++    return !error;
++}
++
++} // namespace
+ 
+ Palma::Palma(Core::HID::HIDCore& hid_core_, KernelHelpers::ServiceContext& service_context_)
+     : ControllerBase{hid_core_}, service_context{service_context_} {
+@@ -36,53 +128,87 @@
+ 
+ Result Palma::GetPalmaConnectionHandle(Core::HID::NpadIdType npad_id,
+                                        PalmaConnectionHandle& handle) {
+-    active_handle.npad_id = npad_id;
++    std::scoped_lock lock{state_mutex};
++    if (!IsNpadIdValid(npad_id)) {
++        return InvalidPalmaHandle;
++    }
++    if (active_handle.npad_id != npad_id) {
++        active_handle.npad_id = npad_id;
++        completion_head = 0;
++        completion_count = 0;
++        last_operation_result = PalmaResultSuccess;
++        operation_complete_event->Clear();
++    }
+     handle = active_handle;
+     return ResultSuccess;
+ }
+ 
+ Result Palma::InitializePalma(const PalmaConnectionHandle& handle) {
+-    if (handle.npad_id != active_handle.npad_id) {
++    std::scoped_lock lock{state_mutex};
++    if (handle.npad_id == Core::HID::NpadIdType::Invalid || handle.npad_id != active_handle.npad_id) {
+         return InvalidPalmaHandle;
+     }
+     Activate();
+     return ResultSuccess;
+ }
+ 
+-Kernel::KReadableEvent& Palma::AcquirePalmaOperationCompleteEvent(
+-    const PalmaConnectionHandle& handle) const {
+-    if (handle.npad_id != active_handle.npad_id) {
+-        LOG_ERROR(Service_HID, "Invalid npad id {}", handle.npad_id);
+-    }
+-    return operation_complete_event->GetReadableEvent();
++Result Palma::AcquirePalmaOperationCompleteEvent(const PalmaConnectionHandle& handle,
++                                                  Kernel::KReadableEvent*& event) const {
++    std::scoped_lock lock{state_mutex};
++    if (!IsControllerActivated() || handle.npad_id != active_handle.npad_id) {
++        return InvalidPalmaHandle;
++    }
++    event = &operation_complete_event->GetReadableEvent();
++    return ResultSuccess;
+ }
+ 
+ Result Palma::GetPalmaOperationInfo(const PalmaConnectionHandle& handle,
+-                                    PalmaOperationType& operation_type,
+-                                    std::span<u8> out_data) const {
+-    if (handle.npad_id != active_handle.npad_id) {
+-        return InvalidPalmaHandle;
+-    }
+-    operation_type = static_cast<PalmaOperationType>(operation.operation);
+-    std::memcpy(out_data.data(), operation.data.data(),
+-                (std::min)(out_data.size(), operation.data.size()));
+-
+-    return ResultSuccess;
++                                    PalmaOperationType& operation_type, std::span<u8> out_data) {
++    std::scoped_lock lock{state_mutex};
++    if (!IsControllerActivated() || handle.npad_id != active_handle.npad_id) {
++        return InvalidPalmaHandle;
++    }
++    if (completion_count == 0) {
++        return Kernel::ResultNotFound;
++    }
++    const auto& completed = completions[completion_head];
++    operation_type = static_cast<PalmaOperationType>(completed.operation);
++    const auto copied = std::min(out_data.size(), completed.data.size());
++    std::copy_n(completed.data.begin(), copied, out_data.begin());
++    last_operation_result = completed.result;
++    completion_head = (completion_head + 1) % completions.size();
++    if (--completion_count == 0) {
++        operation_complete_event->Clear();
++    } else {
++        operation_complete_event->Signal();
++    }
++    return ResultSuccess;
++}
++
++Result Palma::CheckOperationSlot(const PalmaConnectionHandle& handle) const {
++    if (!IsControllerActivated() || handle.npad_id != active_handle.npad_id) {
++        return InvalidPalmaHandle;
++    }
++    return completion_count == completions.size() ? Kernel::ResultOutOfResource : ResultSuccess;
++}
++
++void Palma::CompleteOperation(PackedPalmaOperationType type, const PalmaOperationData& data) {
++    completions[(completion_head + completion_count) % completions.size()] =
++        {type, PalmaResultSuccess, data};
++    ++completion_count;
++    operation_complete_event->Signal();
+ }
+ 
+ Result Palma::PlayPalmaActivity(const PalmaConnectionHandle& handle, u64 palma_activity) {
+-    if (handle.npad_id != active_handle.npad_id) {
+-        return InvalidPalmaHandle;
+-    }
+-    operation.operation = PackedPalmaOperationType::PlayActivity;
+-    operation.result = PalmaResultSuccess;
+-    operation.data = {};
+-    operation_complete_event->Signal();
++    std::scoped_lock lock{state_mutex};
++    R_TRY(CheckOperationSlot(handle));
++    CompleteOperation(PackedPalmaOperationType::PlayActivity);
+     return ResultSuccess;
+ }
+ 
+ Result Palma::SetPalmaFrModeType(const PalmaConnectionHandle& handle, PalmaFrModeType fr_mode_) {
+-    if (handle.npad_id != active_handle.npad_id) {
++    std::scoped_lock lock{state_mutex};
++    if (!IsControllerActivated() || handle.npad_id != active_handle.npad_id) {
+         return InvalidPalmaHandle;
+     }
+     fr_mode = fr_mode_;
+@@ -90,113 +216,115 @@
+ }
+ 
+ Result Palma::ReadPalmaStep(const PalmaConnectionHandle& handle) {
+-    if (handle.npad_id != active_handle.npad_id) {
+-        return InvalidPalmaHandle;
+-    }
+-    operation.operation = PackedPalmaOperationType::ReadStep;
+-    operation.result = PalmaResultSuccess;
+-    operation.data = {};
+-    operation_complete_event->Signal();
++    std::scoped_lock lock{state_mutex};
++    R_TRY(CheckOperationSlot(handle));
++    CompleteOperation(PackedPalmaOperationType::ReadStep);
+     return ResultSuccess;
+ }
+ 
+ Result Palma::EnablePalmaStep(const PalmaConnectionHandle& handle, bool is_enabled) {
+-    if (handle.npad_id != active_handle.npad_id) {
+-        return InvalidPalmaHandle;
+-    }
+-    return ResultSuccess;
++    std::scoped_lock lock{state_mutex};
++    return IsControllerActivated() && handle.npad_id == active_handle.npad_id ? ResultSuccess : InvalidPalmaHandle;
+ }
+ 
+ Result Palma::ResetPalmaStep(const PalmaConnectionHandle& handle) {
+-    if (handle.npad_id != active_handle.npad_id) {
+-        return InvalidPalmaHandle;
+-    }
+-    return ResultSuccess;
+-}
+-
+-void Palma::ReadPalmaApplicationSection() {}
+-
+-void Palma::WritePalmaApplicationSection() {}
++    std::scoped_lock lock{state_mutex};
++    return IsControllerActivated() && handle.npad_id == active_handle.npad_id ? ResultSuccess : InvalidPalmaHandle;
++}
++
++Result Palma::ReadPalmaApplicationSection(const PalmaConnectionHandle& handle, u64 program_id,
++                                           u64 offset, u64 size) {
++    std::scoped_lock lock{state_mutex};
++    R_TRY(CheckOperationSlot(handle));
++    PalmaApplicationSection section{};
++    if (offset > section.size() || size > section.size() - offset) {
++        return ResultInvalidArraySize;
++    }
++    if (program_id == 0) {
++        section = transient_application_section;
++    } else if (!LoadApplicationSection(ApplicationSectionPath(program_id), section)) {
++        return ResultUnknown;
++    }
++    PalmaOperationData result{};
++    std::copy_n(section.begin() + offset, size, result.begin());
++    CompleteOperation(PackedPalmaOperationType::ReadApplicationSection, result);
++    return ResultSuccess;
++}
++
++Result Palma::WritePalmaApplicationSection(const PalmaConnectionHandle& handle, u64 program_id,
++                                            u64 offset, u64 size, const PalmaApplicationSection& data) {
++    std::scoped_lock lock{state_mutex};
++    R_TRY(CheckOperationSlot(handle));
++    if (offset > data.size() || size > data.size() - offset) {
++        return ResultInvalidArraySize;
++    }
++    if (program_id == 0) {
++        std::copy_n(data.begin(), size, transient_application_section.begin() + offset);
++    } else if (size != 0 && !StoreApplicationSection(ApplicationSectionPath(program_id), offset,
++                                                      std::span{data}.first(size))) {
++        return ResultUnknown;
++    }
++    CompleteOperation(PackedPalmaOperationType::WriteApplicationSection);
++    return ResultSuccess;
++}
+ 
+ Result Palma::ReadPalmaUniqueCode(const PalmaConnectionHandle& handle) {
+-    if (handle.npad_id != active_handle.npad_id) {
+-        return InvalidPalmaHandle;
+-    }
+-    operation.operation = PackedPalmaOperationType::ReadUniqueCode;
+-    operation.result = PalmaResultSuccess;
+-    operation.data = {};
+-    operation_complete_event->Signal();
++    std::scoped_lock lock{state_mutex};
++    R_TRY(CheckOperationSlot(handle));
++    CompleteOperation(PackedPalmaOperationType::ReadUniqueCode);
+     return ResultSuccess;
+ }
+ 
+ Result Palma::SetPalmaUniqueCodeInvalid(const PalmaConnectionHandle& handle) {
+-    if (handle.npad_id != active_handle.npad_id) {
+-        return InvalidPalmaHandle;
+-    }
+-    operation.operation = PackedPalmaOperationType::SetUniqueCodeInvalid;
+-    operation.result = PalmaResultSuccess;
+-    operation.data = {};
+-    operation_complete_event->Signal();
++    std::scoped_lock lock{state_mutex};
++    R_TRY(CheckOperationSlot(handle));
++    CompleteOperation(PackedPalmaOperationType::SetUniqueCodeInvalid);
+     return ResultSuccess;
+ }
+ 
+ void Palma::WritePalmaActivityEntry() {}
+ 
+ Result Palma::WritePalmaRgbLedPatternEntry(const PalmaConnectionHandle& handle, u64 unknown) {
+-    if (handle.npad_id != active_handle.npad_id) {
+-        return InvalidPalmaHandle;
+-    }
+-    operation.operation = PackedPalmaOperationType::WriteRgbLedPatternEntry;
+-    operation.result = PalmaResultSuccess;
+-    operation.data = {};
+-    operation_complete_event->Signal();
++    std::scoped_lock lock{state_mutex};
++    R_TRY(CheckOperationSlot(handle));
++    CompleteOperation(PackedPalmaOperationType::WriteRgbLedPatternEntry);
+     return ResultSuccess;
+ }
+ 
+ Result Palma::WritePalmaWaveEntry(const PalmaConnectionHandle& handle, PalmaWaveSet wave,
+                                   Common::ProcessAddress t_mem, u64 size) {
+-    if (handle.npad_id != active_handle.npad_id) {
+-        return InvalidPalmaHandle;
+-    }
+-    operation.operation = PackedPalmaOperationType::WriteWaveEntry;
+-    operation.result = PalmaResultSuccess;
+-    operation.data = {};
+-    operation_complete_event->Signal();
++    std::scoped_lock lock{state_mutex};
++    R_TRY(CheckOperationSlot(handle));
++    CompleteOperation(PackedPalmaOperationType::WriteWaveEntry);
+     return ResultSuccess;
+ }
+ 
+ Result Palma::SetPalmaDataBaseIdentificationVersion(const PalmaConnectionHandle& handle,
+                                                     s32 database_id_version_) {
+-    if (handle.npad_id != active_handle.npad_id) {
+-        return InvalidPalmaHandle;
+-    }
++    std::scoped_lock lock{state_mutex};
++    R_TRY(CheckOperationSlot(handle));
+     database_id_version = database_id_version_;
+-    operation.operation = PackedPalmaOperationType::ReadDataBaseIdentificationVersion;
+-    operation.result = PalmaResultSuccess;
+-    operation.data[0] = {};
+-    operation_complete_event->Signal();
++    CompleteOperation(PackedPalmaOperationType::ReadDataBaseIdentificationVersion);
+     return ResultSuccess;
+ }
+ 
+ Result Palma::GetPalmaDataBaseIdentificationVersion(const PalmaConnectionHandle& handle) {
+-    if (handle.npad_id != active_handle.npad_id) {
+-        return InvalidPalmaHandle;
+-    }
+-    operation.operation = PackedPalmaOperationType::ReadDataBaseIdentificationVersion;
+-    operation.result = PalmaResultSuccess;
+-    operation.data = {};
+-    operation.data[0] = static_cast<u8>(database_id_version);
+-    operation_complete_event->Signal();
++    std::scoped_lock lock{state_mutex};
++    R_TRY(CheckOperationSlot(handle));
++    PalmaOperationData data{};
++    data[0] = static_cast<u8>(database_id_version);
++    CompleteOperation(PackedPalmaOperationType::ReadDataBaseIdentificationVersion, data);
+     return ResultSuccess;
+ }
+ 
+ void Palma::SuspendPalmaFeature() {}
+ 
+ Result Palma::GetPalmaOperationResult(const PalmaConnectionHandle& handle) const {
+-    if (handle.npad_id != active_handle.npad_id) {
+-        return InvalidPalmaHandle;
+-    }
+-    return operation.result;
++    std::scoped_lock lock{state_mutex};
++    if (!IsControllerActivated() || handle.npad_id != active_handle.npad_id) {
++        return InvalidPalmaHandle;
++    }
++    return last_operation_result;
+ }
+ void Palma::ReadPalmaPlayLog() {}
+ 
+@@ -204,13 +332,15 @@
+ 
+ void Palma::SetIsPalmaAllConnectable(bool is_all_connectable) {
+     // If true controllers are able to be paired
++    std::scoped_lock lock{state_mutex};
+     is_connectable = is_all_connectable;
+ }
+ 
+ void Palma::SetIsPalmaPairedConnectable() {}
+ 
+ Result Palma::PairPalma(const PalmaConnectionHandle& handle) {
+-    if (handle.npad_id != active_handle.npad_id) {
++    std::scoped_lock lock{state_mutex};
++    if (handle.npad_id == Core::HID::NpadIdType::Invalid || handle.npad_id != active_handle.npad_id) {
+         return InvalidPalmaHandle;
+     }
+     // TODO: Do something
+diff --git a/src/core/hle/service/hid/hid_server.cpp b/src/core/hle/service/hid/hid_server.cpp
+--- a/src/core/hle/service/hid/hid_server.cpp
++++ b/src/core/hle/service/hid/hid_server.cpp
+@@ -1239,8 +1239,9 @@
+     Palma::PalmaConnectionHandle connection_handle) {
+     LOG_WARNING(Service_HID, "(STUBBED) called, connection_handle={}", connection_handle.npad_id);
+ 
+-    *out_event =
+-        &GetResourceManager()->GetPalma()->AcquirePalmaOperationCompleteEvent(connection_handle);
++    Kernel::KReadableEvent* event{};
++    R_TRY(GetResourceManager()->GetPalma()->AcquirePalmaOperationCompleteEvent(connection_handle, event));
++    *out_event = event;
+     R_SUCCEED();
+ }
+ 
+@@ -1292,31 +1293,33 @@
+ 
+ Result IHidServer::ReadPalmaApplicationSection(Palma::PalmaConnectionHandle connection_handle,
+                                                u64 offset, u64 size) {
+-    LOG_WARNING(Service_HID, "(STUBBED) called, connection_handle={}, offset={}, size={}",
+-                connection_handle.npad_id, offset, size);
+-    R_SUCCEED();
++    LOG_DEBUG(Service_HID, "called, connection_handle={}, offset={}, size={}",
++              connection_handle.npad_id, offset, size);
++    const auto program_id = system.ApplicationProcess() ? system.GetApplicationProcessProgramID() : 0;
++    R_RETURN(GetResourceManager()->GetPalma()->ReadPalmaApplicationSection(connection_handle, program_id,
++                                                                          offset, size));
+ }
+ 
+ Result IHidServer::WritePalmaApplicationSection(
+     Palma::PalmaConnectionHandle connection_handle, u64 offset, u64 size,
+     InLargeData<Palma::PalmaApplicationSection, BufferAttr_HipcPointer> data) {
+-    LOG_WARNING(Service_HID, "(STUBBED) called, connection_handle={}, offset={}, size={}",
+-                connection_handle.npad_id, offset, size);
+-    R_SUCCEED();
++    LOG_DEBUG(Service_HID, "called, connection_handle={}, offset={}, size={}",
++              connection_handle.npad_id, offset, size);
++    const auto program_id = system.ApplicationProcess() ? system.GetApplicationProcessProgramID() : 0;
++    R_RETURN(GetResourceManager()->GetPalma()->WritePalmaApplicationSection(connection_handle, program_id,
++                                                                           offset, size, *data));
+ }
+ 
+ Result IHidServer::ReadPalmaUniqueCode(Palma::PalmaConnectionHandle connection_handle) {
+     LOG_WARNING(Service_HID, "(STUBBED) called, connection_handle={}", connection_handle.npad_id);
+ 
+-    GetResourceManager()->GetPalma()->ReadPalmaUniqueCode(connection_handle);
+-    R_SUCCEED();
++    R_RETURN(GetResourceManager()->GetPalma()->ReadPalmaUniqueCode(connection_handle));
+ }
+ 
+ Result IHidServer::SetPalmaUniqueCodeInvalid(Palma::PalmaConnectionHandle connection_handle) {
+     LOG_WARNING(Service_HID, "(STUBBED) called, connection_handle={}", connection_handle.npad_id);
+ 
+-    GetResourceManager()->GetPalma()->SetPalmaUniqueCodeInvalid(connection_handle);
+-    R_SUCCEED();
++    R_RETURN(GetResourceManager()->GetPalma()->SetPalmaUniqueCodeInvalid(connection_handle));
+ }
+ 
+ Result IHidServer::WritePalmaActivityEntry(Palma::PalmaConnectionHandle connection_handle,
+@@ -1331,8 +1334,7 @@
+     LOG_WARNING(Service_HID, "(STUBBED) called, connection_handle={}, unknown={}",
+                 connection_handle.npad_id, unknown);
+ 
+-    GetResourceManager()->GetPalma()->WritePalmaRgbLedPatternEntry(connection_handle, unknown);
+-    R_SUCCEED();
++    R_RETURN(GetResourceManager()->GetPalma()->WritePalmaRgbLedPatternEntry(connection_handle, unknown));
+ }
+ 
+ Result IHidServer::WritePalmaWaveEntry(Palma::PalmaConnectionHandle connection_handle,
+@@ -1345,9 +1347,8 @@
+         "(STUBBED) called, connection_handle={}, wave_set={}, unknown={}, t_mem_size={}, size={}",
+         connection_handle.npad_id, wave_set, unknown, t_mem_size, size);
+ 
+-    GetResourceManager()->GetPalma()->WritePalmaWaveEntry(connection_handle, wave_set,
+-                                                          t_mem->GetSourceAddress(), t_mem_size);
+-    R_SUCCEED();
++    R_RETURN(GetResourceManager()->GetPalma()->WritePalmaWaveEntry(connection_handle, wave_set,
++                                                                  t_mem->GetSourceAddress(), t_mem_size));
+ }
+ 
+ Result IHidServer::SetPalmaDataBaseIdentificationVersion(
+@@ -1355,9 +1356,8 @@
+     LOG_WARNING(Service_HID, "(STUBBED) called, connection_handle={}, database_id_version={}",
+                 connection_handle.npad_id, database_id_version);
+ 
+-    GetResourceManager()->GetPalma()->SetPalmaDataBaseIdentificationVersion(connection_handle,
+-                                                                            database_id_version);
+-    R_SUCCEED();
++    R_RETURN(GetResourceManager()->GetPalma()->SetPalmaDataBaseIdentificationVersion(connection_handle,
++                                                                                     database_id_version));
+ }
+ 
+ Result IHidServer::GetPalmaDataBaseIdentificationVersion(
+diff --git a/src/hid_core/resources/npad/npad.cpp b/src/hid_core/resources/npad/npad.cpp
+--- a/src/hid_core/resources/npad/npad.cpp
++++ b/src/hid_core/resources/npad/npad.cpp
+@@ -607,6 +607,9 @@
+             case Core::HID::NpadStyleIndex::Pokeball:
+                 pad_state.connection_status.raw = 0;
+                 pad_state.connection_status.is_connected.Assign(1);
++                if (pad_state.npad_buttons.b) {
++                    pad_state.npad_buttons.palma.Assign(1);
++                }
+                 pad_state.sampling_number =
+                     npad->palma_lifo.ReadCurrentEntry().state.sampling_number + 1;
+                 npad->palma_lifo.WriteNextEntry(pad_state);

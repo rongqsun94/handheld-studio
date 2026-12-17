@@ -1,0 +1,91 @@
+Handheld Studio 0.85.0 (81) single-player verification
+2026-12-17 | Apple M2 Max | macOS 27.2.1
+App executable SHA-256 14a85a8eaaaaec96bcc75536a4e5c9c649ea70110d358306f5d54ba34ed23d0f
+The signed app passed codesign --verify --deep --strict.
+
+Packaged HandheldAudit startup tests
+3DS  minesweeper.zcia | 400×480 | 180 frames | 0 audio sample frames
+3DS  counter.3ds (original diagnostic) | 400×480 | 180 frames | 0 audio sample frames
+3DS  counter.cxi (original diagnostic) | 400×480 | 180 frames | 0 audio sample frames
+3DS  2048-3ds.3dsx | 400×480 | 180 frames | 0 audio sample frames
+3DS  minesweeper.cci | 400×480 | 180 frames | 0 audio sample frames
+3DS  minesweeper.cia | 400×480 | 180 frames | 0 audio sample frames
+GB   dmg-acid2.gb | 160×144 | 180 frames | 395776 audio sample frames
+GBA  varooom-3d.gba | 240×160 | 180 frames | 196568 audio sample frames
+GBC  conways-conquerors.gbc | 160×144 | 180 frames | 396800 audio sample frames
+NDS  quina.nds | 256×384 | 180 frames | 98469 audio sample frames
+
+Packaged GB, GBC and GBA cores
+PASS libbet.gb 160x144; 602624 audio sample frames; input changes video hash 88d395b481e9 -> 96aecc050d82; 202816-byte state restores same outcome.
+PASS GB original A-input writes 0x5a to 8192-byte SRAM; fresh core guest reads file-backed save; SHA256=50b18106c4f248c4d39cbeb0e46ec64b9c79628016fd371df7ffd347e07ff04f.
+PASS GBC Conway's Conquerors 160x144; audio 396800 sample frames; input changes visible language and 8192-byte SRAM; fresh core displays saved language.
+PASS varooom-3d.gba 240x160; 434672 audio sample frames; input changes video hash 90e1400aca84 -> 8feeff6c5410; 430144-byte state restores same outcome.
+
+Original GBA cartridge Flash and RTC diagnostic
+PASS AXVJ 128 KiB Flash bank programming and cold import with local time over GPIO before and after reopen
+PASS AXPJ 128 KiB Flash bank programming and cold import with local time over GPIO before and after reopen
+PASS BPEJ 128 KiB Flash bank programming and cold import with local time over GPIO before and after reopen
+PASS BPRJ 128 KiB Flash bank programming and cold import
+PASS BPGJ 128 KiB Flash bank programming and cold import
+PASS AXVJ 128 KiB Flash bank programming and cold import with local time over GPIO before and after reopen
+PASS AXPJ 128 KiB Flash bank programming and cold import with local time over GPIO before and after reopen
+PASS BPEJ 128 KiB Flash bank programming and cold import with local time over GPIO before and after reopen
+PASS BPRJ 128 KiB Flash bank programming and cold import
+PASS BPGJ 128 KiB Flash bank programming and cold import
+
+Original DS cartridge Flash diagnostic
+PASS ADAJ: cold guest read 0x5e from persisted 512 KiB Flash
+PASS APAJ: cold guest read 0x5e from persisted 512 KiB Flash
+PASS CPUJ: cold guest read 0x5e from persisted 512 KiB Flash
+PASS IPKJ: cold guest read 0x5e from persisted 512 KiB Flash
+PASS IPGJ: cold guest read 0x5e from persisted 512 KiB Flash
+PASS IRBJ: cold guest read 0x5e from persisted 512 KiB Flash
+PASS IRAJ: cold guest read 0x5e from persisted 512 KiB Flash
+PASS IREJ: cold guest read 0x5e from persisted 512 KiB Flash
+PASS IRDJ: cold guest read 0x5e from persisted 512 KiB Flash
+
+Synthetic DS secure-boot diagnostic
+Software and OpenGL both executed the encrypted synthetic cartridge entry, wrote Flash,
+rejected missing or incorrect BIOS, and changed both screen regions after touch in Quina.
+
+App window input, quick save and restart into a fresh process
+PASS Quina (quina.nds)
+  guess_tile restored pixel SHA-256 628c403dd40769973f347a888551c6d8784e76ca4b23481c351ead56e7f0172f
+  lower_input restored pixel SHA-256 e9873d888afbdc853a31304a0a60fa78e57562ce4f38a744e83076246726dcda
+  Restored window Single-Player-DS-Quina.png
+PASS 2048 for 3DS (2048-3ds.3dsx)
+  board restored pixel SHA-256 eec76ce4127851d7375ae738df80b76b2bf895b304e453680a486ed863f760fa
+  Restored window Single-Player-3DS-2048.png
+
+3DS in-game save across renderers
+Cold boot read counter 0
+Guest committed counter 1
+Vulkan 3x cold boot read the software core's counter 1.
+Guest committed counter 2
+Cold boot read counter 2
+PASS both 3DS renderers continued the same game save.
+
+25 retail Pokémon releases await per-title acceptance because no backups were available.
+The 3DS startup specimens above supplied no audio samples. The subsequent NDSP diagnostic verified actual 512 Hz PCM in software and Vulkan 3×. See 3DS-Audio-NDSP-0.85.log. Music and effects in retail Pokémon releases await verification.
+
+Cheat tests on original cartridges using the signed 0.85.0 (81) cores
+PASS mGBA GameShark and Game Genie on GB
+PASS mGBA GameShark and Game Genie on GBC
+PASS mGBA CodeBreaker writes both GBA bytes and clears the active code
+PASS mGBA GameShark ROM patch restores the original GBA bytes on clear
+PASS melonDS DS Action Replay writes both ARM9 words and clears the active code
+PASS the packaged DS host-clock core writes both Action Replay words and clears the active code
+
+Software
+azahar_states_libretro.dylib SHA-256 cf4fd5b92655f971d388ce8f2d550538e0f7c4954c820034733443a0f7bb4aa1
+PASS single and multiline entries changed real guest variables; editing replaced the selected index.
+PASS disabling one entry retained the other; restore used the current cheat list, including when empty.
+PASS a complete E-code wrote its inline byte payload; a truncated E-code was rejected.
+PASS active entry kept working after reset; a fresh session started with no cheats.
+
+Vulkan 3×
+azahar_vulkan_libretro.dylib SHA-256 6c8e098023aa30268a932ab23a9144d31f677c5e1745b183085297a9787d7843
+PASS single and multiline entries changed real guest variables; editing replaced the selected index.
+PASS disabling one entry retained the other; restore used the current cheat list, including when empty.
+PASS a complete E-code wrote its inline byte payload; a truncated E-code was rejected.
+PASS active entry kept working after reset; a fresh session started with no cheats.

@@ -1,0 +1,27 @@
+Keep MBC3 carry set when the elapsed time includes a full 512-day cycle.
+
+diff --git a/src/gb/mbc/mbc.c b/src/gb/mbc/mbc.c
+--- a/src/gb/mbc/mbc.c
++++ b/src/gb/mbc/mbc.c
+@@ -61,7 +61,8 @@
+ 	rtcRegs[3] = diff;
+ 	rtcRegs[4] &= 0xFE;
+ 	rtcRegs[4] |= (diff >> 8) & 1;
+-	if (diff & 0x200) {
++	// Whole 512-day periods were discarded from diff when wrapping the counter.
++	if (t >= 0x200 || (diff & 0x200)) {
+ 		rtcRegs[4] |= 0x80;
+ 	}
+ }
+diff --git a/src/platform/libretro/libretro.c b/src/platform/libretro/libretro.c
+--- a/src/platform/libretro/libretro.c
++++ b/src/platform/libretro/libretro.c
+@@ -1410,7 +1410,7 @@
+ 	info->valid_extensions = "gba";
+ #endif
+ 	static char studioVersion[128];
+-	snprintf(studioVersion, sizeof(studioVersion), "%s+cheat-reset1+rtc1+gba-rtc-tail2", projectVersion);
++	snprintf(studioVersion, sizeof(studioVersion), "%s+cheat-reset1+rtc1+gba-rtc-tail2+mbc3-carry1", projectVersion);
+ 	info->library_version = studioVersion;
+ 	info->library_name = projectName;
+ 	info->block_extract = false;

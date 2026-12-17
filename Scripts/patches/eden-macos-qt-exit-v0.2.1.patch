@@ -1,0 +1,60 @@
+Finish the macOS Qt event loop after an accepted close of the last primary window.
+
+The SDL input timer pumps Cocoa events on the same thread. Stop it after
+teardown and request exit outside the original AppKit close event.
+
+diff --git a/src/yuzu/main_window.cpp b/src/yuzu/main_window.cpp
+--- a/src/yuzu/main_window.cpp
++++ b/src/yuzu/main_window.cpp
+@@ -2,6 +2,7 @@
+ // SPDX-License-Identifier: GPL-3.0-or-later
+ 
+ // Qt on macOS doesn't define VMA shit
++#include <algorithm>
+ #include <boost/algorithm/string/split.hpp>
+ #include "common/settings.h"
+ #include "common/settings_enums.h"
+@@ -69,6 +70,7 @@
+ #include <QFileDialog>
+ #include <QFileInfo>
+ #include <QGuiApplication>
++#include <QWindow>
+ #include <QInputDialog>
+ #include <QMimeData>
+ #include <QPalette>
+@@ -4675,6 +4677,35 @@
+     Network::Shutdown();
+ 
+     QWidget::closeEvent(event);
++#ifdef __APPLE__
++    if (event->isAccepted()) {
++        // Run after QWidget hides the last window, outside the AppKit close request.
++        QTimer::singleShot(1, this, [this] {
++            if (!QGuiApplication::quitOnLastWindowClosed()) {
++                return;
++            }
++            const auto widgets = QApplication::topLevelWidgets();
++            for (const auto* window : QGuiApplication::topLevelWindows()) {
++                if (!window->isTopLevel() || window->transientParent() || window->type() == Qt::ToolTip) {
++                    continue;
++                }
++                const auto widget = std::ranges::find_if(widgets, [window](const QWidget* candidate) {
++                    return candidate->windowHandle() == window;
++                });
++                const bool still_open = widget == widgets.end()
++                    ? window->isVisible()
++                    : (*widget)->isVisible() && (*widget)->testAttribute(Qt::WA_QuitOnClose);
++                if (still_open) {
++                    return;
++                }
++            }
++            // SDL's Cocoa event pump can consume the wake event used to exit Qt's event loop.
++            update_input_timer.stop();
++            LOG_INFO(Frontend, "Finishing macOS application exit after the last window closed");
++            QCoreApplication::exit(0);
++        });
++    }
++#endif
+ }
+ 
+ void MainWindow::resizeEvent(QResizeEvent* event) {

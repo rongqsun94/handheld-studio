@@ -1,0 +1,32 @@
+diff --git a/src/platform/libretro/libretro.c b/src/platform/libretro/libretro.c
+index abed4cc..1440296 100644
+--- a/src/platform/libretro/libretro.c
++++ b/src/platform/libretro/libretro.c
+@@ -1337,7 +1337,9 @@ void retro_get_system_info(struct retro_system_info* info) {
+ #else
+ 	info->valid_extensions = "gba";
+ #endif
+-	info->library_version = projectVersion;
++	static char studioVersion[128];
++	snprintf(studioVersion, sizeof(studioVersion), "%s+cheat-reset1", projectVersion);
++	info->library_version = studioVersion;
+ 	info->library_name = projectName;
+ 	info->block_extract = false;
+ }
+@@ -2172,7 +2174,15 @@ bool retro_unserialize(const void* data, size_t size) {
+ }
+ 
+ void retro_cheat_reset(void) {
+-	mCheatDeviceClear(core->cheatDevice(core));
++	struct mCheatDevice* device = core->cheatDevice(core);
++	while (mCheatSetsSize(&device->cheats)) {
++		struct mCheatSet* set = *mCheatSetsGetPointer(&device->cheats, 0);
++		// Restore any ROM patches while the set still records their original bytes.
++		set->enabled = false;
++		mCheatRefresh(device, set);
++		mCheatRemoveSet(device, set);
++		mCheatSetDeinit(set);
++	}
+ }
+ 
+ void retro_cheat_set(unsigned index, bool enabled, const char* code) {

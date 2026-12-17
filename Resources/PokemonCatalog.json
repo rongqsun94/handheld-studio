@@ -1,0 +1,689 @@
+{
+  "schemaVersion": 1,
+  "scope": "39 base titles in the project compatibility checklist, with identifiers for their documented international releases.",
+  "attribution": "The No-Intro metadata subset is adapted from the Libretro database and is available under CC BY-SA 4.0.",
+  "sources": [
+    {
+      "id": "no-intro-gb",
+      "name": "No-Intro Nintendo - Game Boy DAT via Libretro",
+      "url": "https://github.com/libretro/libretro-database/blob/78e7c2022fae3416dd02092ebe3c8b317f389998/metadat/no-intro/Nintendo%20-%20Game%20Boy.dat",
+      "license": "CC-BY-SA-4.0",
+      "licenseUrl": "https://github.com/libretro/libretro-database/blob/78e7c2022fae3416dd02092ebe3c8b317f389998/LICENSE",
+      "sha256": "521bba4ab57c5beeb0f4d836c95235163d0651b1483dfd9e1814f19e2ea44118"
+    },
+    {
+      "id": "no-intro-gbc",
+      "name": "No-Intro Nintendo - Game Boy Color DAT via Libretro",
+      "url": "https://github.com/libretro/libretro-database/blob/78e7c2022fae3416dd02092ebe3c8b317f389998/metadat/no-intro/Nintendo%20-%20Game%20Boy%20Color.dat",
+      "license": "CC-BY-SA-4.0",
+      "licenseUrl": "https://github.com/libretro/libretro-database/blob/78e7c2022fae3416dd02092ebe3c8b317f389998/LICENSE",
+      "sha256": "b035e7daa626e392f6147b3765ca748c48ce8b5f32873768a8fdd3d331073b36"
+    },
+    {
+      "id": "no-intro-gba",
+      "name": "No-Intro Nintendo - Game Boy Advance DAT via Libretro",
+      "url": "https://github.com/libretro/libretro-database/blob/78e7c2022fae3416dd02092ebe3c8b317f389998/metadat/no-intro/Nintendo%20-%20Game%20Boy%20Advance.dat",
+      "license": "CC-BY-SA-4.0",
+      "licenseUrl": "https://github.com/libretro/libretro-database/blob/78e7c2022fae3416dd02092ebe3c8b317f389998/LICENSE",
+      "sha256": "6b54ff4f66f3ffdca0dd0dd4fc2bb855e016faf2dd58a5017db20c7b30171b06"
+    },
+    {
+      "id": "no-intro-nds",
+      "name": "No-Intro Nintendo - Nintendo DS DAT via Libretro",
+      "url": "https://github.com/libretro/libretro-database/blob/78e7c2022fae3416dd02092ebe3c8b317f389998/metadat/no-intro/Nintendo%20-%20Nintendo%20DS.dat",
+      "license": "CC-BY-SA-4.0",
+      "licenseUrl": "https://github.com/libretro/libretro-database/blob/78e7c2022fae3416dd02092ebe3c8b317f389998/LICENSE",
+      "sha256": "6cb477b781dceb11fdef07fb5ee11ad9ff24da342271e323aeb26f7af20e85d2"
+    },
+    {
+      "id": "no-intro-3ds",
+      "name": "No-Intro Nintendo - Nintendo 3DS DAT via Libretro",
+      "url": "https://github.com/libretro/libretro-database/blob/78e7c2022fae3416dd02092ebe3c8b317f389998/metadat/no-intro/Nintendo%20-%20Nintendo%203DS.dat",
+      "license": "CC-BY-SA-4.0",
+      "licenseUrl": "https://github.com/libretro/libretro-database/blob/78e7c2022fae3416dd02092ebe3c8b317f389998/LICENSE",
+      "sha256": "dfc94b55732322aeaac3f637e8f8489a8102a8f1d6f31c9d8717bc738d0153c0"
+    },
+    {
+      "id": "azahar",
+      "name": "Azahar compatibility list",
+      "url": "https://github.com/azahar-emu/compatibility-list/blob/6ec40d712a15a995bd9cbd36cf101e0c848feb85/compatibility_list.json",
+      "sha256": "11e0440689560e556661d055790317fc001d321223b7ac42df291a3d8d0b3c7d"
+    },
+    {
+      "id": "titledb-jp",
+      "name": "TitleDB, Japanese eShop metadata",
+      "url": "https://github.com/blawar/titledb/blob/d424690446eec6f4484209b9a1c067c7f7511398/JP.ja.json",
+      "sha256": "226cbb9e608c98e508ff5ff701b57ccfdeddd30acdb63d22071893ac63567f5c"
+    }
+  ],
+  "titles": [
+    {
+      "id": "red",
+      "name": "宝可梦 红",
+      "generation": 1,
+      "platform": "gb",
+      "identifiers": [
+        {"kind": "sha1", "value": "87D523FE1A0C548DB7C5477B451DDEC1EB083C06", "region": "DE", "source": "no-intro-gb", "records": ["Pokemon - Rote Edition (Germany) (SGB Enhanced)"]},
+        {"kind": "sha1", "value": "FC17C5B904D551B1B908054CCD1C493F755F832A", "region": "ES", "source": "no-intro-gb", "records": ["Pokemon - Edicion Roja (Spain) (SGB Enhanced)"]},
+        {"kind": "sha1", "value": "47A7622FA30E6402A3891FE65B3A930BF9BD7AEC", "region": "FR", "source": "no-intro-gb", "records": ["Pokemon - Version Rouge (France) (SGB Enhanced)"]},
+        {"kind": "sha1", "value": "65B97CF8F2F1CFF711A6D08C6C894C8CE65CE522", "region": "IT", "source": "no-intro-gb", "records": ["Pokemon - Versione Rossa (Italy) (SGB Enhanced)"]},
+        {"kind": "sha1", "value": "EF74C79CDED14204AC79E77F4964D9CB25003120", "region": "JP", "source": "no-intro-gb", "records": ["Pocket Monsters - Aka (Japan) (Rev 1) (SGB Enhanced)"]},
+        {"kind": "sha1", "value": "0623AD12F48C259447980D68BD85DDBF8204B2CD", "region": "JP", "source": "no-intro-gb", "records": ["Pocket Monsters - Aka (Japan) (SGB Enhanced)"]},
+        {"kind": "sha1", "value": "EA9BCAE617FDF159B045185467AE58B2E4A48B9A", "region": "US/EU", "source": "no-intro-gb", "records": ["Pokemon - Red Version (USA, Europe) (SGB Enhanced)"]}
+      ]
+    },
+    {
+      "id": "green",
+      "name": "宝可梦 绿",
+      "generation": 1,
+      "platform": "gb",
+      "identifiers": [
+        {"kind": "sha1", "value": "4B97CD44AA3F0DD290BFE7B3AC17B7BD8270897B", "region": "JP", "source": "no-intro-gb", "records": ["Pocket Monsters - Midori (Japan) (Rev 1) (SGB Enhanced)"]},
+        {"kind": "sha1", "value": "82C0EEF40A5E2423699D9FD8BA15DFAA8B51D196", "region": "JP", "source": "no-intro-gb", "records": ["Pocket Monsters - Midori (Japan) (SGB Enhanced)"]}
+      ]
+    },
+    {
+      "id": "blue",
+      "name": "宝可梦 蓝",
+      "generation": 1,
+      "platform": "gb",
+      "identifiers": [
+        {"kind": "sha1", "value": "20E72DC6F41493EEE1FDD0CEF54214E6C3389688", "region": "DE", "source": "no-intro-gb", "records": ["Pokemon - Blaue Edition (Germany) (SGB Enhanced)"]},
+        {"kind": "sha1", "value": "7715E7B133E8634DF48918B9138374110212A108", "region": "ES", "source": "no-intro-gb", "records": ["Pokemon - Edicion Azul (Spain) (SGB Enhanced)"]},
+        {"kind": "sha1", "value": "47FAA910D0E073C600665BF9C83B6BD17BABDF8A", "region": "FR", "source": "no-intro-gb", "records": ["Pokemon - Version Bleue (France) (SGB Enhanced)"]},
+        {"kind": "sha1", "value": "F69ED1A1332F04C24C7DB899A09019BB045FA8B3", "region": "IT", "source": "no-intro-gb", "records": ["Pokemon - Versione Blu (Italy) (SGB Enhanced)"]},
+        {"kind": "sha1", "value": "0DA501E3E5C51AB8FEF55B092DCDD7E6B050E424", "region": "JP", "source": "no-intro-gb", "records": ["Pocket Monsters - Ao (Japan) (SGB Enhanced)"]},
+        {"kind": "sha1", "value": "D7037C83E1AE5B39BDE3C30787637BA1D4C48CE2", "region": "US/EU", "source": "no-intro-gb", "records": ["Pokemon - Blue Version (USA, Europe) (SGB Enhanced)"]}
+      ]
+    },
+    {
+      "id": "yellow",
+      "name": "宝可梦 皮卡丘（黄版）",
+      "generation": 1,
+      "platform": "gb",
+      "identifiers": [
+        {"kind": "sha1", "value": "42F3714EEC6ECA25200D42461FF08D57C98F6D1D", "region": "DE", "source": "no-intro-gb", "records": ["Pokemon - Gelbe Edition - Special Pikachu Edition (Germany) (CGB+SGB Enhanced)"]},
+        {"kind": "sha1", "value": "1DC242039218FBA50928D1AFB66B70565B6B9DAF", "region": "ES", "source": "no-intro-gb", "records": ["Pokemon - Edicion Amarilla - Edicion Especial Pikachu (Spain) (CGB+SGB Enhanced)"]},
+        {"kind": "sha1", "value": "0ACEEC0EF7AA2CA5AA831554598D91F61A925591", "region": "FR", "source": "no-intro-gb", "records": ["Pokemon - Version Jaune - Edition Speciale Pikachu (France) (CGB+SGB Enhanced)"]},
+        {"kind": "sha1", "value": "05BB8E99F24D498613930949730AFA8024E77D08", "region": "IT", "source": "no-intro-gb", "records": ["Pokemon - Versione Gialla - Speciale Edizione Pikachu (Italy) (CGB+SGB Enhanced)"]},
+        {"kind": "sha1", "value": "28E4B8531EA4EA1DE5A396FCCB0CFBA51B06B149", "region": "JP", "source": "no-intro-gb", "records": ["Pocket Monsters - Pikachu (Japan) (Rev 1) (SGB Enhanced)"]},
+        {"kind": "sha1", "value": "91864ECDF26D1C593BDE4D9ED615520EB57D5E41", "region": "JP", "source": "no-intro-gb", "records": ["Pocket Monsters - Pikachu (Japan) (Rev 2) (SGB Enhanced)"]},
+        {"kind": "sha1", "value": "A40298A8123613EE60CD7AAB204D788B8425976E", "region": "JP", "source": "no-intro-gb", "records": ["Pocket Monsters - Pikachu (Japan) (Rev 3) (SGB Enhanced)"]},
+        {"kind": "sha1", "value": "1FB6C264E950D97CE3FD99B347E485B2150DF4FF", "region": "JP", "source": "no-intro-gb", "records": ["Pocket Monsters - Pikachu (Japan) (SGB Enhanced)"]},
+        {"kind": "sha1", "value": "CC7D03262EBFAF2F06772C1A480C7D9D5F4A38E1", "region": "US/EU", "source": "no-intro-gb", "records": ["Pokemon - Yellow Version - Special Pikachu Edition (USA, Europe) (CGB+SGB Enhanced)"]}
+      ]
+    },
+    {
+      "id": "gold",
+      "name": "宝可梦 金",
+      "generation": 2,
+      "platform": "gbc",
+      "identifiers": [
+        {"kind": "sha1", "value": "9254195D461EA942EAAA08CC4B83DE3CF82AEA0D", "region": "DE", "source": "no-intro-gbc", "records": ["Pokemon - Goldene Edition (Germany) (SGB Enhanced) (GB Compatible)"]},
+        {"kind": "sha1", "value": "162EA54C6A3CFF374642E6DD842F9BFFAC847E7B", "region": "ES", "source": "no-intro-gbc", "records": ["Pokemon - Edicion Oro (Spain) (SGB Enhanced) (GB Compatible)"]},
+        {"kind": "sha1", "value": "C147C0D8C2B71B7628A7233436F5C052B5B17081", "region": "FR", "source": "no-intro-gbc", "records": ["Pokemon - Version Or (France) (SGB Enhanced) (GB Compatible)"]},
+        {"kind": "sha1", "value": "032608FE8947B627584A4A0ECCC7BF9AD3588426", "region": "IT", "source": "no-intro-gbc", "records": ["Pokemon - Versione Oro (Italy) (SGB Enhanced) (GB Compatible)"]},
+        {"kind": "sha1", "value": "A222402235D484EE8E39F3F31BAE57CF13DAF585", "region": "JP", "source": "no-intro-gbc", "records": ["Pocket Monsters Kin (Japan) (Rev 1) (SGB Enhanced) (GB Compatible)"]},
+        {"kind": "sha1", "value": "8814F1039450A5D3684B1389F588CCD7EE7C3436", "region": "JP", "source": "no-intro-gbc", "records": ["Pocket Monsters Kin (Japan) (SGB Enhanced) (GB Compatible)"]},
+        {"kind": "sha1", "value": "C0FF3999E1093E1AF59EF3EEA3F1BFD7C1F18A65", "region": "KR", "source": "no-intro-gbc", "records": ["Pocket Monsters Geum (Korea)"]},
+        {"kind": "sha1", "value": "D8B8A3600A465308C9953DFA04F0081C05BDCB94", "region": "US/EU", "source": "no-intro-gbc", "records": ["Pokemon - Gold Version (USA, Europe) (SGB Enhanced) (GB Compatible)"]}
+      ]
+    },
+    {
+      "id": "silver",
+      "name": "宝可梦 银",
+      "generation": 2,
+      "platform": "gbc",
+      "identifiers": [
+        {"kind": "sha1", "value": "8ECC58D621FAAEDF2A934BD2583D527220DF7BB9", "region": "DE", "source": "no-intro-gbc", "records": ["Pokemon - Silberne Edition (Germany) (SGB Enhanced) (GB Compatible)"]},
+        {"kind": "sha1", "value": "05BD978AB2CB104B0AFF3F696896E30885203A18", "region": "ES", "source": "no-intro-gbc", "records": ["Pokemon - Edicion Plata (Spain) (SGB Enhanced) (GB Compatible)"]},
+        {"kind": "sha1", "value": "A4A7E8079B7A53E4D9EF43382BBB1090B9D45D1A", "region": "FR", "source": "no-intro-gbc", "records": ["Pokemon - Version Argent (France) (SGB Enhanced) (GB Compatible)"]},
+        {"kind": "sha1", "value": "C9ECA9D0A837BEB9137BB7D779E469C54E9F8D77", "region": "IT", "source": "no-intro-gbc", "records": ["Pokemon - Versione Argento (Italy) (SGB Enhanced) (GB Compatible)"]},
+        {"kind": "sha1", "value": "A11D5DDC26EB826086593F82370B15D16404D33E", "region": "JP", "source": "no-intro-gbc", "records": ["Pocket Monsters Gin (Japan) (Rev 1) (SGB Enhanced) (GB Compatible)"]},
+        {"kind": "sha1", "value": "FA8C51059C1642FAA570DB56EF089F54D1D2011F", "region": "JP", "source": "no-intro-gbc", "records": ["Pocket Monsters Gin (Japan) (SGB Enhanced) (GB Compatible)"]},
+        {"kind": "sha1", "value": "CB22D7E03A74DC3A563FDE6BE8626626B2B392E7", "region": "KR", "source": "no-intro-gbc", "records": ["Pocket Monsters Eun (Korea)"]},
+        {"kind": "sha1", "value": "49B163F7E57702BC939D642A18F591DE55D92DAE", "region": "US/EU", "source": "no-intro-gbc", "records": ["Pokemon - Silver Version (USA, Europe) (SGB Enhanced) (GB Compatible)"]}
+      ]
+    },
+    {
+      "id": "crystal",
+      "name": "宝可梦 水晶",
+      "generation": 2,
+      "platform": "gbc",
+      "identifiers": [
+        {"kind": "sha1", "value": "A0FC810F1D4E124434F7BE2C989AB5B5892DDF36", "region": "AU", "source": "no-intro-gbc", "records": ["Pokemon - Crystal Version (Australia)"]},
+        {"kind": "sha1", "value": "ACCB584293BA056152F1FD908439B019017FF2FE", "region": "DE", "source": "no-intro-gbc", "records": ["Pokemon - Kristall-Edition (Germany)"]},
+        {"kind": "sha1", "value": "889A06FC0BB863666865AA69DEF0ADF97945AC2A", "region": "ES", "source": "no-intro-gbc", "records": ["Pokemon - Edicion Cristal (Spain)"]},
+        {"kind": "sha1", "value": "C055992B16B7399C687647725CDD1F4F13A2F75C", "region": "FR", "source": "no-intro-gbc", "records": ["Pokemon - Version Cristal (France)"]},
+        {"kind": "sha1", "value": "6CEE05E5B95BEEAE74B8365AD18EC4A07A8C4AF8", "region": "IT", "source": "no-intro-gbc", "records": ["Pokemon - Versione Cristallo (Italy)"]},
+        {"kind": "sha1", "value": "95127B901BBCE2407DAF43CCE9F45D4C27EF635D", "region": "JP", "source": "no-intro-gbc", "records": ["Pocket Monsters - Crystal Version (Japan)"]},
+        {"kind": "sha1", "value": "F4CD194BDEE0D04CA4EAC29E09B8E4E9D818C133", "region": "US", "source": "no-intro-gbc", "records": ["Pokemon - Crystal Version (USA)"]},
+        {"kind": "sha1", "value": "F2F52230B536214EF7C9924F483392993E226CFB", "region": "US/EU", "source": "no-intro-gbc", "records": ["Pokemon - Crystal Version (USA, Europe) (Rev 1)"]}
+      ]
+    },
+    {
+      "id": "ruby",
+      "name": "宝可梦 红宝石",
+      "generation": 3,
+      "platform": "gba",
+      "identifiers": [
+        {"kind": "cartCode", "value": "AXVD", "region": "DE", "source": "no-intro-gba", "records": ["Pokemon - Rubin-Edition (Germany)", "Pokemon - Rubin-Edition (Germany) (Rev 1)"]},
+        {"kind": "cartCode", "value": "AXVS", "region": "ES", "source": "no-intro-gba", "records": ["Pokemon - Edicion Rubi (Spain)", "Pokemon - Edicion Rubi (Spain) (Rev 1)"]},
+        {"kind": "cartCode", "value": "AXVE", "region": "EU/US", "source": "no-intro-gba", "records": ["Pokemon - Ruby Version (USA, Europe)", "Pokemon - Ruby Version (USA, Europe) (Rev 1)", "Pokemon - Ruby Version (USA, Europe) (Rev 2)"]},
+        {"kind": "cartCode", "value": "AXVF", "region": "FR", "source": "no-intro-gba", "records": ["Pokemon - Version Rubis (France)", "Pokemon - Version Rubis (France) (Rev 1)"]},
+        {"kind": "cartCode", "value": "AXVI", "region": "IT", "source": "no-intro-gba", "records": ["Pokemon - Versione Rubino (Italy)", "Pokemon - Versione Rubino (Italy) (Rev 1)"]},
+        {"kind": "cartCode", "value": "AXVJ", "region": "JP", "source": "no-intro-gba", "records": ["Pocket Monsters - Ruby (Japan)", "Pocket Monsters - Ruby (Japan) (Rev 1)"]},
+        {"kind": "sha1", "value": "1C2A53332382E14DAB8815E3A6DD81AD89534050", "region": "DE", "source": "no-intro-gba", "records": ["Pokemon - Rubin-Edition (Germany)"]},
+        {"kind": "sha1", "value": "424740BE1FC67A5DDB954794443646E6AEEE2C1B", "region": "DE", "source": "no-intro-gba", "records": ["Pokemon - Rubin-Edition (Germany) (Rev 1)"]},
+        {"kind": "sha1", "value": "1F49F7289253DCBFECBC4C5BA3E67AA0652EC83C", "region": "ES", "source": "no-intro-gba", "records": ["Pokemon - Edicion Rubi (Spain)"]},
+        {"kind": "sha1", "value": "9AC73481D7F5D150A018309BBA91D185CE99FB7C", "region": "ES", "source": "no-intro-gba", "records": ["Pokemon - Edicion Rubi (Spain) (Rev 1)"]},
+        {"kind": "sha1", "value": "A6EE94202BEC0641C55D242757E84DC89336D4CB", "region": "FR", "source": "no-intro-gba", "records": ["Pokemon - Version Rubis (France)"]},
+        {"kind": "sha1", "value": "BA888DFBA231A231CBD60FE228E894B54FB1ED79", "region": "FR", "source": "no-intro-gba", "records": ["Pokemon - Version Rubis (France) (Rev 1)"]},
+        {"kind": "sha1", "value": "2B3134224392F58DA00F802FAA1BF4B5CF6270BE", "region": "IT", "source": "no-intro-gba", "records": ["Pokemon - Versione Rubino (Italy)"]},
+        {"kind": "sha1", "value": "015A5D380AFE316A2A6FCC561798EBFF9DFB3009", "region": "IT", "source": "no-intro-gba", "records": ["Pokemon - Versione Rubino (Italy) (Rev 1)"]},
+        {"kind": "sha1", "value": "5C5E546720300B99AE45D2AA35C646C8B8FF5C56", "region": "JP", "source": "no-intro-gba", "records": ["Pocket Monsters - Ruby (Japan)"]},
+        {"kind": "sha1", "value": "971E0D670A95E5B32240B2DEED20405B8DADDF47", "region": "JP", "source": "no-intro-gba", "records": ["Pocket Monsters - Ruby (Japan) (Rev 1)"]},
+        {"kind": "sha1", "value": "F28B6FFC97847E94A6C21A63CACF633EE5C8DF1E", "region": "US/EU", "source": "no-intro-gba", "records": ["Pokemon - Ruby Version (USA, Europe)"]},
+        {"kind": "sha1", "value": "610B96A9C9A7D03D2BAFB655E7560CCFF1A6D894", "region": "US/EU", "source": "no-intro-gba", "records": ["Pokemon - Ruby Version (USA, Europe) (Rev 1)"]},
+        {"kind": "sha1", "value": "5B64EACF892920518DB4EC664E62A086DD5F5BC8", "region": "US/EU", "source": "no-intro-gba", "records": ["Pokemon - Ruby Version (USA, Europe) (Rev 2)"]}
+      ]
+    },
+    {
+      "id": "sapphire",
+      "name": "宝可梦 蓝宝石",
+      "generation": 3,
+      "platform": "gba",
+      "identifiers": [
+        {"kind": "cartCode", "value": "AXPD", "region": "DE", "source": "no-intro-gba", "records": ["Pokemon - Saphir-Edition (Germany)", "Pokemon - Saphir-Edition (Germany) (Rev 1)"]},
+        {"kind": "cartCode", "value": "AXPS", "region": "ES", "source": "no-intro-gba", "records": ["Pokemon - Edicion Zafiro (Spain)", "Pokemon - Edicion Zafiro (Spain) (Rev 1)"]},
+        {"kind": "cartCode", "value": "AXPE", "region": "EU/US", "source": "no-intro-gba", "records": ["Pokemon - Sapphire Version (USA, Europe)", "Pokemon - Sapphire Version (USA, Europe) (Rev 1)", "Pokemon - Sapphire Version (USA, Europe) (Rev 2)"]},
+        {"kind": "cartCode", "value": "AXPF", "region": "FR", "source": "no-intro-gba", "records": ["Pokemon - Version Saphir (France)", "Pokemon - Version Saphir (France) (Rev 1)"]},
+        {"kind": "cartCode", "value": "AXPI", "region": "IT", "source": "no-intro-gba", "records": ["Pokemon - Versione Zaffiro (Italy)", "Pokemon - Versione Zaffiro (Italy) (Rev 1)"]},
+        {"kind": "cartCode", "value": "AXPJ", "region": "JP", "source": "no-intro-gba", "records": ["Pocket Monsters - Sapphire (Japan)", "Pocket Monsters - Sapphire (Japan) (Rev 1)"]},
+        {"kind": "sha1", "value": "5A087835009D552D4C5C1F96BE3BE3206E378153", "region": "DE", "source": "no-intro-gba", "records": ["Pokemon - Saphir-Edition (Germany)"]},
+        {"kind": "sha1", "value": "7E6E034F9CDCA6D2C4A270FDB50A94DEF5883D17", "region": "DE", "source": "no-intro-gba", "records": ["Pokemon - Saphir-Edition (Germany) (Rev 1)"]},
+        {"kind": "sha1", "value": "3A6489189E581C4B29914071B79207883B8C16D8", "region": "ES", "source": "no-intro-gba", "records": ["Pokemon - Edicion Zafiro (Spain)"]},
+        {"kind": "sha1", "value": "0FE9AD1E602E2FAFA090AEE25E43D6980625173C", "region": "ES", "source": "no-intro-gba", "records": ["Pokemon - Edicion Zafiro (Spain) (Rev 1)"]},
+        {"kind": "sha1", "value": "C269B5692B2D0E5800BA1DDF117FDA95AC648634", "region": "FR", "source": "no-intro-gba", "records": ["Pokemon - Version Saphir (France)"]},
+        {"kind": "sha1", "value": "860E93F5EA44F4278132F6C1EE5650D07B852FD8", "region": "FR", "source": "no-intro-gba", "records": ["Pokemon - Version Saphir (France) (Rev 1)"]},
+        {"kind": "sha1", "value": "F729DD571FB2C09E72C5C1D68FE0A21E72713D34", "region": "IT", "source": "no-intro-gba", "records": ["Pokemon - Versione Zaffiro (Italy)"]},
+        {"kind": "sha1", "value": "73EDF67B9B82FF12795622DCA412733755D2C0FE", "region": "IT", "source": "no-intro-gba", "records": ["Pokemon - Versione Zaffiro (Italy) (Rev 1)"]},
+        {"kind": "sha1", "value": "3233342C2F3087E6FFE6C1791CD5867DB07DF842", "region": "JP", "source": "no-intro-gba", "records": ["Pocket Monsters - Sapphire (Japan)"]},
+        {"kind": "sha1", "value": "01F509671445965236AC4C6B5A354FE2F1E69F13", "region": "JP", "source": "no-intro-gba", "records": ["Pocket Monsters - Sapphire (Japan) (Rev 1)"]},
+        {"kind": "sha1", "value": "3CCBBD45F8553C36463F13B938E833F652B793E4", "region": "US/EU", "source": "no-intro-gba", "records": ["Pokemon - Sapphire Version (USA, Europe)"]},
+        {"kind": "sha1", "value": "4722EFB8CD45772CA32555B98FD3B9719F8E60A9", "region": "US/EU", "source": "no-intro-gba", "records": ["Pokemon - Sapphire Version (USA, Europe) (Rev 1)"]},
+        {"kind": "sha1", "value": "89B45FB172E6B55D51FC0E61989775187F6FE63C", "region": "US/EU", "source": "no-intro-gba", "records": ["Pokemon - Sapphire Version (USA, Europe) (Rev 2)"]}
+      ]
+    },
+    {
+      "id": "firered",
+      "name": "宝可梦 火红",
+      "generation": 3,
+      "platform": "gba",
+      "identifiers": [
+        {"kind": "cartCode", "value": "BPRD", "region": "DE", "source": "no-intro-gba", "records": ["Pokemon - Feuerrote Edition (Germany)"]},
+        {"kind": "cartCode", "value": "BPRS", "region": "ES", "source": "no-intro-gba", "records": ["Pokemon - Edicion Rojo Fuego (Spain)"]},
+        {"kind": "cartCode", "value": "BPRE", "region": "EU/US", "source": "no-intro-gba", "records": ["Pokemon - FireRed Version (USA, Europe)", "Pokemon - FireRed Version (USA, Europe) (Rev 1)"]},
+        {"kind": "cartCode", "value": "BPRF", "region": "FR", "source": "no-intro-gba", "records": ["Pokemon - Version Rouge Feu (France)"]},
+        {"kind": "cartCode", "value": "BPRI", "region": "IT", "source": "no-intro-gba", "records": ["Pokemon - Versione Rosso Fuoco (Italy)"]},
+        {"kind": "cartCode", "value": "BPRJ", "region": "JP", "source": "no-intro-gba", "records": ["Pocket Monsters - FireRed (Japan)", "Pocket Monsters - FireRed (Japan) (Rev 1)"]},
+        {"kind": "sha1", "value": "18A3758CEEEF2C77B315144BE2C3910D6F1F69FE", "region": "DE", "source": "no-intro-gba", "records": ["Pokemon - Feuerrote Edition (Germany)"]},
+        {"kind": "sha1", "value": "AB8F6BFE0CCDAF41188CD015C8C74C314D02296A", "region": "ES", "source": "no-intro-gba", "records": ["Pokemon - Edicion Rojo Fuego (Spain)"]},
+        {"kind": "sha1", "value": "FC663907256F06A3A09E2D6B967BC9AF4919F111", "region": "FR", "source": "no-intro-gba", "records": ["Pokemon - Version Rouge Feu (France)"]},
+        {"kind": "sha1", "value": "66A9D415205321376B4318534C0DCE5F69D28362", "region": "IT", "source": "no-intro-gba", "records": ["Pokemon - Versione Rosso Fuoco (Italy)"]},
+        {"kind": "sha1", "value": "04139887B6CD8F53269ACA098295B006DDBA6CFE", "region": "JP", "source": "no-intro-gba", "records": ["Pocket Monsters - FireRed (Japan)"]},
+        {"kind": "sha1", "value": "7C7107B87C3CCF6E3DBCEB9CF80CEEFFB25A1857", "region": "JP", "source": "no-intro-gba", "records": ["Pocket Monsters - FireRed (Japan) (Rev 1)"]},
+        {"kind": "sha1", "value": "41CB23D8DCCC8EBD7C649CD8FBB58EEACE6E2FDC", "region": "US/EU", "source": "no-intro-gba", "records": ["Pokemon - FireRed Version (USA, Europe)"]},
+        {"kind": "sha1", "value": "DD5945DB9B930750CB39D00C84DA8571FEEBF417", "region": "US/EU", "source": "no-intro-gba", "records": ["Pokemon - FireRed Version (USA, Europe) (Rev 1)"]}
+      ]
+    },
+    {
+      "id": "leafgreen",
+      "name": "宝可梦 叶绿",
+      "generation": 3,
+      "platform": "gba",
+      "identifiers": [
+        {"kind": "cartCode", "value": "BPGD", "region": "DE", "source": "no-intro-gba", "records": ["Pokemon - Blattgruene Edition (Germany)"]},
+        {"kind": "cartCode", "value": "BPGS", "region": "ES", "source": "no-intro-gba", "records": ["Pokemon - Edicion Verde Hoja (Spain)"]},
+        {"kind": "cartCode", "value": "BPGE", "region": "EU/US", "source": "no-intro-gba", "records": ["Pokemon - LeafGreen Version (USA, Europe)", "Pokemon - LeafGreen Version (USA, Europe) (Rev 1)"]},
+        {"kind": "cartCode", "value": "BPGF", "region": "FR", "source": "no-intro-gba", "records": ["Pokemon - Version Vert Feuille (France)"]},
+        {"kind": "cartCode", "value": "BPGI", "region": "IT", "source": "no-intro-gba", "records": ["Pokemon - Versione Verde Foglia (Italy)"]},
+        {"kind": "cartCode", "value": "BPGJ", "region": "JP", "source": "no-intro-gba", "records": ["Pocket Monsters - LeafGreen (Japan)", "Pocket Monsters - LeafGreen (Japan) (Rev 1)"]},
+        {"kind": "sha1", "value": "0802D1FB185EE3ED48D9A22AFB25E66424076DAC", "region": "DE", "source": "no-intro-gba", "records": ["Pokemon - Blattgruene Edition (Germany)"]},
+        {"kind": "sha1", "value": "F9EBEE5D228CB695F18EF2CED41630A09FA9EB05", "region": "ES", "source": "no-intro-gba", "records": ["Pokemon - Edicion Verde Hoja (Spain)"]},
+        {"kind": "sha1", "value": "4B5758C14D0A07B70EF3EF0BD7FA5E7CE6978672", "region": "FR", "source": "no-intro-gba", "records": ["Pokemon - Version Vert Feuille (France)"]},
+        {"kind": "sha1", "value": "A1DFEA1493D26D1F024BE8BA1DE3D193FCFC651E", "region": "IT", "source": "no-intro-gba", "records": ["Pokemon - Versione Verde Foglia (Italy)"]},
+        {"kind": "sha1", "value": "5946F1B59E8D71CC61249661464D864185C92A5F", "region": "JP", "source": "no-intro-gba", "records": ["Pocket Monsters - LeafGreen (Japan)"]},
+        {"kind": "sha1", "value": "DE9D5A844F9BFB63A4448CCCD4A2D186ECF455C3", "region": "JP", "source": "no-intro-gba", "records": ["Pocket Monsters - LeafGreen (Japan) (Rev 1)"]},
+        {"kind": "sha1", "value": "574FA542FFEBB14BE69902D1D36F1EC0A4AFD71E", "region": "US/EU", "source": "no-intro-gba", "records": ["Pokemon - LeafGreen Version (USA, Europe)"]},
+        {"kind": "sha1", "value": "7862C67BDECBE21D1D69CE082CE34327E1C6ED5E", "region": "US/EU", "source": "no-intro-gba", "records": ["Pokemon - LeafGreen Version (USA, Europe) (Rev 1)"]}
+      ]
+    },
+    {
+      "id": "emerald",
+      "name": "宝可梦 绿宝石",
+      "generation": 3,
+      "platform": "gba",
+      "identifiers": [
+        {"kind": "cartCode", "value": "BPED", "region": "DE", "source": "no-intro-gba", "records": ["Pokemon - Smaragd-Edition (Germany)"]},
+        {"kind": "cartCode", "value": "BPES", "region": "ES", "source": "no-intro-gba", "records": ["Pokemon - Edicion Esmeralda (Spain)"]},
+        {"kind": "cartCode", "value": "BPEE", "region": "EU/US", "source": "no-intro-gba", "records": ["Pokemon - Emerald Version (USA, Europe)"]},
+        {"kind": "cartCode", "value": "BPEF", "region": "FR", "source": "no-intro-gba", "records": ["Pokemon - Version Emeraude (France)"]},
+        {"kind": "cartCode", "value": "BPEI", "region": "IT", "source": "no-intro-gba", "records": ["Pokemon - Versione Smeraldo (Italy)"]},
+        {"kind": "cartCode", "value": "BPEJ", "region": "JP", "source": "no-intro-gba", "records": ["Pocket Monsters - Emerald (Japan)"]},
+        {"kind": "sha1", "value": "61C2EB2B380B1A75F0C94B767A2D4C26CD7CE4E3", "region": "DE", "source": "no-intro-gba", "records": ["Pokemon - Smaragd-Edition (Germany)"]},
+        {"kind": "sha1", "value": "FE1558A3DCB0360AB558969E09B690888B846DD9", "region": "ES", "source": "no-intro-gba", "records": ["Pokemon - Edicion Esmeralda (Spain)"]},
+        {"kind": "sha1", "value": "CA666651374D89CA439007BED54D839EB7BD14D0", "region": "FR", "source": "no-intro-gba", "records": ["Pokemon - Version Emeraude (France)"]},
+        {"kind": "sha1", "value": "1692DB322400C3141C5DE2DB38469913CEB1F4D4", "region": "IT", "source": "no-intro-gba", "records": ["Pokemon - Versione Smeraldo (Italy)"]},
+        {"kind": "sha1", "value": "D7CF8F156BA9C455D164E1EA780A6BF1945465C2", "region": "JP", "source": "no-intro-gba", "records": ["Pocket Monsters - Emerald (Japan)"]},
+        {"kind": "sha1", "value": "F3AE088181BF583E55DAF962A92BB46F4F1D07B7", "region": "US/EU", "source": "no-intro-gba", "records": ["Pokemon - Emerald Version (USA, Europe)"]}
+      ]
+    },
+    {
+      "id": "diamond",
+      "name": "宝可梦 钻石",
+      "generation": 4,
+      "platform": "nds",
+      "identifiers": [
+        {"kind": "cartCode", "value": "ADAE", "region": "AU/EU/US", "source": "no-intro-nds", "records": ["Pokemon - Diamond Version (Europe) (Rev 5)", "Pokemon - Diamond Version (USA, Australia) (Rev 5)"]},
+        {"kind": "cartCode", "value": "ADAD", "region": "DE", "source": "no-intro-nds", "records": ["Pokemon - Diamant-Edition (Germany) (Rev 5)"]},
+        {"kind": "cartCode", "value": "ADAS", "region": "ES", "source": "no-intro-nds", "records": ["Pokemon - Edicion Diamante (Spain) (Rev 5)"]},
+        {"kind": "cartCode", "value": "ADAF", "region": "FR", "source": "no-intro-nds", "records": ["Pokemon - Version Diamant (France) (Rev 5)"]},
+        {"kind": "cartCode", "value": "ADAI", "region": "IT", "source": "no-intro-nds", "records": ["Pokemon - Versione Diamante (Italy) (Rev 5)"]},
+        {"kind": "cartCode", "value": "ADAJ", "region": "JP", "source": "no-intro-nds", "records": ["Pocket Monsters - Diamond (Japan)", "Pocket Monsters - Diamond (Japan) (Rev 1)", "Pocket Monsters - Diamond (Japan) (Rev 5)", "Pocket Monsters - Diamond (Japan) (Rev 6)"]},
+        {"kind": "sha1", "value": "432DBE312BC51E36BB8CB6FCB5E08F6968F124A4", "region": "DE", "source": "no-intro-nds", "records": ["Pokemon - Diamant-Edition (Germany) (Rev 5)"]},
+        {"kind": "sha1", "value": "CE2595EBA1E23EACB37056598319619F81AEFC29", "region": "ES", "source": "no-intro-nds", "records": ["Pokemon - Edicion Diamante (Spain) (Rev 5)"]},
+        {"kind": "sha1", "value": "66D2FBFB0DBC1F86A3D726971196989B950092BC", "region": "EU", "source": "no-intro-nds", "records": ["Pokemon - Diamond Version (Europe) (Rev 5)"]},
+        {"kind": "sha1", "value": "E961E632CA6F72F81E19C5BE3D93936772E8544A", "region": "FR", "source": "no-intro-nds", "records": ["Pokemon - Version Diamant (France) (Rev 5)"]},
+        {"kind": "sha1", "value": "CD7BCB4DE080F3548CA3FB14D946D5DDC717B03B", "region": "IT", "source": "no-intro-nds", "records": ["Pokemon - Versione Diamante (Italy) (Rev 5)"]},
+        {"kind": "sha1", "value": "FB0BBA9FCA12D418C8B430E8950171CC356EE981", "region": "JP", "source": "no-intro-nds", "records": ["Pocket Monsters - Diamond (Japan)"]},
+        {"kind": "sha1", "value": "63DA9547F0B3B1FD7FFB11E5C28F2CFAE9163A84", "region": "JP", "source": "no-intro-nds", "records": ["Pocket Monsters - Diamond (Japan) (Rev 1)"]},
+        {"kind": "sha1", "value": "32D9BB56070BE14B74C7447C8B46DE55CC93AC27", "region": "JP", "source": "no-intro-nds", "records": ["Pocket Monsters - Diamond (Japan) (Rev 5)"]},
+        {"kind": "sha1", "value": "85E5F59EA521C1B1D7026DB813CCA9997AD32693", "region": "JP", "source": "no-intro-nds", "records": ["Pocket Monsters - Diamond (Japan) (Rev 6)"]},
+        {"kind": "sha1", "value": "A46233D8B79A69EA87AA295A0EFAD5237D02841E", "region": "US/AU", "source": "no-intro-nds", "records": ["Pokemon - Diamond Version (USA, Australia) (Rev 5)"]}
+      ]
+    },
+    {
+      "id": "pearl",
+      "name": "宝可梦 珍珠",
+      "generation": 4,
+      "platform": "nds",
+      "identifiers": [
+        {"kind": "cartCode", "value": "APAD", "region": "DE", "source": "no-intro-nds", "records": ["Pokemon - Perl-Edition (Germany) (Rev 5)"]},
+        {"kind": "cartCode", "value": "APAS", "region": "ES", "source": "no-intro-nds", "records": ["Pokemon - Edicion Perla (Spain) (Rev 5)"]},
+        {"kind": "cartCode", "value": "APAE", "region": "EU/US", "source": "no-intro-nds", "records": ["Pokemon - Pearl Version (Europe) (Rev 5)", "Pokemon - Pearl Version (USA) (Rev 5)"]},
+        {"kind": "cartCode", "value": "APAF", "region": "FR", "source": "no-intro-nds", "records": ["Pokemon - Version Perle (France) (Rev 5)"]},
+        {"kind": "cartCode", "value": "APAI", "region": "IT", "source": "no-intro-nds", "records": ["Pokemon - Versione Perla (Italy) (Rev 5)"]},
+        {"kind": "cartCode", "value": "APAJ", "region": "JP", "source": "no-intro-nds", "records": ["Pocket Monsters - Pearl (Japan)", "Pocket Monsters - Pearl (Japan) (Rev 1)", "Pocket Monsters - Pearl (Japan) (Rev 5)", "Pocket Monsters - Pearl (Japan) (Rev 6)"]},
+        {"kind": "sha1", "value": "C13395F2A35BB9D2F8E867D9F504896398F795CB", "region": "DE", "source": "no-intro-nds", "records": ["Pokemon - Perl-Edition (Germany) (Rev 5)"]},
+        {"kind": "sha1", "value": "3F0E08537C5579C9492D4A9CDFF3AE30BB037F3B", "region": "ES", "source": "no-intro-nds", "records": ["Pokemon - Edicion Perla (Spain) (Rev 5)"]},
+        {"kind": "sha1", "value": "B5652DB288C75417DE159D93D297689C885DBBD1", "region": "EU", "source": "no-intro-nds", "records": ["Pokemon - Pearl Version (Europe) (Rev 5)"]},
+        {"kind": "sha1", "value": "DBE7FF557A2D166038F5294ED82868150FE84442", "region": "FR", "source": "no-intro-nds", "records": ["Pokemon - Version Perle (France) (Rev 5)"]},
+        {"kind": "sha1", "value": "23C5695662E906D9D57FF6E0B3E7842B9E7A1B84", "region": "IT", "source": "no-intro-nds", "records": ["Pokemon - Versione Perla (Italy) (Rev 5)"]},
+        {"kind": "sha1", "value": "D2CCB37242A39DF000C8BE83002A62DB126AA5EA", "region": "JP", "source": "no-intro-nds", "records": ["Pocket Monsters - Pearl (Japan)"]},
+        {"kind": "sha1", "value": "1F369AD17F5CDA5B473841231D76E7E3E97ECB6A", "region": "JP", "source": "no-intro-nds", "records": ["Pocket Monsters - Pearl (Japan) (Rev 1)"]},
+        {"kind": "sha1", "value": "6F7592402CD5F0FB57B219A508DF3826D82F75DD", "region": "JP", "source": "no-intro-nds", "records": ["Pocket Monsters - Pearl (Japan) (Rev 5)"]},
+        {"kind": "sha1", "value": "2CEC46F24C0463350ED7DE961DC6D3256A734772", "region": "JP", "source": "no-intro-nds", "records": ["Pocket Monsters - Pearl (Japan) (Rev 6)"]},
+        {"kind": "sha1", "value": "99083BF15EC7C6B81B4BA241EE10ABD9E80999AC", "region": "US", "source": "no-intro-nds", "records": ["Pokemon - Pearl Version (USA) (Rev 5)"]}
+      ]
+    },
+    {
+      "id": "platinum",
+      "name": "宝可梦 白金",
+      "generation": 4,
+      "platform": "nds",
+      "identifiers": [
+        {"kind": "cartCode", "value": "CPUD", "region": "DE", "source": "no-intro-nds", "records": ["Pokemon - Platin-Edition (Germany)"]},
+        {"kind": "cartCode", "value": "CPUS", "region": "ES", "source": "no-intro-nds", "records": ["Pokemon - Edicion Platino (Spain)"]},
+        {"kind": "cartCode", "value": "CPUE", "region": "EU/US", "source": "no-intro-nds", "records": ["Pokemon - Platinum Version (Europe)", "Pokemon - Platinum Version (USA)", "Pokemon - Platinum Version (USA) (Rev 1)"]},
+        {"kind": "cartCode", "value": "CPUF", "region": "FR", "source": "no-intro-nds", "records": ["Pokemon - Version Platine (France)"]},
+        {"kind": "cartCode", "value": "CPUI", "region": "IT", "source": "no-intro-nds", "records": ["Pokemon - Versione Platino (Italy)"]},
+        {"kind": "cartCode", "value": "CPUJ", "region": "JP", "source": "no-intro-nds", "records": ["Pocket Monsters - Platinum (Japan)"]},
+        {"kind": "sha1", "value": "D40F19AC24D67C721A4AB25E1C013154443D75B4", "region": "DE", "source": "no-intro-nds", "records": ["Pokemon - Platin-Edition (Germany)"]},
+        {"kind": "sha1", "value": "12FAF0DBCF0FB558438E464AFBFE7C5B5E79E8C6", "region": "ES", "source": "no-intro-nds", "records": ["Pokemon - Edicion Platino (Spain)"]},
+        {"kind": "sha1", "value": "8D15CD443D4E83E20493C79D3F9DC408C4F51AE0", "region": "EU", "source": "no-intro-nds", "records": ["Pokemon - Platinum Version (Europe)"]},
+        {"kind": "sha1", "value": "41EA92F794560E347CD9509F5EC9E9D479A4BBF1", "region": "FR", "source": "no-intro-nds", "records": ["Pokemon - Version Platine (France)"]},
+        {"kind": "sha1", "value": "19148E7A38E731680FB2A045ED112B115BE90FC2", "region": "IT", "source": "no-intro-nds", "records": ["Pokemon - Versione Platino (Italy)"]},
+        {"kind": "sha1", "value": "5B460AB10358FBA74D14A704DB0D9517172EE3B6", "region": "JP", "source": "no-intro-nds", "records": ["Pocket Monsters - Platinum (Japan)"]},
+        {"kind": "sha1", "value": "CE81046EDA7D232513069519CB2085349896DEC7", "region": "US", "source": "no-intro-nds", "records": ["Pokemon - Platinum Version (USA)"]},
+        {"kind": "sha1", "value": "0862EC35B24DE5C7E2DCB88C9EEA0873110D755C", "region": "US", "source": "no-intro-nds", "records": ["Pokemon - Platinum Version (USA) (Rev 1)"]}
+      ]
+    },
+    {
+      "id": "heartgold",
+      "name": "宝可梦 心金",
+      "generation": 4,
+      "platform": "nds",
+      "identifiers": [
+        {"kind": "cartCode", "value": "IPKD", "region": "DE", "source": "no-intro-nds", "records": ["Pokemon - Goldene Edition HeartGold (Germany)"]},
+        {"kind": "cartCode", "value": "IPKS", "region": "ES", "source": "no-intro-nds", "records": ["Pokemon - Edicion Oro HeartGold (Spain)"]},
+        {"kind": "cartCode", "value": "IPKE", "region": "EU/US", "source": "no-intro-nds", "records": ["Pokemon - HeartGold Version (Europe)", "Pokemon - HeartGold Version (USA)"]},
+        {"kind": "cartCode", "value": "IPKF", "region": "FR", "source": "no-intro-nds", "records": ["Pokemon - Version Or HeartGold (France)"]},
+        {"kind": "cartCode", "value": "IPKI", "region": "IT", "source": "no-intro-nds", "records": ["Pokemon - Versione Oro HeartGold (Italy)"]},
+        {"kind": "cartCode", "value": "IPKJ", "region": "JP", "source": "no-intro-nds", "records": ["Pocket Monsters - HeartGold (Japan)"]},
+        {"kind": "cartCode", "value": "IPKK", "region": "KR", "source": "no-intro-nds", "records": ["Pocket Monsters - HeartGold (Korea)"]},
+        {"kind": "sha1", "value": "13B6853AA93121069DF1D17446D3ECB36872AECF", "region": "DE", "source": "no-intro-nds", "records": ["Pokemon - Goldene Edition HeartGold (Germany)"]},
+        {"kind": "sha1", "value": "237CC2E34E51DC291EB61238B8E75F9E78BA1285", "region": "ES", "source": "no-intro-nds", "records": ["Pokemon - Edicion Oro HeartGold (Spain)"]},
+        {"kind": "sha1", "value": "EB47AB4BA0326AE842135F62C7EC68CF85C9785F", "region": "EU", "source": "no-intro-nds", "records": ["Pokemon - HeartGold Version (Europe)"]},
+        {"kind": "sha1", "value": "F09016569EE5DBAC9DD0098D04927987C47645B9", "region": "FR", "source": "no-intro-nds", "records": ["Pokemon - Version Or HeartGold (France)"]},
+        {"kind": "sha1", "value": "6B7F9BFF57EB58BC8D6E48E9E5C370719458C721", "region": "IT", "source": "no-intro-nds", "records": ["Pokemon - Versione Oro HeartGold (Italy)"]},
+        {"kind": "sha1", "value": "82451EE0CA9C3B768BA21367B92D8AA0E8DEFDA7", "region": "JP", "source": "no-intro-nds", "records": ["Pocket Monsters - HeartGold (Japan)"]},
+        {"kind": "sha1", "value": "52516D1690D01B59E03C7FE3B1259239F5DAEA38", "region": "KR", "source": "no-intro-nds", "records": ["Pocket Monsters - HeartGold (Korea)"]},
+        {"kind": "sha1", "value": "4FCDED0E2713DC03929845DE631D0932EA2B5A37", "region": "US", "source": "no-intro-nds", "records": ["Pokemon - HeartGold Version (USA)"]}
+      ]
+    },
+    {
+      "id": "soulsilver",
+      "name": "宝可梦 魂银",
+      "generation": 4,
+      "platform": "nds",
+      "identifiers": [
+        {"kind": "cartCode", "value": "IPGE", "region": "AU/EU/US", "source": "no-intro-nds", "records": ["Pokemon - SoulSilver Version (Europe)", "Pokemon - SoulSilver Version (USA, Australia)"]},
+        {"kind": "cartCode", "value": "IPGD", "region": "DE", "source": "no-intro-nds", "records": ["Pokemon - Silberne Edition SoulSilver (Germany)"]},
+        {"kind": "cartCode", "value": "IPGS", "region": "ES", "source": "no-intro-nds", "records": ["Pokemon - Edicion Plata SoulSilver (Spain)"]},
+        {"kind": "cartCode", "value": "IPGF", "region": "FR", "source": "no-intro-nds", "records": ["Pokemon - Version Argent SoulSilver (France)"]},
+        {"kind": "cartCode", "value": "IPGI", "region": "IT", "source": "no-intro-nds", "records": ["Pokemon - Versione Argento SoulSilver (Italy)"]},
+        {"kind": "cartCode", "value": "IPGJ", "region": "JP", "source": "no-intro-nds", "records": ["Pocket Monsters - SoulSilver (Japan)"]},
+        {"kind": "cartCode", "value": "IPGK", "region": "KR", "source": "no-intro-nds", "records": ["Pocket Monsters - SoulSilver (Korea)"]},
+        {"kind": "sha1", "value": "576CDB7EEC728C49AED85B9DD7E1E084BA1F08F9", "region": "DE", "source": "no-intro-nds", "records": ["Pokemon - Silberne Edition SoulSilver (Germany)"]},
+        {"kind": "sha1", "value": "BEAAE88BB1DC7D09DE5F393A67EF0559BDE508C8", "region": "ES", "source": "no-intro-nds", "records": ["Pokemon - Edicion Plata SoulSilver (Spain)"]},
+        {"kind": "sha1", "value": "27A25C23AA1C0ECABE48A30A004B96C9DBC97730", "region": "EU", "source": "no-intro-nds", "records": ["Pokemon - SoulSilver Version (Europe)"]},
+        {"kind": "sha1", "value": "BA78F6FFF3FC1E32AFF8FCC4707A2DA1EC996F7C", "region": "FR", "source": "no-intro-nds", "records": ["Pokemon - Version Argent SoulSilver (France)"]},
+        {"kind": "sha1", "value": "E137ACF711E0B14C297ABF0254E5B4A9263338E7", "region": "IT", "source": "no-intro-nds", "records": ["Pokemon - Versione Argento SoulSilver (Italy)"]},
+        {"kind": "sha1", "value": "FACB67D1B6EECE6E2B9D5C614427AC6F99B653D3", "region": "JP", "source": "no-intro-nds", "records": ["Pocket Monsters - SoulSilver (Japan)"]},
+        {"kind": "sha1", "value": "1AA8C3E63F9848D8677C02F96DB78D0BFA6AAA7F", "region": "KR", "source": "no-intro-nds", "records": ["Pocket Monsters - SoulSilver (Korea)"]},
+        {"kind": "sha1", "value": "F8DC38EA20C17541A43B58C5E6D18C1732C7E582", "region": "US/AU", "source": "no-intro-nds", "records": ["Pokemon - SoulSilver Version (USA, Australia)"]}
+      ]
+    },
+    {
+      "id": "black",
+      "name": "宝可梦 黑",
+      "generation": 5,
+      "platform": "nds",
+      "identifiers": [
+        {"kind": "cartCode", "value": "IRBD", "region": "DE", "source": "no-intro-nds", "records": ["Pokemon - Schwarze Edition (Germany) (NDSi Enhanced)"]},
+        {"kind": "cartCode", "value": "IRBS", "region": "ES", "source": "no-intro-nds", "records": ["Pokemon - Edicion Negra (Spain) (NDSi Enhanced)"]},
+        {"kind": "cartCode", "value": "IRBO", "region": "EU/US", "source": "no-intro-nds", "records": ["Pokemon - Black Version (USA, Europe) (NDSi Enhanced)"]},
+        {"kind": "cartCode", "value": "IRBF", "region": "FR", "source": "no-intro-nds", "records": ["Pokemon - Version Noire (France) (NDSi Enhanced)"]},
+        {"kind": "cartCode", "value": "IRBI", "region": "IT", "source": "no-intro-nds", "records": ["Pokemon - Versione Nera (Italy) (NDSi Enhanced)"]},
+        {"kind": "cartCode", "value": "IRBJ", "region": "JP", "source": "no-intro-nds", "records": ["Pocket Monsters - Black (Japan) (NDSi Enhanced)"]},
+        {"kind": "cartCode", "value": "IRBK", "region": "KR", "source": "no-intro-nds", "records": ["Pocket Monsters - Black (Korea) (NDSi Enhanced)"]},
+        {"kind": "sha1", "value": "F5688BD617BE7E67A150732F42CFAE6AE104B2CB", "region": "DE", "source": "no-intro-nds", "records": ["Pokemon - Schwarze Edition (Germany) (NDSi Enhanced)"]},
+        {"kind": "sha1", "value": "68B55B82F5A033F9E9666C232F429E31ED658E54", "region": "ES", "source": "no-intro-nds", "records": ["Pokemon - Edicion Negra (Spain) (NDSi Enhanced)"]},
+        {"kind": "sha1", "value": "A559DA54839663D8F8F3F03382E5665A61873D22", "region": "FR", "source": "no-intro-nds", "records": ["Pokemon - Version Noire (France) (NDSi Enhanced)"]},
+        {"kind": "sha1", "value": "699F8C6A8390B5E30236B6C386BC3C4BD7BDC44E", "region": "IT", "source": "no-intro-nds", "records": ["Pokemon - Versione Nera (Italy) (NDSi Enhanced)"]},
+        {"kind": "sha1", "value": "4CE46933AB795FC8BFC94ACB7A853206B0C20B60", "region": "JP", "source": "no-intro-nds", "records": ["Pocket Monsters - Black (Japan) (NDSi Enhanced)"]},
+        {"kind": "sha1", "value": "CA64DE49A4429346CA578C2B21C16C8BCF1CF497", "region": "KR", "source": "no-intro-nds", "records": ["Pocket Monsters - Black (Korea) (NDSi Enhanced)"]},
+        {"kind": "sha1", "value": "26AD0B9967AA279C4A266EE69F52B9B2332399A5", "region": "US/EU", "source": "no-intro-nds", "records": ["Pokemon - Black Version (USA, Europe) (NDSi Enhanced)"]}
+      ]
+    },
+    {
+      "id": "white",
+      "name": "宝可梦 白",
+      "generation": 5,
+      "platform": "nds",
+      "identifiers": [
+        {"kind": "cartCode", "value": "IRAD", "region": "DE", "source": "no-intro-nds", "records": ["Pokemon - Weisse Edition (Germany) (NDSi Enhanced)"]},
+        {"kind": "cartCode", "value": "IRAS", "region": "ES", "source": "no-intro-nds", "records": ["Pokemon - Edicion Blanca (Spain) (NDSi Enhanced)"]},
+        {"kind": "cartCode", "value": "IRAO", "region": "EU/US", "source": "no-intro-nds", "records": ["Pokemon - White Version (USA, Europe) (NDSi Enhanced)"]},
+        {"kind": "cartCode", "value": "IRAF", "region": "FR", "source": "no-intro-nds", "records": ["Pokemon - Version Blanche (France) (NDSi Enhanced)"]},
+        {"kind": "cartCode", "value": "IRAI", "region": "IT", "source": "no-intro-nds", "records": ["Pokemon - Versione Bianca (Italy) (NDSi Enhanced)"]},
+        {"kind": "cartCode", "value": "IRAJ", "region": "JP", "source": "no-intro-nds", "records": ["Pocket Monsters - White (Japan) (NDSi Enhanced)"]},
+        {"kind": "cartCode", "value": "IRAK", "region": "KR", "source": "no-intro-nds", "records": ["Pocket Monsters - White (Korea) (NDSi Enhanced)"]},
+        {"kind": "sha1", "value": "FB752B211351F8480E3E1949E11A1D7741F05F5A", "region": "DE", "source": "no-intro-nds", "records": ["Pokemon - Weisse Edition (Germany) (NDSi Enhanced)"]},
+        {"kind": "sha1", "value": "4CC963CA925409FF0F12F3C417D1CBE1094BF934", "region": "ES", "source": "no-intro-nds", "records": ["Pokemon - Edicion Blanca (Spain) (NDSi Enhanced)"]},
+        {"kind": "sha1", "value": "28F075915DD445CBFD902F1E1A94D5048B03A095", "region": "FR", "source": "no-intro-nds", "records": ["Pokemon - Version Blanche (France) (NDSi Enhanced)"]},
+        {"kind": "sha1", "value": "2E33164D26236DD499F75D1DE3123D85E822D502", "region": "IT", "source": "no-intro-nds", "records": ["Pokemon - Versione Bianca (Italy) (NDSi Enhanced)"]},
+        {"kind": "sha1", "value": "E392548C1A59E4CAFD7BA7A502770369410B2358", "region": "JP", "source": "no-intro-nds", "records": ["Pocket Monsters - White (Japan) (NDSi Enhanced)"]},
+        {"kind": "sha1", "value": "560288596203F31D3F1DE8FD2E205D0F4C65A9E5", "region": "KR", "source": "no-intro-nds", "records": ["Pocket Monsters - White (Korea) (NDSi Enhanced)"]},
+        {"kind": "sha1", "value": "BC696A0DFB448C7B3A8A206F0F8214411A039208", "region": "US/EU", "source": "no-intro-nds", "records": ["Pokemon - White Version (USA, Europe) (NDSi Enhanced)"]}
+      ]
+    },
+    {
+      "id": "black-2",
+      "name": "宝可梦 黑 2",
+      "generation": 5,
+      "platform": "nds",
+      "identifiers": [
+        {"kind": "cartCode", "value": "IRED", "region": "DE", "source": "no-intro-nds", "records": ["Pokemon - Schwarze Edition 2 (Germany) (NDSi Enhanced)"]},
+        {"kind": "cartCode", "value": "IRES", "region": "ES", "source": "no-intro-nds", "records": ["Pokemon - Edicion Negra 2 (Spain) (NDSi Enhanced)"]},
+        {"kind": "cartCode", "value": "IREO", "region": "EU/US", "source": "no-intro-nds", "records": ["Pokemon - Black Version 2 (USA, Europe) (NDSi Enhanced)"]},
+        {"kind": "cartCode", "value": "IREF", "region": "FR", "source": "no-intro-nds", "records": ["Pokemon - Version Noire 2 (France) (NDSi Enhanced)"]},
+        {"kind": "cartCode", "value": "IREI", "region": "IT", "source": "no-intro-nds", "records": ["Pokemon - Versione Nera 2 (Italy) (NDSi Enhanced)"]},
+        {"kind": "cartCode", "value": "IREJ", "region": "JP", "source": "no-intro-nds", "records": ["Pocket Monsters - Black 2 (Japan) (Rev 1) (NDSi Enhanced)"]},
+        {"kind": "cartCode", "value": "IREK", "region": "KR", "source": "no-intro-nds", "records": ["Pocket Monsters - Black 2 (Korea) (NDSi Enhanced)"]},
+        {"kind": "sha1", "value": "F43DD2E26F48163F11721BD1E3B2E6F9A73BE636", "region": "DE", "source": "no-intro-nds", "records": ["Pokemon - Schwarze Edition 2 (Germany) (NDSi Enhanced)"]},
+        {"kind": "sha1", "value": "B69A30D5F0456AD1A3A1B52A945729F686B0299B", "region": "ES", "source": "no-intro-nds", "records": ["Pokemon - Edicion Negra 2 (Spain) (NDSi Enhanced)"]},
+        {"kind": "sha1", "value": "971CCEE9A738D5D172220A45DCE1E9C40E49E563", "region": "FR", "source": "no-intro-nds", "records": ["Pokemon - Version Noire 2 (France) (NDSi Enhanced)"]},
+        {"kind": "sha1", "value": "68EC308DB75D470F3C1499CC04117FE68FB4E942", "region": "IT", "source": "no-intro-nds", "records": ["Pokemon - Versione Nera 2 (Italy) (NDSi Enhanced)"]},
+        {"kind": "sha1", "value": "C55FE4412427E63EF28186AF53EC114C7FDD9A0A", "region": "JP", "source": "no-intro-nds", "records": ["Pocket Monsters - Black 2 (Japan) (Rev 1) (NDSi Enhanced)"]},
+        {"kind": "sha1", "value": "19F99E4F0B7BABDB98E3ECE9C230C5B51D51170A", "region": "KR", "source": "no-intro-nds", "records": ["Pocket Monsters - Black 2 (Korea) (NDSi Enhanced)"]},
+        {"kind": "sha1", "value": "E51E6DFB8678A3D19DCD2A10691B96A569CA0ABB", "region": "US/EU", "source": "no-intro-nds", "records": ["Pokemon - Black Version 2 (USA, Europe) (NDSi Enhanced)"]}
+      ]
+    },
+    {
+      "id": "white-2",
+      "name": "宝可梦 白 2",
+      "generation": 5,
+      "platform": "nds",
+      "identifiers": [
+        {"kind": "cartCode", "value": "IRDD", "region": "DE", "source": "no-intro-nds", "records": ["Pokemon - Weisse Edition 2 (Germany) (NDSi Enhanced)"]},
+        {"kind": "cartCode", "value": "IRDS", "region": "ES", "source": "no-intro-nds", "records": ["Pokemon - Edicion Blanca 2 (Spain) (NDSi Enhanced)"]},
+        {"kind": "cartCode", "value": "IRDO", "region": "EU/US", "source": "no-intro-nds", "records": ["Pokemon - White Version 2 (USA, Europe) (NDSi Enhanced)"]},
+        {"kind": "cartCode", "value": "IRDF", "region": "FR", "source": "no-intro-nds", "records": ["Pokemon - Version Blanche 2 (France) (NDSi Enhanced)"]},
+        {"kind": "cartCode", "value": "IRDI", "region": "IT", "source": "no-intro-nds", "records": ["Pokemon - Versione Bianca 2 (Italy) (NDSi Enhanced)"]},
+        {"kind": "cartCode", "value": "IRDJ", "region": "JP", "source": "no-intro-nds", "records": ["Pocket Monsters - White 2 (Japan) (Rev 1) (NDSi Enhanced)"]},
+        {"kind": "cartCode", "value": "IRDK", "region": "KR", "source": "no-intro-nds", "records": ["Pocket Monsters - White 2 (Korea) (NDSi Enhanced)"]},
+        {"kind": "sha1", "value": "60665D23A12A0AD4FBFF75A4D4F287A9CEC73B40", "region": "DE", "source": "no-intro-nds", "records": ["Pokemon - Weisse Edition 2 (Germany) (NDSi Enhanced)"]},
+        {"kind": "sha1", "value": "072749C9517F8D2A65F688B6F4AC5F30889FB559", "region": "ES", "source": "no-intro-nds", "records": ["Pokemon - Edicion Blanca 2 (Spain) (NDSi Enhanced)"]},
+        {"kind": "sha1", "value": "C228793D63CF43EDCA3285F42A6F91ABAEC90247", "region": "FR", "source": "no-intro-nds", "records": ["Pokemon - Version Blanche 2 (France) (NDSi Enhanced)"]},
+        {"kind": "sha1", "value": "B787BDD69FA79D270D08F334B188A61E3454405E", "region": "IT", "source": "no-intro-nds", "records": ["Pokemon - Versione Bianca 2 (Italy) (NDSi Enhanced)"]},
+        {"kind": "sha1", "value": "01666F87838C57DC0A65930A916982AD8941D8FB", "region": "JP", "source": "no-intro-nds", "records": ["Pocket Monsters - White 2 (Japan) (Rev 1) (NDSi Enhanced)"]},
+        {"kind": "sha1", "value": "3BBB5FF5C443C776B1E59BA51E8B2CD118FB776B", "region": "KR", "source": "no-intro-nds", "records": ["Pocket Monsters - White 2 (Korea) (NDSi Enhanced)"]},
+        {"kind": "sha1", "value": "B5D7490BE7B415B8F1E672A53E978A9CC667E56A", "region": "US/EU", "source": "no-intro-nds", "records": ["Pokemon - White Version 2 (USA, Europe) (NDSi Enhanced)"]}
+      ]
+    },
+    {
+      "id": "x",
+      "name": "宝可梦 X",
+      "generation": 6,
+      "platform": "3ds",
+      "identifiers": [
+        {"kind": "titleId", "value": "0004000000055D00", "region": "ANY", "source": "azahar", "records": ["Pokémon X"]},
+        {"kind": "sha1", "value": "1B83DB12DF1DDE35922719A59B30BD58C75E1E65", "region": "EU", "source": "no-intro-3ds", "records": ["Pokemon X (Europe) (En,Ja,Fr,De,Es,It,Ko)"]},
+        {"kind": "sha1", "value": "5D80776274A89D19D8AC4ED8EB8198D186AB5F87", "region": "JP", "source": "no-intro-3ds", "records": ["Pokemon X (Japan) (En,Ja,Fr,De,Es,It,Ko) (Rev 1)"]},
+        {"kind": "sha1", "value": "EFF3D81AD4272CC44AF61CEB711B6FA7319C3067", "region": "KR", "source": "no-intro-3ds", "records": ["Pokemon X (Korea) (En,Ja,Fr,De,Es,It,Ko)"]},
+        {"kind": "sha1", "value": "EE250DC17D59A7C003CEDED627931A70B64DAFC9", "region": "TW", "source": "no-intro-3ds", "records": ["Pokemon X (Taiwan) (En,Ja,Fr,De,Es,It,Ko)"]},
+        {"kind": "sha1", "value": "20B7278F10A32AB440B4DFF1D382A1401590ACEB", "region": "US", "source": "no-intro-3ds", "records": ["Pokemon X (USA) (En,Ja,Fr,De,Es,It,Ko)"]}
+      ]
+    },
+    {
+      "id": "y",
+      "name": "宝可梦 Y",
+      "generation": 6,
+      "platform": "3ds",
+      "identifiers": [
+        {"kind": "titleId", "value": "0004000000055E00", "region": "ANY", "source": "azahar", "records": ["Pokémon Y"]},
+        {"kind": "sha1", "value": "530B51E972E52ADCCDE5B33943897BBEECE74A80", "region": "EU", "source": "no-intro-3ds", "records": ["Pokemon Y (Europe) (En,Ja,Fr,De,Es,It,Ko)"]},
+        {"kind": "sha1", "value": "6C30DD0757CC235E9AF7394DAACD2FC369ADFD47", "region": "JP", "source": "no-intro-3ds", "records": ["Pokemon Y (Japan) (En,Ja,Fr,De,Es,It,Ko) (Rev 1)"]},
+        {"kind": "sha1", "value": "797294AAE983FE5DABA84FF490E837179EF28153", "region": "KR", "source": "no-intro-3ds", "records": ["Pokemon Y (Korea) (En,Ja,Fr,De,Es,It,Ko)"]},
+        {"kind": "sha1", "value": "E2AE8065435FF236664AB8F302652D141AA44119", "region": "TW", "source": "no-intro-3ds", "records": ["Pokemon Y (Taiwan) (En,Ja,Fr,De,Es,It,Ko)"]},
+        {"kind": "sha1", "value": "D41E08F879C741C1866EB33447C6A8D4E9B1A1F5", "region": "US", "source": "no-intro-3ds", "records": ["Pokemon Y (USA) (En,Ja,Fr,De,Es,It,Ko)"]}
+      ]
+    },
+    {
+      "id": "omega-ruby",
+      "name": "宝可梦 欧米伽红宝石",
+      "generation": 6,
+      "platform": "3ds",
+      "identifiers": [
+        {"kind": "titleId", "value": "000400000011C400", "region": "ANY", "source": "azahar", "records": ["Pokémon Omega Ruby"]},
+        {"kind": "sha1", "value": "7A6BEA1C3CC7E5646C85D4CB7FF6CA86C115A0DA", "region": "EU", "source": "no-intro-3ds", "records": ["Pokemon Omega Ruby (Europe) (En,Ja,Fr,De,Es,It,Ko) (Rev 2)"]},
+        {"kind": "sha1", "value": "988DAC515E04CFDE79973FFBDE02E6C32AAF4533", "region": "JP", "source": "no-intro-3ds", "records": ["Pokemon Omega Ruby (Japan) (En,Ja,Fr,De,Es,It,Ko) (Rev 2)"]},
+        {"kind": "sha1", "value": "8AB6275F334D9B659E021FBD9FF3F5E30BA0327F", "region": "KR", "source": "no-intro-3ds", "records": ["Pokemon Omega Ruby (Korea) (En,Ja,Fr,De,Es,It,Ko) (Rev 2)"]},
+        {"kind": "sha1", "value": "616AFDE1592820627354EDA6C256A8CA194F270B", "region": "TW", "source": "no-intro-3ds", "records": ["Pokemon Omega Ruby (Taiwan) (En,Ja,Fr,De,Es,It,Ko) (Rev 2)"]},
+        {"kind": "sha1", "value": "D8F31E313BBE2503A0D02C3CF5E5AD37AFE8505E", "region": "US", "source": "no-intro-3ds", "records": ["Pokemon Omega Ruby (USA) (En,Ja,Fr,De,Es,It,Ko) (Rev 2)"]}
+      ]
+    },
+    {
+      "id": "alpha-sapphire",
+      "name": "宝可梦 阿尔法蓝宝石",
+      "generation": 6,
+      "platform": "3ds",
+      "identifiers": [
+        {"kind": "titleId", "value": "000400000011C500", "region": "ANY", "source": "azahar", "records": ["Pokémon Alpha Sapphire"]},
+        {"kind": "sha1", "value": "5EB9EE07F3DBA39DA4DA375266D6C5CDBEBF048F", "region": "EU", "source": "no-intro-3ds", "records": ["Pokemon Alpha Sapphire (Europe) (En,Ja,Fr,De,Es,It,Ko) (Rev 2)"]},
+        {"kind": "sha1", "value": "6595E8F017F5B494CA08C291FD092943D6F0EEBA", "region": "JP", "source": "no-intro-3ds", "records": ["Pokemon Alpha Sapphire (Japan) (En,Ja,Fr,De,Es,It,Ko) (Rev 2)"]},
+        {"kind": "sha1", "value": "7F4E9864CB4CA0ACF29F1C3D5D3ECB90DB5390F7", "region": "KR", "source": "no-intro-3ds", "records": ["Pokemon Alpha Sapphire (Korea) (En,Ja,Fr,De,Es,It,Ko) (Rev 2)"]},
+        {"kind": "sha1", "value": "D14B2CE6B122F33A3FE2E3FD5CAF5B3160AA50D2", "region": "TW", "source": "no-intro-3ds", "records": ["Pokemon Alpha Sapphire (Taiwan) (En,Ja,Fr,De,Es,It,Ko) (Rev 2)"]},
+        {"kind": "sha1", "value": "ECEE5558F2365F11F6F12BA37508F793C78CA011", "region": "US", "source": "no-intro-3ds", "records": ["Pokemon Alpha Sapphire (USA) (En,Ja,Fr,De,Es,It,Ko) (Rev 2)"]}
+      ]
+    },
+    {
+      "id": "sun",
+      "name": "精灵宝可梦 太阳",
+      "generation": 7,
+      "platform": "3ds",
+      "identifiers": [
+        {"kind": "titleId", "value": "0004000000164800", "region": "ANY", "source": "azahar", "records": ["Pokémon Sun"]},
+        {"kind": "sha1", "value": "F109AD4A432AB5ADE239E638B653B3A3ED7FFC3E", "region": "EU", "source": "no-intro-3ds", "records": ["Pokemon Sun (Europe) (En,Ja,Fr,De,Es,It,Zh,Ko)"]},
+        {"kind": "sha1", "value": "34017213CA6F82BF4E1C87A8FF64E9E76B7372BA", "region": "JP", "source": "no-intro-3ds", "records": ["Pocket Monsters Sun (Japan) (En,Ja,Fr,De,Es,It,Zh-Hant,Zh-Hans,Ko)"]},
+        {"kind": "sha1", "value": "6EAD853BFEFA4F3534D9A47046EC0F0B12723AD3", "region": "KR", "source": "no-intro-3ds", "records": ["Pocket Monsters Sun (Korea)"]},
+        {"kind": "sha1", "value": "CBE79BEC46E666B93538060054076130A761BE5B", "region": "TW", "source": "no-intro-3ds", "records": ["Pokemon Sun (Taiwan) (En,Ja,Fr,De,Es,It,Zh-Hant,Zh-Hans,Ko)"]},
+        {"kind": "sha1", "value": "EE95C40E484C4AD51FEE190ABE11A5B6B55365E0", "region": "US", "source": "no-intro-3ds", "records": ["Pokemon Sun (USA) (En,Ja,Fr,De,Es,It,Zh,Ko)"]}
+      ]
+    },
+    {
+      "id": "moon",
+      "name": "精灵宝可梦 月亮",
+      "generation": 7,
+      "platform": "3ds",
+      "identifiers": [
+        {"kind": "titleId", "value": "0004000000175E00", "region": "ANY", "source": "azahar", "records": ["Pokémon Moon"]},
+        {"kind": "sha1", "value": "701B8C26A6AAC4522208AD2E280E7E4C2D8C240E", "region": "EU", "source": "no-intro-3ds", "records": ["Pokemon Moon (Europe) (En,Ja,Fr,De,Es,It,Zh,Ko)"]},
+        {"kind": "sha1", "value": "B632A8E4487E6C38C6F34A54AF0E7888AF921CC1", "region": "JP", "source": "no-intro-3ds", "records": ["Pocket Monsters Moon (Japan) (En,Ja,Fr,De,Es,It,Zh-Hant,Zh-Hans,Ko)"]},
+        {"kind": "sha1", "value": "00967E3716817F1B08540AF7EA1F04C8E82F21A8", "region": "KR", "source": "no-intro-3ds", "records": ["Pocket Monsters Moon (Korea)"]},
+        {"kind": "sha1", "value": "0541068B46ACB592ECAF551141638256D3B884AD", "region": "TW", "source": "no-intro-3ds", "records": ["Pokemon Moon (Taiwan) (En,Ja,Fr,De,Es,It,Zh-Hant,Zh-Hans,Ko)"]},
+        {"kind": "sha1", "value": "DEB6831605DF5CCAD1A6C7FE910D779EA508E5C1", "region": "US", "source": "no-intro-3ds", "records": ["Pokemon Moon (USA) (En,Ja,Fr,De,Es,It,Zh,Ko)"]}
+      ]
+    },
+    {
+      "id": "ultra-sun",
+      "name": "精灵宝可梦 究极之日",
+      "generation": 7,
+      "platform": "3ds",
+      "identifiers": [
+        {"kind": "titleId", "value": "00040000001B5000", "region": "ANY", "source": "azahar", "records": ["Pokémon Ultra Sun"]},
+        {"kind": "sha1", "value": "E3B589ADFD3BCD16666FA80EB45618D6980308CB", "region": "EU", "source": "no-intro-3ds", "records": ["Pokemon Ultra Sun (Europe) (En,Ja,Fr,De,Es,It,Zh,Ko)"]},
+        {"kind": "sha1", "value": "31FCE48E034CAC40773B917D16171732A7EF1146", "region": "JP", "source": "no-intro-3ds", "records": ["Pocket Monsters Ultra Sun (Japan) (En,Ja,Fr,De,Es,It,Zh,Ko)"]},
+        {"kind": "sha1", "value": "9F57B756DB2C0342E5B890EC95729A1FCF6B9C51", "region": "KR", "source": "no-intro-3ds", "records": ["Pocket Monsters Ultra Sun (Korea)"]},
+        {"kind": "sha1", "value": "ECE0DED82B110D57E49605759D325C4B0F7F74BA", "region": "TW", "source": "no-intro-3ds", "records": ["Pokemon Ultra Sun (Taiwan) (En,Ja,Fr,De,Es,It,Zh-Hant,Zh-Hans,Ko)"]},
+        {"kind": "sha1", "value": "51957BC32B3E96BDA2197496BF0B462DC3DA0130", "region": "US", "source": "no-intro-3ds", "records": ["Pokemon Ultra Sun (USA) (En,Ja,Fr,De,Es,It,Zh,Ko)"]}
+      ]
+    },
+    {
+      "id": "ultra-moon",
+      "name": "精灵宝可梦 究极之月",
+      "generation": 7,
+      "platform": "3ds",
+      "identifiers": [
+        {"kind": "titleId", "value": "00040000001B5100", "region": "ANY", "source": "azahar", "records": ["Pokémon Ultra Moon"]},
+        {"kind": "sha1", "value": "8D8A447BB426419D33B3AA7CAFEB1DA17C6FAB59", "region": "EU", "source": "no-intro-3ds", "records": ["Pokemon Ultra Moon (Europe) (En,Ja,Fr,De,Es,It,Zh,Ko)"]},
+        {"kind": "sha1", "value": "F96BD5B150D1FA51FACBD3C91CD65BC406ED3203", "region": "JP", "source": "no-intro-3ds", "records": ["Pocket Monsters Ultra Moon (Japan) (En,Ja,Fr,De,Es,It,Zh,Ko)"]},
+        {"kind": "sha1", "value": "1F03ABC84CFCA2C6E18D9A2541D1E9A86C9A611C", "region": "KR", "source": "no-intro-3ds", "records": ["Pocket Monsters Ultra Moon (Korea)"]},
+        {"kind": "sha1", "value": "7E160AA8436DD99932694EAB36CA62B6645357DF", "region": "TW", "source": "no-intro-3ds", "records": ["Pokemon Ultra Moon (Taiwan) (En,Ja,Fr,De,Es,It,Zh-Hant,Zh-Hans,Ko)"]},
+        {"kind": "sha1", "value": "F974B991347C2FAE5836A88A82C7FCBB9AAC9E80", "region": "US", "source": "no-intro-3ds", "records": ["Pokemon Ultra Moon (USA) (En,Ja,Fr,De,Es,It,Zh,Ko)"]}
+      ]
+    },
+    {
+      "id": "lets-go-pikachu",
+      "name": "精灵宝可梦 Let's Go！皮卡丘",
+      "generation": 7,
+      "platform": "switch",
+      "identifiers": [
+        {"kind": "titleId", "value": "010003F003A34000", "region": "ANY", "source": "titledb-jp", "records": ["ポケットモンスター Let's Go! ピカチュウ"], "nsuId": "70010000000448"}
+      ]
+    },
+    {
+      "id": "lets-go-eevee",
+      "name": "精灵宝可梦 Let's Go！伊布",
+      "generation": 7,
+      "platform": "switch",
+      "identifiers": [
+        {"kind": "titleId", "value": "0100187003A36000", "region": "ANY", "source": "titledb-jp", "records": ["ポケットモンスター Let's Go! イーブイ"], "nsuId": "70010000000451"}
+      ]
+    },
+    {
+      "id": "sword",
+      "name": "宝可梦 剑",
+      "generation": 8,
+      "platform": "switch",
+      "identifiers": [
+        {"kind": "titleId", "value": "0100ABF008968000", "region": "ANY", "source": "titledb-jp", "records": ["ポケットモンスター ソード"], "nsuId": "70010000004497"}
+      ]
+    },
+    {
+      "id": "shield",
+      "name": "宝可梦 盾",
+      "generation": 8,
+      "platform": "switch",
+      "identifiers": [
+        {"kind": "titleId", "value": "01008DB008C2C000", "region": "ANY", "source": "titledb-jp", "records": ["ポケットモンスター シールド"], "nsuId": "70010000004493"}
+      ]
+    },
+    {
+      "id": "brilliant-diamond",
+      "name": "宝可梦 晶灿钻石",
+      "generation": 8,
+      "platform": "switch",
+      "identifiers": [
+        {"kind": "titleId", "value": "0100000011D90000", "region": "ANY", "source": "titledb-jp", "records": ["ポケットモンスター ブリリアントダイヤモンド"], "nsuId": "70010000039949"}
+      ]
+    },
+    {
+      "id": "shining-pearl",
+      "name": "宝可梦 明亮珍珠",
+      "generation": 8,
+      "platform": "switch",
+      "identifiers": [
+        {"kind": "titleId", "value": "010018E011D92000", "region": "ANY", "source": "titledb-jp", "records": ["ポケットモンスター シャイニングパール"], "nsuId": "70010000039954"}
+      ]
+    },
+    {
+      "id": "legends-arceus",
+      "name": "宝可梦传说 阿尔宙斯",
+      "generation": 8,
+      "platform": "switch",
+      "identifiers": [
+        {"kind": "titleId", "value": "01001F5010DFA000", "region": "ANY", "source": "titledb-jp", "records": ["Pokémon LEGENDS アルセウス"], "nsuId": "70010000039944"}
+      ]
+    },
+    {
+      "id": "scarlet",
+      "name": "宝可梦 朱",
+      "generation": 9,
+      "platform": "switch",
+      "identifiers": [
+        {"kind": "titleId", "value": "0100A3D008C5C000", "region": "ANY", "source": "titledb-jp", "records": ["ポケットモンスター スカーレット"], "nsuId": "70010000053965"}
+      ]
+    },
+    {
+      "id": "violet",
+      "name": "宝可梦 紫",
+      "generation": 9,
+      "platform": "switch",
+      "identifiers": [
+        {"kind": "titleId", "value": "01008F6008C5E000", "region": "ANY", "source": "titledb-jp", "records": ["ポケットモンスター バイオレット"], "nsuId": "70010000053970"}
+      ]
+    },
+    {
+      "id": "legends-z-a",
+      "name": "宝可梦传说 Z-A",
+      "generation": 9,
+      "platform": "switch",
+      "identifiers": [
+        {"kind": "titleId", "value": "0100F43008C44000", "region": "ANY", "source": "titledb-jp", "records": ["Pokémon LEGENDS Z-A"], "nsuId": "70010000094233"}
+      ]
+    }
+  ]
+}

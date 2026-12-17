@@ -1,0 +1,160 @@
+--- a/src/citra_libretro/input/input_factory.cpp
++++ b/src/citra_libretro/input/input_factory.cpp
+@@ -7,6 +7,7 @@
+ #include <unordered_map>
+ #include <libretro.h>
+ 
++#include "common/logging/log.h"
+ #include "common/math_util.h"
+ #include "common/vector_math.h"
+ #include "core/frontend/input.h"
+@@ -111,63 +112,61 @@
+     }
+ 
+     std::tuple<Common::Vec3<float>, Common::Vec3<float>> GetStatus() const override {
+-        Common::Vec3<float> accel = {0.0f, 0.0f, -1.0f}; // Default gravity pointing down
+-        Common::Vec3<float> gyro = {0.0f, 0.0f, 0.0f};   // Default no rotation
+-
+-        if (sensor_get_input_callback) {
+-            if (accel_enabled) {
+-                // Get accelerometer data (in g units)
+-                // LibRetro coordinate system matches 3DS: X=LEFT, Y=OUT, Z=UP
+-                accel.x =
+-                    sensor_get_input_callback(port, RETRO_SENSOR_ACCELEROMETER_X) * sensitivity;
+-                accel.y =
+-                    sensor_get_input_callback(port, RETRO_SENSOR_ACCELEROMETER_Y) * sensitivity;
+-                accel.z =
+-                    sensor_get_input_callback(port, RETRO_SENSOR_ACCELEROMETER_Z) * sensitivity;
+-            }
+-
+-            if (gyro_enabled) {
+-                // Get gyroscope data (convert to degrees/sec)
+-                // LibRetro gives radians/sec, 3DS expects degrees/sec
+-                constexpr float RAD_TO_DEG = 180.0f / 3.14159265f;
+-                gyro.x = sensor_get_input_callback(port, RETRO_SENSOR_GYROSCOPE_X) * RAD_TO_DEG *
+-                         sensitivity;
+-                gyro.y = sensor_get_input_callback(port, RETRO_SENSOR_GYROSCOPE_Y) * RAD_TO_DEG *
+-                         sensitivity;
+-                gyro.z = sensor_get_input_callback(port, RETRO_SENSOR_GYROSCOPE_Z) * RAD_TO_DEG *
+-                         sensitivity;
+-            }
+-        }
+-
+-        return std::make_tuple(accel, gyro);
++        // The frontend provides gravity-inclusive acceleration in m/s².
++        constexpr float standard_gravity = 9.80665f;
++        constexpr float radians_to_degrees = 180.0f / Common::PI;
++        const Common::Vec3<float> neutral_accel{0.0f, 0.0f, -1.0f};
++        const Common::Vec3<float> neutral_gyro{0.0f, 0.0f, 0.0f};
++        const auto accel = accel_enabled
++                               ? ReadSensor(RETRO_SENSOR_ACCELEROMETER_X,
++                                            sensitivity / standard_gravity, neutral_accel)
++                               : neutral_accel;
++        const auto gyro = gyro_enabled
++                              ? ReadSensor(RETRO_SENSOR_GYROSCOPE_X,
++                                           sensitivity * radians_to_degrees, neutral_gyro)
++                              : neutral_gyro;
++        return {accel, gyro};
+     }
+ 
+ private:
+     int port;
+     float sensitivity;
+ 
++    Common::Vec3<float> ReadSensor(unsigned first_axis, float scale,
++                                   Common::Vec3<float> neutral) const {
++        const float x = sensor_get_input_callback(port, first_axis) * scale;
++        const float y = sensor_get_input_callback(port, first_axis + 1) * scale;
++        const float z = sensor_get_input_callback(port, first_axis + 2) * scale;
++        if (!std::isfinite(x) || !std::isfinite(y) || !std::isfinite(z)) {
++            return neutral;
++        }
++        // Frontend coordinates are right, up and toward the user. Azahar's HID uses left,
++        // toward the user and up, matching the Android motion device's unrotated axes.
++        return {-x, z, y};
++    }
++
+     void InitSensors() const {
+-        // Initialize sensors if not already done
+-        if (!sensor_get_input_callback || !sensor_set_state_callback) {
+-            struct retro_sensor_interface sensor_interface;
+-            if (LibRetro::GetSensorInterface(&sensor_interface)) {
+-                sensor_get_input_callback = sensor_interface.get_sensor_input;
+-                sensor_set_state_callback = sensor_interface.set_sensor_state;
++        if (!sensor_get_input_callback) {
++            retro_sensor_interface sensor_interface{};
++            if (!LibRetro::GetSensorInterface(&sensor_interface) ||
++                !sensor_interface.get_sensor_input || !sensor_interface.set_sensor_state) {
++                return;
+             }
+-        }
+-
+-        // Enable sensors at 60Hz rate (matching 3DS update frequency)
+-        const unsigned int event_rate = 60;
+-
+-        if (sensor_set_state_callback) {
+-            if (!accel_enabled &&
+-                sensor_set_state_callback(port, RETRO_SENSOR_ACCELEROMETER_ENABLE, event_rate)) {
+-                accel_enabled = true;
+-            }
+-            if (!gyro_enabled &&
+-                sensor_set_state_callback(port, RETRO_SENSOR_GYROSCOPE_ENABLE, event_rate)) {
+-                gyro_enabled = true;
+-            }
++            sensor_get_input_callback = sensor_interface.get_sensor_input;
++            sensor_set_state_callback = sensor_interface.set_sensor_state;
++        }
++
++        constexpr unsigned event_rate = 60;
++        const bool already_enabled = accel_enabled || gyro_enabled;
++        if (!accel_enabled) {
++            accel_enabled = sensor_set_state_callback(port, RETRO_SENSOR_ACCELEROMETER_ENABLE,
++                                                      event_rate);
++        }
++        if (!gyro_enabled) {
++            gyro_enabled = sensor_set_state_callback(port, RETRO_SENSOR_GYROSCOPE_ENABLE, event_rate);
++        }
++        if (!already_enabled && (accel_enabled || gyro_enabled)) {
++            LOG_DEBUG(Frontend, "Handheld Studio SI motion bridge +motion1");
+         }
+     }
+ };
+@@ -201,15 +200,16 @@
+     UnregisterFactory<AnalogDevice>("libretro");
+     UnregisterFactory<MotionDevice>("libretro");
+ 
+-    // Disable sensors on shutdown
+-    if (sensor_set_state_callback) {
++    if (accel_enabled) {
+         sensor_set_state_callback(0, RETRO_SENSOR_ACCELEROMETER_DISABLE, 60);
++    }
++    if (gyro_enabled) {
+         sensor_set_state_callback(0, RETRO_SENSOR_GYROSCOPE_DISABLE, 60);
+-        sensor_get_input_callback = nullptr;
+-        sensor_set_state_callback = nullptr;
+-        accel_enabled = false;
+-        gyro_enabled = false;
+-    }
++    }
++    sensor_get_input_callback = nullptr;
++    sensor_set_state_callback = nullptr;
++    accel_enabled = false;
++    gyro_enabled = false;
+ }
+ 
+ } // namespace Input
+--- a/src/citra_libretro/environment.cpp
++++ b/src/citra_libretro/environment.cpp
+@@ -4,5 +4,6 @@
+ 
+ #include <cstring>
++#include <string>
+ 
+ #include "audio_core/audio_types.h"
+ #include "audio_core/libretro_sink.h"
+@@ -271,3 +272,5 @@
+     info->need_fullpath = true;
+     info->valid_extensions = "3ds|3dsx|app|axf|bcci|bcxi|cci|cxi|elf|z3dsx|zcci|zcxi";
++    static const std::string motion_version = std::string(info->library_version) + "+cheats1+motion1";
++    info->library_version = motion_version.c_str();
+ }
