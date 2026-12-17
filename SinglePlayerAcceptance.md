@@ -30,6 +30,15 @@ GB、GBC 和 GBA 的输入与存读档测试直接使用签名 App 内的核心�
 
 金手指已用签名 App 内的五类平台核心与原创诊断卡带复测。GB／GBC 通过 GameShark 和 Game Genie，GBA 通过 CodeBreaker 和 GameShark，DS 通过 Action Replay，3DS 在软件渲染和 Vulkan 3× 下均通过 Gateway。25 款宝可梦各自的作弊码仍待按地区和修订版实测。 [金手指复测记录](dist/Verification/Single-Player-0.85.log)
 
+## 持续运行复测
+
+Apple M2 Max 上用与本地 0.86.1 相同的签名核心复测了 8 款公开游戏。Libbet、Conway’s Conquerors、Varooom 3D 和 Anguna 以实时速率各运行了 90 秒。Quina、DS 版 2048、3DS 版 2048 和 3DS《扫雷》各覆盖约 90 秒模拟时间，其中《扫雷》的完整测试使用 Vulkan 3×。本轮指标记录内核运行和出帧，宝可梦正式版仍待实测。
+
+3DS《扫雷》在软件渲染下操作时速度降至约 16 FPS，期间持续出帧。用相同输入切换到 Vulkan 3× 后完成了测试，早期一次测试出现约 283 毫秒的处理尖峰。后续使用 Vulkan 2× 跑完了同一组 5,400 帧，核心单帧最高耗时约 14.1 毫秒。0.86.3 在支持 Vulkan 的环境里为识别到的这款《扫雷》默认选用 2×。右键游戏卡片，仍可通过「内置 3D 分辨率」手动设置。软件渲染的性能问题仍待修复。
+
+- GBA《Double Maze》v1.2.0 以实时速率游玩 90 秒，输出 5,376 帧和非静音音频，核心单帧最高耗时 4.44 毫秒。另一次复测完成第一关，重开后选关画面保留通关标记。 [作者发行页](https://github.com/griches/double-maze-gba/releases/tag/v1.2.0)
+- 《Snake for 3DS》v1.3 在软件渲染和 Vulkan 2× 各推进 90 秒模拟时间，转向后持续更新画面。两种模式各输出 5,400 帧，核心单帧最高耗时分别为 11.95 和 2.82 毫秒。 [作者发行页](https://github.com/Zachary-Rude/Snake-for-3DS/releases/tag/v1.3)
+
 ## 暂缓和待实测
 
 | 项目 | 后续验收 |

@@ -110,14 +110,19 @@ final class Runtime: ObservableObject {
     @Published private(set) var threeDSAim = CGPoint.zero
     @Published private(set) var threeDSInverted = false
     @Published private(set) var pocketWalkerAttached = false
+    @Published private(set) var volume: Double
     @Published var muted = false {
-        didSet { if muted { audio.clear() } }
+        didSet {
+            applyAudioVolume()
+            if muted { audio.clear() }
+        }
     }
     @Published var status: String?
     let video = VideoFeed()
     let threeDSCameraPreview = ThreeDSCameraPreview()
     let paths: StudioPaths
 
+    private static let volumePreference = "gameAudioVolume"
     private static let maxLinkSaveBytes = ClassicBattery.gbaClockedSize
     private static let printerWidth = 160
     private static let printerPageRows = 4096
@@ -229,6 +234,7 @@ final class Runtime: ObservableObject {
     private var printerPaper = Data()
     private var printerContinuation = false
     private let audio = AudioOutput()
+    private let preferences: UserDefaults
     private enum ActiveRecording {
         case mp4(GameplayRecorder)
         case gif(GameplayGIFRecorder)
@@ -328,8 +334,25 @@ final class Runtime: ObservableObject {
         3: 0, 19: 2, 18: 3, 34: 4, 40: 5, 38: 6, 37: 7, 5: 8, 15: 10, 17: 11,
     ]
 
-    init(paths: StudioPaths) {
+    init(paths: StudioPaths, preferences: UserDefaults = .standard) {
         self.paths = paths
+        self.preferences = preferences
+        let savedVolume = preferences.object(forKey: Self.volumePreference) as? Double ?? 1
+        volume = savedVolume.isFinite ? min(max(savedVolume, 0), 1) : 1
+        applyAudioVolume()
+    }
+
+    func setVolume(_ value: Double) {
+        guard value.isFinite else { return }
+        let level = min(max(value, 0), 1)
+        guard level != volume else { return }
+        volume = level
+        applyAudioVolume()
+        preferences.set(level, forKey: Self.volumePreference)
+    }
+
+    private func applyAudioVolume() {
+        audio.volume = muted ? 0 : Float(volume)
     }
 
     func open(_ game: Game, link: CableLinkRequest? = nil, printer: Bool = false,
@@ -506,7 +529,8 @@ final class Runtime: ObservableObject {
         let texturePack = game.threeDSTexturePackEnabled ? ThreeDSTexturePack(for: game, paths: paths) : nil
         let hasTexturePack = texturePack?.installedDirectory != nil
         let useTextures = hasTexturePack && texturePack?.isUsable() == true
-        let vulkan = game.platform == .threeDS && (game.threeDSResolution != .native || useTextures)
+        let requestedThreeDSResolution = game.threeDSResolution
+        let vulkan = game.platform == .threeDS && (requestedThreeDSResolution != .native || useTextures)
             ? paths.threeDSVulkanRenderer() : nil
         let core = try vulkan?.core ?? readerCore ?? enhanced ?? paths.core(coreName)
         let coreDigest = link == nil && dsLink == nil ? try fingerprint(core).description : ""
@@ -576,7 +600,7 @@ final class Runtime: ObservableObject {
             else { candidate = openDS() }
         } else if let vulkan {
             candidate = rb_create_3ds_with_textures(core.path, program.path, systemDirectory.path, directory.path,
-                                                   vulkan.driver.path, UInt32(game.threeDSResolution.rawValue),
+                                                   vulkan.driver.path, UInt32(requestedThreeDSResolution.rawValue),
                                                    useTextures, false, &error, error.count)
         } else if let coreModel = model.coreOption {
             candidate = rb_create_game_boy(core.path, game.url.path, systemDirectory.path, directory.path,
@@ -709,7 +733,7 @@ final class Runtime: ObservableObject {
         gameBoyPrinterConnected = printer
         dsLinkRole = dsLink?.role
         dsResolution = resolution
-        threeDSResolution = vulkan == nil ? .native : game.threeDSResolution
+        threeDSResolution = vulkan == nil ? .native : requestedThreeDSResolution
         threeDSTexturePackActive = vulkan != nil && useTextures
         pocketWalkerAttached = pocketWalker != nil
         supportsMBC3BatteryExchange = game.platform.cable == .gameBoy && link == nil && !printer &&

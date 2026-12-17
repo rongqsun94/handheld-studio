@@ -30,7 +30,7 @@ for core in mgba_cheats melondsds_clock melondsds_opengl azahar_states azahar_vu
     install -m 755 "$source_bundle/Contents/$cores/$name" "$bundle/Contents/$cores/$name"
 done
 
-for item in PokemonCatalog.json Ryubing-Wireless-Defaults.json; do
+for item in AppIcon.icns PokemonCatalog.json Ryubing-Wireless-Defaults.json; do
     install -m 644 "$source_bundle/Contents/Resources/$item" "$resources/"
 done
 install -m 644 LICENSE "$resources/Handheld Studio License.txt"

@@ -92,6 +92,15 @@ trap 'rm -rf "$staging"' EXIT
 bundle="$staging/Handheld Studio.app"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Helpers" "$bundle/Contents/Resources/Cores/$architecture" dist
 
+iconset="$staging/AppIcon.iconset"
+mkdir -p "$iconset"
+for size in 16 32 128 256 512; do
+    retina_size=$((size * 2))
+    sips -z "$size" "$size" Resources/AppIcon.png --out "$iconset/icon_${size}x${size}.png" >/dev/null
+    sips -z "$retina_size" "$retina_size" Resources/AppIcon.png --out "$iconset/icon_${size}x${size}@2x.png" >/dev/null
+done
+iconutil -c icns "$iconset" -o "$bundle/Contents/Resources/AppIcon.icns"
+
 install -m 755 "$binary_directory/HandheldStudio" "$bundle/Contents/MacOS/HandheldStudio"
 install -m 755 "$binary_directory/HandheldAudit" "$bundle/Contents/Helpers/HandheldAudit"
 codesign --force --sign - "$bundle/Contents/Helpers/HandheldAudit"
@@ -151,10 +160,11 @@ cat > "$bundle/Contents/Info.plist" <<'PLIST'
     <key>CFBundleDisplayName</key><string>Handheld Studio</string>
     <key>CFBundleIdentifier</key><string>local.handheld-studio</string>
     <key>CFBundleExecutable</key><string>HandheldStudio</string>
+    <key>CFBundleIconFile</key><string>AppIcon.icns</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
-    <key>CFBundleShortVersionString</key><string>0.86.0</string>
-    <key>CFBundleVersion</key><string>82</string>
+    <key>CFBundleShortVersionString</key><string>0.86.3</string>
+    <key>CFBundleVersion</key><string>85</string>
     <key>LSMinimumSystemVersion</key><string>14.0</string>
     <key>LSApplicationCategoryType</key><string>public.app-category.games</string>
     <key>NSHighResolutionCapable</key><true/>

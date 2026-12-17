@@ -2,13 +2,22 @@ import AVFoundation
 import Foundation
 
 final class AudioOutput {
-    private let engine = AVAudioEngine()
+    private let engine: AVAudioEngine
     private let lock = NSLock()
     private var ring = [Float](repeating: 0, count: 16_384)
     private var reader = 0
     private var writer = 0
     private var count = 0
     private var source: AVAudioSourceNode?
+
+    init(engine: AVAudioEngine = AVAudioEngine()) {
+        self.engine = engine
+    }
+
+    var volume: Float {
+        get { engine.mainMixerNode.outputVolume }
+        set { engine.mainMixerNode.outputVolume = newValue }
+    }
 
     func start(sampleRate: Double) throws {
         guard !engine.isRunning else { return }

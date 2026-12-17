@@ -1010,6 +1010,8 @@ struct StudioView: View {
     private func runsInternally(_ game: Game) -> Bool {
         guard let core = game.platform.core else { return false }
         if game.platform != .threeDS { return true }
+        if let enhanced = game.platform.romPlatform.optionalCoreName,
+           (try? runtime.paths.core(enhanced)) != nil { return true }
         return (try? runtime.paths.core(core)) != nil
     }
 

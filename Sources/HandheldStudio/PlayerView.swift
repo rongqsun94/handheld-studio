@@ -25,6 +25,7 @@ struct PlayerView: View {
     @AppStorage("dsScreenLayout") private var layout = ScreenLayout.stacked
     @AppStorage("displayFilter") private var filter = DisplayFilter.sharp
     @AppStorage("showFrameRate") private var showFrameRate = false
+    @State private var showVolume = false
     @State private var showShortcuts = false
     @State private var showSnapshots = false
     @State private var showCheats = false
@@ -394,12 +395,18 @@ struct PlayerView: View {
 
                 Spacer(minLength: 0)
                 Button {
-                    runtime.muted.toggle()
+                    showVolume.toggle()
                 } label: {
-                    Image(systemName: runtime.muted ? "speaker.slash" : "speaker.wave.2")
+                    Image(systemName: volumeIcon)
                 }
-                .accessibilityLabel(runtime.muted ? "恢复声音" : "静音")
-                .help(runtime.muted ? "恢复声音" : "静音")
+                .accessibilityLabel("音量")
+                .accessibilityValue(runtime.muted ? "已静音" : volumePercentage)
+                .help("调节游戏音量")
+                .popover(isPresented: $showVolume, arrowEdge: .top) {
+                    audioControls
+                        .onAppear { runtime.suspendInput(true) }
+                        .onDisappear { runtime.suspendInput(false) }
+                }
                 Button {
                     showShortcuts.toggle()
                 } label: { Image(systemName: "keyboard") }
@@ -416,6 +423,35 @@ struct PlayerView: View {
         .padding(.horizontal, 17)
         .padding(.vertical, 12)
         .background(StudioTheme.panel)
+    }
+
+    private var volumeIcon: String {
+        if runtime.muted || runtime.volume == 0 { return "speaker.slash" }
+        return runtime.volume < 0.5 ? "speaker.wave.1" : "speaker.wave.2"
+    }
+
+    private var volumePercentage: String {
+        runtime.volume.formatted(.percent.precision(.fractionLength(0)))
+    }
+
+    private var audioControls: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text("游戏音量").font(.headline)
+                Spacer()
+                Text(volumePercentage).monospacedDigit().foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+            }
+            Slider(value: Binding(get: { runtime.volume }, set: { runtime.setVolume($0) }), in: 0...1, step: 0.01) {
+                Text("游戏音量")
+            }
+            .labelsHidden()
+            .accessibilityLabel("游戏音量")
+            .accessibilityValue(volumePercentage)
+            Toggle("静音", isOn: $runtime.muted)
+        }
+        .padding(16)
+        .frame(width: 228)
     }
 
     @ViewBuilder

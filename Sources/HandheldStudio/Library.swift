@@ -271,6 +271,10 @@ struct Game: Codable, Identifiable, Hashable {
     }
 
     var threeDSResolution: AzaharVulkanResolution {
+        if preferredThreeDSResolution == nil {
+            // Cam-2002's Minesweeper repeatedly misses its frame budget on the software core.
+            return platform == .threeDS && threeDSBaseTitleID == 0x000400000032E500 ? .double : .native
+        }
         guard let resolution = preferredThreeDSResolution.flatMap(AzaharVulkanResolution.init(rawValue:)),
               resolution.rawValue <= 3 else { return .native }
         return resolution
@@ -688,8 +692,8 @@ final class Library: ObservableObject {
         var updated = games
         guard game.platform == .threeDS, resolution.rawValue <= 3,
               let index = updated.firstIndex(where: { $0.id == game.id }),
-              updated[index].threeDSResolution != resolution else { return }
-        updated[index].preferredThreeDSResolution = resolution == .native ? nil : resolution.rawValue
+              updated[index].preferredThreeDSResolution != resolution.rawValue else { return }
+        updated[index].preferredThreeDSResolution = resolution.rawValue
         try persist(updated)
     }
 

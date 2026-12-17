@@ -1,6 +1,32 @@
 import Foundation
 import ModernPlatforms
 import Testing
+@testable import HandheldStudio
+
+@Test @MainActor
+func minesweeperUsesVulkanByDefaultAndKeepsAnExplicitRenderChoice() throws {
+    let fixture = try AzaharResolutionFixture(titleID: 0x000400000032E500)
+    defer { fixture.remove() }
+    let unrelated = try AzaharResolutionFixture()
+    defer { unrelated.remove() }
+    let paths = StudioPaths(data: fixture.root.appending(path: "Library"))
+    let library = Library(paths: paths)
+    let game = try #require(try library.insert([fixture.game]))
+    let other = try #require(try library.insert([unrelated.game]))
+
+    #expect(game.preferredThreeDSResolution == nil)
+    #expect(game.threeDSResolution == .double)
+    #expect(other.threeDSResolution == .native)
+
+    try library.setThreeDSResolution(.native, for: game)
+    let reopened = Library(paths: paths)
+    let original = try #require(reopened.games.first { $0.id == game.id })
+    #expect(original.preferredThreeDSResolution == AzaharVulkanResolution.native.rawValue)
+    #expect(original.threeDSResolution == .native)
+    try reopened.setThreeDSResolution(.triple, for: original)
+    let supersampled = try #require(Library(paths: paths).games.first { $0.id == game.id })
+    #expect(supersampled.threeDSResolution == .triple)
+}
 
 @Test func azaharVulkanResolutionEditsOnlyItsTitleAndRendererKeys() throws {
     let fixture = try AzaharResolutionFixture()
@@ -120,12 +146,14 @@ private struct AzaharResolutionFixture {
     var custom: URL { configuration.appending(path: "custom", directoryHint: .isDirectory) }
     var ini: URL { custom.appending(path: "000400000F57A100.ini") }
 
-    init() throws {
+    init(titleID: UInt64 = 0x000400000F57A100) throws {
         root = FileManager.default.temporaryDirectory.appending(path: "AzaharResolution-\(UUID())").resolvingSymlinksInPath()
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
         var header = Data(repeating: 0, count: 0x200)
         header.replaceSubrange(0x100..<0x104, with: "NCCH".utf8)
-        header.replaceSubrange(0x118..<0x120, with: [0, 0xA1, 0x57, 0x0F, 0, 0, 4, 0])
+        withUnsafeBytes(of: titleID.littleEndian) { bytes in
+            header.replaceSubrange(0x118..<0x120, with: bytes)
+        }
         try header.write(to: game)
     }
 

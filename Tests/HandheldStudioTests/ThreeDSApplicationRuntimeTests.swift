@@ -53,8 +53,10 @@ extension RuntimeTests {
         let runtime = Runtime(paths: paths)
         runtime.muted = true
         defer { try? runtime.close() }
+        let expectedResolution: AzaharVulkanResolution = paths.threeDSVulkanRenderer() == nil ? .native : .double
         try runtime.open(installed)
-        try await waitForInstalledApplication(runtime)
+        #expect(runtime.threeDSResolution == expectedResolution)
+        try await waitForInstalledApplication(runtime, scale: expectedResolution.rawValue)
         try runtime.saveSnapshot(1)
         try runtime.close()
 
@@ -70,7 +72,7 @@ extension RuntimeTests {
         #expect(reopenedWireless.program == program)
         #expect(restored.threeDSInstalledApplication == record)
         try runtime.open(restored)
-        try await waitForInstalledApplication(runtime)
+        try await waitForInstalledApplication(runtime, scale: expectedResolution.rawValue)
         try runtime.loadSnapshot(1)
         try runtime.close()
 
@@ -85,9 +87,9 @@ extension RuntimeTests {
     }
 
     @MainActor
-    private func waitForInstalledApplication(_ runtime: Runtime) async throws {
+    private func waitForInstalledApplication(_ runtime: Runtime, scale: Int) async throws {
         for _ in 0..<50 {
-            if let frame = runtime.video.frame, frame.full.width == 400, frame.full.height == 480,
+            if let frame = runtime.video.frame, frame.full.width == 400 * scale, frame.full.height == 480 * scale,
                frame.touch != nil, runtime.framesPerSecond > 0 { return }
             try await Task.sleep(for: .milliseconds(100))
         }
