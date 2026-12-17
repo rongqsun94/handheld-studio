@@ -191,7 +191,7 @@ python3 Scripts/fetch-fixtures.py
 ./Scripts/build-mgba-ereader.sh
 ./Scripts/build-mgba-cheats.sh
 ./Scripts/build-sameboy.sh
-swift test
+swift test --no-parallel
 ./Scripts/check-native-cores.sh
 python3 Tests/fixture-behavior.py
 python3 Tests/slot2-behavior.py
@@ -212,6 +212,8 @@ python3 Tests/rom-audit-behavior.py
 ```
 
 构建产物是 `dist/Handheld Studio.app`。构建会把 `dist/Engines` 中可用的配套模拟器连同原签名装入应用。将 `.app` 单独复制到同一台 Mac 的其他目录时，工作台可以直接找到这些引擎。侧栏仍可指定自己的模拟器，工作台也会继续识别应用旁的 `Engines` 目录。首次用 Eden 运行 Switch 的 2048 测试样本时，可以在密钥提示里选择 No。随包的游戏内容仅来自作者的公开测试资源。 [移动应用复测](Tests/relocated-app.md)
+
+构建完成后运行 `./Scripts/package-macos-release.sh`，可在 `dist/Release` 生成只包含五类内置平台、附带试玩和许可声明的发行 ZIP 及 SHA-256 校验文件。发行包使用构建目录中已准备好的 Vulkan 库与样本。 [内核和样本来源](Resources/Release%20Components.md)
 
 DS 无线测试会从公开发行包提取 `mptest.nds` 并核对校验值。 [下载和测试命令](Tests/ds-local-wireless.md)
 
