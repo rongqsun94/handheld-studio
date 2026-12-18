@@ -1,7 +1,10 @@
 import AVFoundation
 import Foundation
 
-final class AudioOutput {
+public final class AudioOutput {
+    private struct InvalidAudioFormat: LocalizedError {
+        var errorDescription: String? { "无法初始化声音。" }
+    }
     private let engine: AVAudioEngine
     private let lock = NSLock()
     private var ring = [Float](repeating: 0, count: 16_384)
@@ -10,23 +13,23 @@ final class AudioOutput {
     private var count = 0
     private var source: AVAudioSourceNode?
 
-    init(engine: AVAudioEngine = AVAudioEngine()) {
+    public init(engine: AVAudioEngine = AVAudioEngine()) {
         self.engine = engine
     }
 
-    var volume: Float {
+    public var volume: Float {
         get { engine.mainMixerNode.outputVolume }
         set { engine.mainMixerNode.outputVolume = newValue }
     }
 
-    func start(sampleRate: Double) throws {
+    public func start(sampleRate: Double) throws {
         guard !engine.isRunning else { return }
         guard let format = AVAudioFormat(
             commonFormat: .pcmFormatFloat32,
             sampleRate: sampleRate,
             channels: 2,
             interleaved: false
-        ) else { throw StudioError("无法初始化声音。") }
+        ) else { throw InvalidAudioFormat() }
         if let source { engine.detach(source) }
         let node = AVAudioSourceNode(format: format) { [weak self] _, _, frameCount, buffers in
             self?.render(Int(frameCount), into: buffers)
@@ -40,7 +43,7 @@ final class AudioOutput {
         try engine.start()
     }
 
-    func enqueue(_ samples: UnsafePointer<Int16>, frames: Int) {
+    public func enqueue(_ samples: UnsafePointer<Int16>, frames: Int) {
         guard lock.try() else { return }
         defer { lock.unlock() }
         for index in 0..<(frames * 2) {
@@ -54,7 +57,7 @@ final class AudioOutput {
         }
     }
 
-    func clear() {
+    public func clear() {
         lock.lock()
         reader = 0
         writer = 0
@@ -62,7 +65,7 @@ final class AudioOutput {
         lock.unlock()
     }
 
-    func stop() {
+    public func stop() {
         engine.stop()
         clear()
     }

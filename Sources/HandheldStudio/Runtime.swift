@@ -6,6 +6,7 @@ import GameController
 import ModernPlatforms
 import RetroBridge
 import ROMCatalog
+import StudioCoreSupport
 
 struct VideoFrame {
     let full: CGImage
@@ -2082,19 +2083,7 @@ final class Runtime: ObservableObject {
 
     private func updateFrame(_ session: OpaquePointer, force: Bool = false) {
         let frame = rb_frame(session)
-        guard force || videoSequence != frame.sequence,
-              let pixels = frame.pixels,
-              frame.width > 0, frame.height > 0,
-              frame.stride >= Int(frame.width) * 4 else { return }
-        let data = Data(bytes: pixels, count: Int(frame.height) * frame.stride)
-        guard let provider = CGDataProvider(data: data as CFData),
-              let image = CGImage(
-                width: Int(frame.width), height: Int(frame.height),
-                bitsPerComponent: 8, bitsPerPixel: 32, bytesPerRow: frame.stride,
-                space: CGColorSpaceCreateDeviceRGB(),
-                bitmapInfo: CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipLast.rawValue),
-                provider: provider, decode: nil, shouldInterpolate: false, intent: .defaultIntent
-              ) else { return }
+        guard force || videoSequence != frame.sequence, let image = RetroMedia.image(from: frame) else { return }
         videoSequence = frame.sequence
         populateVideo(image)
     }
@@ -2107,12 +2096,8 @@ final class Runtime: ObservableObject {
             let first = image.cropping(to: CGRect(x: 0, y: 0, width: linkWidth, height: linkHeight))
             let second = image.cropping(to: CGRect(x: linkWidth, y: 0, width: linkWidth, height: linkHeight))
             video.frame = VideoFrame(full: image, top: first, touch: second)
-        } else if game?.platform == .ds, (256...1024).contains(image.width), image.width.isMultiple(of: 256),
-                  image.height == image.width / 256 * 384 {
-            let screenHeight = image.height / 2
-            let top = image.cropping(to: CGRect(x: 0, y: 0, width: image.width, height: screenHeight))
-            let touch = image.cropping(to: CGRect(x: 0, y: screenHeight, width: image.width, height: screenHeight))
-            video.frame = VideoFrame(full: image, top: top, touch: touch)
+        } else if game?.platform == .ds, let screens = RetroMedia.stackedDSScreens(image) {
+            video.frame = VideoFrame(full: image, top: screens.top, touch: screens.touch)
         } else if game?.platform == .threeDS, threeDSScale > 0, image.height == 480 * threeDSScale,
                   image.width == 400 * threeDSScale || image.width == 800 * threeDSScale {
             let screenHeight = image.height / 2
@@ -2222,23 +2207,9 @@ final class Runtime: ObservableObject {
     }
 
     private func buttons(_ controller: GCExtendedGamepad?, mapping: [UInt16: Int]) -> UInt16 {
-        var result: UInt16 = 0
+        var result = RetroMedia.buttons(from: controller)
         for key in keys {
             if let button = mapping[key] { result |= 1 << button }
-        }
-        if let controller {
-            let ports = [
-                controller.buttonB, controller.buttonY, controller.buttonOptions, controller.buttonMenu,
-                controller.dpad.up, controller.dpad.down, controller.dpad.left, controller.dpad.right,
-                controller.buttonA, controller.buttonX, controller.leftShoulder, controller.rightShoulder,
-            ]
-            for (index, button) in ports.enumerated() where button?.isPressed == true {
-                result |= 1 << index
-            }
-            if controller.leftThumbstick.yAxis.value > 0.4 { result |= 1 << 4 }
-            if controller.leftThumbstick.yAxis.value < -0.4 { result |= 1 << 5 }
-            if controller.leftThumbstick.xAxis.value < -0.4 { result |= 1 << 6 }
-            if controller.leftThumbstick.xAxis.value > 0.4 { result |= 1 << 7 }
         }
         return result
     }

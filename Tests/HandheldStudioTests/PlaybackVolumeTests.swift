@@ -1,5 +1,6 @@
 import AVFoundation
 import Foundation
+import StudioCoreSupport
 import Testing
 @testable import HandheldStudio
 

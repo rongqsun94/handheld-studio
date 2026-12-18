@@ -7,6 +7,9 @@
 #endif
 #include "vendor/libretro.h"
 
+#ifdef __APPLE__
+#include <TargetConditionals.h>
+#endif
 #include <arpa/inet.h>
 #include <dlfcn.h>
 #include <errno.h>
@@ -649,6 +652,11 @@ static const char *session_option(RBSession *session, const char *key) {
     if (session->dsInterpreter && strcmp(key, "melonds_jit_enable") == 0) {
         return "disabled";
     }
+#if defined(TARGET_OS_IOS) && TARGET_OS_IOS
+    if (session->melonDS && strcmp(key, "melonds_network_mode") == 0) {
+        return "disabled";
+    }
+#endif
     if (session->dsWiFi.socket >= 0) {
         if (strcmp(key, "melonds_mac_address_mode") == 0) {
             return session->dsWiFi.player == 0 ? "00:08:BF:48:53:01" : "00:08:BF:48:53:02";

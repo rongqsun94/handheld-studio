@@ -14,6 +14,12 @@ Handheld Studio 是 Apple 芯片 Mac 上的本地掌机模拟器。下载包内�
 
 Handheld Studio 的自有代码使用 GNU GPLv3。随包的内核、第三方组件和试玩样本各自使用原许可。 [项目许可证](LICENSE) · [发行组件与对应源码](Resources/Release%20Components.md)
 
+## iPadOS 开发版
+
+在 Apple 芯片 Mac 上安装 Xcode 和 CMake，打开 [HandheldStudio-iPad.xcodeproj](HandheldStudio-iPad.xcodeproj)，选择 `HandheldStudio-iPad` 方案，再选择 iPad 模拟器或已签名配对的 iPad 运行。最低系统版本为 iPadOS 17。首次构建会获取固定版本的模拟核心源码，将 mGBA 和 melonDS 直接打包进 App。
+
+iPad 版支持 GB、GBC、GBA 和 DS。可从「文件」导入，也可用同一局域网里的浏览器批量上传。游戏导入后会按平台出现在游戏库。 [iPad 操作手册](USER_GUIDE.md#ipad-版) · [核心构建脚本](Scripts/build-ipad-cores.sh)
+
 ## 操作
 
 | 功能 | 操作 |

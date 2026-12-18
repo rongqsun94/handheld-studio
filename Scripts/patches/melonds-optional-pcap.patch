@@ -1,0 +1,77 @@
+diff --git a/src/libretro/format.cpp b/src/libretro/format.cpp
+--- a/src/libretro/format.cpp
++++ b/src/libretro/format.cpp
+@@ -81,6 +81,7 @@
+ }
+ #endif
+ 
++#ifdef HAVE_NETWORKING_DIRECT_MODE
+ auto fmt::formatter<MelonDsDs::FormattedPCapFlags>::format(MelonDsDs::FormattedPCapFlags e, format_context& ctx) const -> decltype(ctx.out()) {
+     auto flags = static_cast<uint32_t>(e);
+ 
+@@ -118,6 +119,7 @@
+ 
+     return formatter<decltype(flagNames)>::format(flagNames, ctx);
+ }
++#endif
+ 
+ auto fmt::formatter<MelonDsDs::BiosType>::format(MelonDsDs::BiosType c, format_context& ctx) const -> decltype(ctx.out()) {
+     string_view name = "unknown";
+diff --git a/src/libretro/format.hpp b/src/libretro/format.hpp
+--- a/src/libretro/format.hpp
++++ b/src/libretro/format.hpp
+@@ -44,10 +44,12 @@
+         auto format(MelonDsDs::FormattedGLEnum e, format_context& ctx) const -> decltype(ctx.out());
+     };
+ 
++#ifdef HAVE_NETWORKING_DIRECT_MODE
+     template<>
+     struct formatter<MelonDsDs::FormattedPCapFlags> : formatter<std::vector<string_view>> {
+         auto format(MelonDsDs::FormattedPCapFlags e, format_context& ctx) const -> decltype(ctx.out());
+     };
++#endif
+ 
+     template<>
+     struct formatter<MelonDsDs::BiosType> : formatter<std::string_view> {
+diff --git a/src/libretro/net/net.cpp b/src/libretro/net/net.cpp
+--- a/src/libretro/net/net.cpp
++++ b/src/libretro/net/net.cpp
+@@ -125,16 +125,15 @@
+     return _net.RecvPacket(data, 0);
+ }
+ 
++#ifdef HAVE_NETWORKING_DIRECT_MODE
+ vector<melonDS::AdapterData> MelonDsDs::NetState::GetAdapters() const noexcept
+ {
+     ZoneScopedN(TracyFunction);
+ 
+-#ifdef HAVE_NETWORKING_DIRECT_MODE
+     if (_pcap)
+     {
+         return _pcap->GetAdapters();
+     }
+-#endif
+ 
+     return {};
+ }
+@@ -150,6 +149,7 @@
+         strncmp(lhs.DeviceName, rhs.DeviceName, sizeof(lhs.DeviceName)) == 0
+     ;
+ }
++#endif
+ 
+ void MelonDsDs::NetState::Apply(const CoreConfig& config) noexcept
+ {
+diff --git a/src/libretro/net/net.hpp b/src/libretro/net/net.hpp
+--- a/src/libretro/net/net.hpp
++++ b/src/libretro/net/net.hpp
+@@ -48,7 +48,9 @@
+ 
+         int SendPacket(std::span<std::byte> data) noexcept;
+         int RecvPacket(melonDS::u8* data) noexcept;
++#ifdef HAVE_NETWORKING_DIRECT_MODE
+         [[nodiscard]] std::vector<melonDS::AdapterData> GetAdapters() const noexcept;
++#endif
+         void Apply(const CoreConfig& config) noexcept;
+         [[nodiscard]] NetworkMode GetNetworkMode() const noexcept;
+     private:

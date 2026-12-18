@@ -3,11 +3,15 @@ import PackageDescription
 
 let package = Package(
     name: "HandheldStudio",
-    platforms: [.macOS(.v14)],
+    platforms: [.macOS(.v14), .iOS(.v17)],
     products: [
         .executable(name: "HandheldStudio", targets: ["HandheldStudio"]),
         .executable(name: "HandheldAudit", targets: ["HandheldAudit"]),
-        .executable(name: "EdenRoomHost", targets: ["EdenRoomHost"])
+        .executable(name: "EdenRoomHost", targets: ["EdenRoomHost"]),
+        .library(name: "ROMCatalog", targets: ["ROMCatalog"]),
+        .library(name: "RetroBridge", targets: ["RetroBridge"]),
+        .library(name: "StudioCoreSupport", targets: ["StudioCoreSupport"]),
+        .library(name: "LANTransfer", targets: ["LANTransfer"])
     ],
     targets: [
         .target(name: "RetroBridge",
@@ -19,9 +23,11 @@ let package = Package(
                 linkerSettings: [.linkedLibrary("archive"), .linkedFramework("CoreFoundation")]),
         .target(name: "ZstdDecoder", exclude: ["LICENSE", "README.md"]),
         .target(name: "ROMCatalog", dependencies: ["ZstdDecoder"]),
-        .executableTarget(name: "HandheldStudio", dependencies: ["RetroBridge", "ModernPlatforms", "ROMCatalog", "ROMArchiveBridge"]),
+        .target(name: "StudioCoreSupport", dependencies: ["RetroBridge"]),
+        .target(name: "LANTransfer"),
+        .executableTarget(name: "HandheldStudio", dependencies: ["StudioCoreSupport", "RetroBridge", "ModernPlatforms", "ROMCatalog", "ROMArchiveBridge"]),
         .executableTarget(name: "HandheldAudit", dependencies: ["RetroBridge", "ROMCatalog"]),
         .executableTarget(name: "EdenRoomHost"),
-        .testTarget(name: "HandheldStudioTests", dependencies: ["HandheldStudio"])
+        .testTarget(name: "HandheldStudioTests", dependencies: ["HandheldStudio", "StudioCoreSupport"])
     ]
 )
