@@ -102,17 +102,27 @@ header = Path("Sources/RetroBridge/include/RetroBridge.h").read_text()
 reasons = re.findall(r"RB_DS_LAUNCH_([A-Z0-9_]+) = ([0-9]+)", header)
 ds_boot_reasons = {"NONE", "SECURE_AREA_NEEDS_BIOS", "SECURE_AREA_UNREADABLE"}
 ds_launch_keys = {f"runtime.dsLaunch.reason.{value}" for name, value in reasons if name not in ds_boot_reasons}
+if not ds_launch_keys:
+    sys.exit("Could not find any structured DS launch reasons.")
+ds_launch_keys.update(f"runtime.dsLaunch.{part}" for part in ("failed", "scale", "posix"))
+shared = Path("Sources/StudioCoreSupport/Resources")
+for language in ("zh-Hans", "en"):
+    strings = shared / f"{language}.lproj" / "DSNativeLaunchAlerts.strings"
+    translations = json.loads(subprocess.check_output(["plutil", "-convert", "json", "-o", "-", strings]))
+    if translations.keys() != ds_launch_keys or any(not value.strip() for value in translations.values()):
+        sys.exit(f"Incomplete shared {language} DS launch diagnostics: {sorted(ds_launch_keys ^ translations.keys())}")
+    print(f"Verified shared DS launch diagnostics ({language}): {len(translations)} strings")
+
 catalog_key = re.compile(r'"((?:runtime|player|ipad)\.[A-Za-z0-9.]+)"')
 browser_placeholder = re.compile(r"\{[a-z]+\}")
 for platform, sources in (("Resources", Path("Sources/HandheldStudio")), ("iPad", Path("iPad"))):
     source = json.loads(Path(platform, "RuntimeAlerts.xcstrings").read_text())["strings"]
-    # Check each literal key at its call site. DS reason keys are assembled from the native enum at runtime.
+    if any(key.startswith("runtime.dsLaunch.") for key in source):
+        sys.exit(f"The {platform} catalog duplicates the shared DS launch diagnostics.")
     referenced_keys = {key for swift_file in sources.rglob("*.swift")
                        for key in catalog_key.findall(swift_file.read_text())}
     if not referenced_keys or referenced_keys - source.keys():
         sys.exit(f"Missing localized keys in {platform}: {sorted(referenced_keys - source.keys())}")
-    if not ds_launch_keys or ds_launch_keys - source.keys():
-        sys.exit(f"Missing structured DS launch descriptions in {platform}: {sorted(ds_launch_keys - source.keys())}")
     for language in ("zh-Hans", "en"):
         strings = root / platform / f"{language}.lproj" / "RuntimeAlerts.strings"
         compiled = json.loads(subprocess.check_output(["plutil", "-convert", "json", "-o", "-", strings]))
@@ -186,6 +196,7 @@ case "${1:-}" in
             '(^|[./])dsi(Cartridge|Profile|Companion|Alerts)'
             '(^|[./])softwareLaunchFailuresPreserveTypedDSBootDiagnostics'
             '(^|[./])nativeDSFailureUsesTheStructuredReasonAndPreservesDetails'
+            '(^|[./])sharedDSLaunchAlertsRenderBothLanguagesAndKeepDiagnostics'
             '(^|[./])softwareWorkerReportsTypedDSCoreLoadFailure'
             '(^|[./])softwareDSWorkingImagesKeepTheirPerGameIdentityAndGuestChanges'
             '(^|[./])studioImportLaunchIntentPreservesSelectionAndOnlyAutoPlaysOneGame'
@@ -231,7 +242,7 @@ case "${1:-}" in
             threeDSArchiveIssuesCarryCodesAndDisplayAtTheAppBoundary dsMicrophonePulseSchedulesTheReleaseFrame \
             dsMicrophonePulseCountsGuestFramesAcrossFastForwardBatches \
             importsStereoMicrophoneClipAsBoundedMonoPCM softwareSessionAlertsKeepNativeDiagnosticsAndLocalizeMissingDetails \
-            softwareSessionAlertsPreserveTheBatteryFilenameAndCheatIssue \
+            softwareSessionAlertsPreserveTheBatteryFilenameAndCheatIssue softwareSessionAlertsDispatchNewPresentersAndKeepSystemErrors \
             switchDLCErrorsKeepTheirOriginalDiagnosticsAtTheAppBoundary \
             presentsEachSwitchUpdateValidationFailure presentsArchiveDetailsWithoutFlatteningStructuredCauses \
             archiveImportPreservesTypedContainerFailuresForLooseAndZippedBackups \
@@ -250,7 +261,8 @@ case "${1:-}" in
             ryubingWirelessContentRejectsIncorrectOrMissingPackBeforeChangingProfiles \
             ryubingWirelessContentRecoversInterruptedOverlayWhenFollowingIsOff \
             softwareLaunchFailuresPreserveTypedDSBootDiagnostics softwareDSWorkingImagesKeepTheirPerGameIdentityAndGuestChanges \
-            nativeDSFailureUsesTheStructuredReasonAndPreservesDetails softwareWorkerReportsTypedDSCoreLoadFailure \
+            nativeDSFailureUsesTheStructuredReasonAndPreservesDetails sharedDSLaunchAlertsRenderBothLanguagesAndKeepDiagnostics \
+            softwareWorkerReportsTypedDSCoreLoadFailure \
             dsiCartridgeDistinguishesDSFullTWLAndTruncatedTWL dsiProfileSeedsOnceAndAdoptsOnlyItsOwnCompletedSave \
             dsiProfileDistinguishesMissingAndInvalidSaves dsiCompanionReportsMissingAndUnsupportedMacOS \
             dsiAlertsPreserveProfileAndCompanionDiagnostics \
@@ -459,6 +471,9 @@ case "${1:-}" in
             -only-testing:HandheldStudioIPadUITests/IPadTransferTests \
             -derivedDataPath "$derived_data" -resultBundlePath "$result" \
             2>&1 | tee "$ipad_report/xcodebuild.log"
+        installed_app="$(xcrun simctl get_app_container "$device" io.github.rongqsun94.HandheldStudio.iPad app)"
+        xcrun swift "$root/Tests/verify-ds-launch-alerts.swift" "$installed_app" \
+            2>&1 | tee "$ipad_report/ds-launch-alerts.log"
         if [[ "${TEST_RUNNER_HANDHELD_VERIFY_EXISTING_SAVES:-0}" == 1 ]]; then
             if [[ "$(grep -c 'Restored existing iPad quick save for ' "$ipad_report/xcodebuild.log")" -ne "${#ipad_fixtures[@]}" ]]; then
                 printf 'The iPad regression did not restore every seeded quick save. See %s.\n' "$ipad_report/xcodebuild.log" >&2

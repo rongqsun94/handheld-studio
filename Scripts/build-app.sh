@@ -103,6 +103,8 @@ fi
 install -m 644 Resources/PokemonCatalog.json Resources/Ryubing-Wireless-Defaults.json "$bundle/Contents/Resources/"
 install -m 644 Resources/mGBA-LICENSE.txt "$bundle/Contents/Resources/"
 xcrun xcstringstool compile Resources/RuntimeAlerts.xcstrings --output-directory "$bundle/Contents/Resources"
+ditto "$binary_directory/HandheldStudio_StudioCoreSupport.bundle" \
+    "$bundle/Contents/Resources/HandheldStudio_StudioCoreSupport.bundle"
 if [[ "$architecture" == arm64 && -f "$moltenvk" ]]; then
     lipo -verify_arch "$architecture" "$moltenvk"
     mkdir -p "$bundle/Contents/Frameworks"

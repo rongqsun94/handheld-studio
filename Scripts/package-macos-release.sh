@@ -56,6 +56,8 @@ for localization in "$source_bundle"/Contents/Resources/*.lproj; do
     [[ -d "$localization" ]] || continue
     ditto "$localization" "$resources/${localization##*/}"
 done
+ditto "$source_bundle/Contents/Resources/HandheldStudio_StudioCoreSupport.bundle" \
+    "$resources/HandheldStudio_StudioCoreSupport.bundle"
 install -m 644 LICENSE "$resources/Handheld Studio License.txt"
 install -m 644 'Resources/Release Components.md' "$resources/Included Components.md"
 install -m 644 Resources/{Azahar,MoltenVK,mGBA}-LICENSE.txt "$notices/"

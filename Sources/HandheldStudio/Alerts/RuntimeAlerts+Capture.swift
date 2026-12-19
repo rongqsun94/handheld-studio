@@ -1,8 +1,8 @@
 import Foundation
 
-extension RuntimeAlerts {
-    static func message(for issue: GameplayCaptureIssue) -> String {
-        switch issue {
+extension GameplayCaptureIssue: LocalizableStudioError {
+    var alertMessage: String {
+        switch self {
         case .noVisibleFrame:
             return String(localized: "runtime.capture.noVisibleFrame",
                           defaultValue: "当前没有可保存的画面。请等游戏画面显示后再试。", table: "RuntimeAlerts")
@@ -51,14 +51,14 @@ extension RuntimeAlerts {
             return captureDetails(message, cause: cause)
         }
     }
+}
 
-    private static func captureDetails(_ message: String, cause: (any Error)?) -> String {
-        guard let cause else { return message }
-        let underlying = cause as NSError
-        let description = underlying.localizedDescription
-        if let reason = underlying.localizedFailureReason, !reason.isEmpty, !description.contains(reason) {
-            return [message, description, reason].joined(separator: "\n")
-        }
-        return [message, description].joined(separator: "\n")
+private func captureDetails(_ message: String, cause: (any Error)?) -> String {
+    guard let cause else { return message }
+    let underlying = cause as NSError
+    let description = underlying.localizedDescription
+    if let reason = underlying.localizedFailureReason, !reason.isEmpty, !description.contains(reason) {
+        return [message, description, reason].joined(separator: "\n")
     }
+    return [message, description].joined(separator: "\n")
 }

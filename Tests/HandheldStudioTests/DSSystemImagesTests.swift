@@ -77,6 +77,29 @@ func nativeDSFailureUsesTheStructuredReasonAndPreservesDetails() throws {
 }
 
 @Test
+func sharedDSLaunchAlertsRenderBothLanguagesAndKeepDiagnostics() throws {
+    let native = RBDSLaunchDiagnostic(reason: RB_DS_LAUNCH_OPENGL_INITIALIZATION_FAILED, systemError: EIO, resolution: 4)
+    let diagnostic = "Driver rejected the surface at 100%."
+    let failure = try #require(DSNativeLaunchFailure(native, legacyDiagnostic: diagnostic))
+    let cause = NSError(domain: NSPOSIXErrorDomain, code: Int(EIO)).localizedDescription
+    let unknown = RBDSLaunchDiagnostic(reason: RBDSLaunchReason(rawValue: 999), systemError: 0, resolution: 0)
+    let unknownFailure = try #require(DSNativeLaunchFailure(unknown, legacyDiagnostic: diagnostic))
+    let missingDiagnostic = try #require(DSNativeLaunchFailure(unknown, legacyDiagnostic: ""))
+
+    for language in ["en", "zh-Hans"] {
+        let url = try #require(DSNativeLaunchAlerts.resources.url(forResource: language, withExtension: "lproj"))
+        let bundle = try #require(Bundle(url: url))
+        let expected = language == "en"
+            ? "Could not initialize the DS OpenGL renderer.\n\(diagnostic)\nThe requested resolution is 4×.\nSystem error \(EIO). \(cause)"
+            : "无法初始化 DS OpenGL 渲染。\n\(diagnostic)\n请求的分辨率为 4×。\n系统错误 \(EIO)。\(cause)"
+        #expect(DSNativeLaunchAlerts.message(for: failure, in: bundle) == expected)
+        #expect(DSNativeLaunchAlerts.message(for: unknownFailure, in: bundle) == diagnostic)
+        let fallback = language == "en" ? "Could not start the DS session." : "无法启动 DS 会话。"
+        #expect(DSNativeLaunchAlerts.message(for: missingDiagnostic, in: bundle) == fallback)
+    }
+}
+
+@Test
 @MainActor
 func softwareWorkerReportsTypedDSCoreLoadFailure() async throws {
     let directory = FileManager.default.temporaryDirectory.appending(path: "handheld-ds-load-\(UUID())")

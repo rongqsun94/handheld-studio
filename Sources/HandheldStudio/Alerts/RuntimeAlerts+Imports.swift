@@ -2,9 +2,9 @@ import Foundation
 import ModernPlatforms
 import ROMCatalog
 
-extension RuntimeAlerts {
-    static func message(for issue: SwitchUpdateValidation.Issue) -> String {
-        switch issue {
+extension SwitchUpdateValidation.Issue: LocalizableStudioError {
+    var alertMessage: String {
+        switch self {
         case .wrongBaseTitle:
             return String(localized: "runtime.switchUpdate.wrongBaseTitle",
                           defaultValue: "填写的 Title ID 与游戏本体不符。请核对本体编号。", table: "RuntimeAlerts")
@@ -22,9 +22,11 @@ extension RuntimeAlerts {
                           defaultValue: "此文件没有可识别的游戏更新。请选择这个游戏的更新包。", table: "RuntimeAlerts")
         }
     }
+}
 
-    static func message(for issue: SwitchCompressedArchive.Issue) -> String {
-        switch issue {
+extension SwitchCompressedArchive.Issue: LocalizableStudioError {
+    var alertMessage: String {
+        switch self {
         case .unsupportedFormat:
             return String(localized: "runtime.switchCompression.unsupportedFormat",
                           defaultValue: "请选择 NSZ 或 XCZ，并输出为对应的 NSP 或 XCI。", table: "RuntimeAlerts")
@@ -42,9 +44,11 @@ extension RuntimeAlerts {
                           defaultValue: "解包目标已存在。", table: "RuntimeAlerts")
         }
     }
+}
 
-    static func message(for issue: SwitchCompressedArchive.NCZIssue) -> String {
-        switch issue {
+extension SwitchCompressedArchive.NCZIssue: LocalizableStudioError {
+    var alertMessage: String {
+        switch self {
         case .invalidHeader:
             return String(localized: "runtime.switchNCZ.invalidHeader",
                           defaultValue: "Switch 压缩备份中的 NCZ 文件头无效。", table: "RuntimeAlerts")
@@ -65,9 +69,11 @@ extension RuntimeAlerts {
                           defaultValue: "NCZ 的数据未完整写入。", table: "RuntimeAlerts")
         }
     }
+}
 
-    static func message(for issue: SwitchContainerInspection.Issue) -> String {
-        switch issue {
+extension SwitchContainerInspection.Issue: LocalizableStudioError {
+    var alertMessage: String {
+        switch self {
         case .invalidHeader:
             return String(localized: "runtime.switchContainer.invalidHeader",
                           defaultValue: "Switch 游戏包或卡带备份的文件头无效。", table: "RuntimeAlerts")
@@ -91,9 +97,11 @@ extension RuntimeAlerts {
                           defaultValue: "无法读取此 Switch 游戏包或卡带备份。", table: "RuntimeAlerts")
         }
     }
+}
 
-    static func message(for issue: SwitchSplitBackup.Issue) -> String {
-        switch issue {
+extension SwitchSplitBackup.Issue: LocalizableStudioError {
+    var alertMessage: String {
+        switch self {
         case .missing(let filename):
             return String(localized: "runtime.switchSplit.missing",
                           defaultValue: "缺少游戏分卷「\(filename)」。请将同组分卷放在一起。", table: "RuntimeAlerts")
@@ -108,11 +116,13 @@ extension RuntimeAlerts {
                           defaultValue: "游戏分卷的总大小超过可合并范围。", table: "RuntimeAlerts")
         }
     }
+}
 
-    static func message(for issue: ROMArchiveImport.Issue) -> String {
-        switch issue {
+extension ROMArchiveImport.Issue: LocalizableStudioError {
+    var alertMessage: String {
+        switch self {
         case .archive(let kind, let filename, let underlying):
-            let detail = message(for: underlying)
+            let detail = RuntimeAlerts.message(for: underlying)
             switch kind {
             case .zip:
                 return String(localized: "runtime.archiveImport.zip",
@@ -181,6 +191,78 @@ extension RuntimeAlerts {
         case .invalidImportDirectory:
             return String(localized: "runtime.archiveImport.invalidImportDirectory",
                           defaultValue: "本机游戏目录无效。", table: "RuntimeAlerts")
+        }
+    }
+}
+
+extension ThreeDSUpdateArchive.Issue: LocalizableStudioError {
+    var alertMessage: String {
+        switch self {
+        case .invalidArchive:
+            return String(localized: "runtime.threeDSArchive.invalidArchive",
+                          defaultValue: "无法读取这个 CIA 文件的结构。", table: "RuntimeAlerts")
+        case .invalidMetadata:
+            return String(localized: "runtime.threeDSArchive.invalidMetadata",
+                          defaultValue: "CIA 的内容清单缺失、损坏或校验失败。", table: "RuntimeAlerts")
+        case .notUpdate:
+            return String(localized: "runtime.threeDSArchive.notUpdate",
+                          defaultValue: "请选择 3DS 游戏更新 CIA。这个包的 Title ID 对应其他内容。", table: "RuntimeAlerts")
+        case .notApplication:
+            return String(localized: "runtime.threeDSArchive.notApplication",
+                          defaultValue: "请选择 3DS 游戏本体或试玩版 CIA。这个包的 Title ID 对应其他内容。", table: "RuntimeAlerts")
+        case .wrongTitle:
+            return String(localized: "runtime.threeDSArchive.wrongTitle",
+                          defaultValue: "CIA 的 Title ID 与其程序或所选 3DS 游戏不匹配。", table: "RuntimeAlerts")
+        case .encrypted:
+            return String(localized: "runtime.threeDSArchive.encrypted",
+                          defaultValue: "请选择已完整解密的 3DS CIA。", table: "RuntimeAlerts")
+        case .invalidContent:
+            return String(localized: "runtime.threeDSArchive.invalidContent",
+                          defaultValue: "CIA 中缺少可用的程序，或内容范围无效。", table: "RuntimeAlerts")
+        case .hashMismatch:
+            return String(localized: "runtime.threeDSArchive.hashMismatch",
+                          defaultValue: "CIA 内容的 SHA-256 校验失败。请检查备份文件。", table: "RuntimeAlerts")
+        case .changedSource:
+            return String(localized: "runtime.threeDSArchive.changedSource",
+                          defaultValue: "CIA 文件在检查后发生变化。请重新选择。", table: "RuntimeAlerts")
+        case .invalidDestination:
+            return String(localized: "runtime.threeDSArchive.invalidDestination",
+                          defaultValue: "无法写入 CIA 的暂存位置。请检查目录和目标文件。", table: "RuntimeAlerts")
+        }
+    }
+}
+
+extension SwitchDLCArchive.Issue: LocalizableStudioError {
+    var alertMessage: String {
+        switch self {
+        case .missingHeaderKey:
+            return String(localized: "runtime.switchDLC.missingHeaderKey",
+                          defaultValue: "请先在所选模拟器的系统资料中配置可读取的 NCA 头部密钥。", table: "RuntimeAlerts")
+        case .unreadableHeader:
+            return String(localized: "runtime.switchDLC.unreadableHeader",
+                          defaultValue: "无法读取包内的 NCA 头部。请检查文件和所选模拟器的系统资料。", table: "RuntimeAlerts")
+        case .noMatchingContent:
+            return String(localized: "runtime.switchDLC.noMatchingContent",
+                          defaultValue: "此包没有与这个本体 Title ID 匹配的 DLC。", table: "RuntimeAlerts")
+        case .mixedContent:
+            return String(localized: "runtime.switchDLC.mixedContent",
+                          defaultValue: "请选择单独的 DLC 包。这个文件还包含其他游戏内容。", table: "RuntimeAlerts")
+        }
+    }
+}
+
+extension SwitchDLCArchive.ExternalDLCIssue: LocalizableStudioError {
+    var alertMessage: String {
+        switch self {
+        case .sourceChanged:
+            return String(localized: "runtime.switchDLC.sourceChanged",
+                          defaultValue: "读取期间 Switch 附加内容包发生变化。请重新启动游戏。", table: "RuntimeAlerts")
+        case .destinationExists:
+            return String(localized: "runtime.switchDLC.destinationExists",
+                          defaultValue: "Switch 附加内容临时文件已存在。请重新启动游戏。", table: "RuntimeAlerts")
+        case .exceedsLimit:
+            return String(localized: "runtime.switchDLC.exceedsLimit",
+                          defaultValue: "Switch 附加内容超出可用存储空间或文件大小限制。", table: "RuntimeAlerts")
         }
     }
 }

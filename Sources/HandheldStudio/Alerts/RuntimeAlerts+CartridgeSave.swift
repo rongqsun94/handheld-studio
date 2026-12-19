@@ -1,8 +1,23 @@
 import Foundation
 
 extension RuntimeAlerts {
-    static func message(for issue: MacCartridgeSaveError) -> String {
-        switch issue {
+    static func cartridgeSaveImported() -> String {
+        String(localized: "runtime.cartridgeSave.imported", defaultValue: "已导入存档，旧存档已备份。", table: "RuntimeAlerts")
+    }
+
+    static func gameBoySaveImported(includesClock: Bool) -> String {
+        if includesClock {
+            return String(localized: "runtime.cartridgeSave.gameBoyImportedWithClock",
+                          defaultValue: "已导入存档和卡带时钟，旧存档与时钟已备份。", table: "RuntimeAlerts")
+        }
+        return String(localized: "runtime.cartridgeSave.gameBoyImported",
+                      defaultValue: "已导入存档，旧存档与时钟已备份。", table: "RuntimeAlerts")
+    }
+}
+
+extension MacCartridgeSaveError: LocalizableStudioError {
+    var alertMessage: String {
+        switch self {
         case .invalidSourceFile:
             return String(localized: "runtime.cartridgeSave.invalidSourceFile",
                           defaultValue: "请选择有效的卡带存档。", table: "RuntimeAlerts")
@@ -75,24 +90,14 @@ extension RuntimeAlerts {
                           defaultValue: "DeSmuME 存档含有超出当前卡带容量的数据。", table: "RuntimeAlerts")
         }
     }
+}
 
-    static func message(for issue: GameBoyBatteryImport.RecoveryRequired) -> String {
+extension GameBoyBatteryImport.RecoveryRequired: LocalizableStudioError {
+    var alertMessage: String {
         let heading = String(localized: "runtime.cartridgeSave.gameBoyRecoveryRequired",
                              defaultValue: "无法恢复导入前的卡带存档和时钟。请保留导入前的备份文件。", table: "RuntimeAlerts")
-        let details = [heading, issue.cause.map { message(for: $0) }, message(for: issue.rollbackError)].compactMap { $0 }
+        let details = [heading, cause.map { RuntimeAlerts.message(for: $0) },
+                       RuntimeAlerts.message(for: rollbackError)].compactMap { $0 }
         return details.joined(separator: "\n")
-    }
-
-    static func cartridgeSaveImported() -> String {
-        String(localized: "runtime.cartridgeSave.imported", defaultValue: "已导入存档，旧存档已备份。", table: "RuntimeAlerts")
-    }
-
-    static func gameBoySaveImported(includesClock: Bool) -> String {
-        if includesClock {
-            return String(localized: "runtime.cartridgeSave.gameBoyImportedWithClock",
-                          defaultValue: "已导入存档和卡带时钟，旧存档与时钟已备份。", table: "RuntimeAlerts")
-        }
-        return String(localized: "runtime.cartridgeSave.gameBoyImported",
-                      defaultValue: "已导入存档，旧存档与时钟已备份。", table: "RuntimeAlerts")
     }
 }

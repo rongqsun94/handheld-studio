@@ -2,23 +2,6 @@ import Foundation
 import ModernPlatforms
 
 extension RuntimeAlerts {
-    static func message(for failure: ThreeDSWirelessUpdates.Failure) -> String {
-        let player = String(failure.player.rawValue)
-        let context: String
-        switch failure.step {
-        case .singlePlayerStorage:
-            context = String(localized: "runtime.wireless.threeDSUpdate.singlePlayerStorage",
-                             defaultValue: "无法读取玩家 \(player) 的单人游戏更新配置。", table: "RuntimeAlerts")
-        case .wirelessStorage:
-            context = String(localized: "runtime.wireless.threeDSUpdate.wirelessStorage",
-                             defaultValue: "无法使用玩家 \(player) 的 3DS 联机存储。", table: "RuntimeAlerts")
-        case .synchronization:
-            context = String(localized: "runtime.wireless.threeDSUpdate.synchronization",
-                             defaultValue: "无法同步玩家 \(player) 的 3DS 游戏更新。", table: "RuntimeAlerts")
-        }
-        return "\(context)\n\(message(for: failure.cause))"
-    }
-
     static func wirelessThreeDSUpdateLabel(_ selection: ThreeDSWirelessUpdates.Selection) -> String {
         switch selection {
         case .baseGame:
@@ -56,9 +39,30 @@ extension RuntimeAlerts {
         }
         return [update, dlc].compactMap { $0 }.joined(separator: " · ")
     }
+}
 
-    static func message(for issue: LocalWirelessSession.LinkError) -> String {
-        switch issue {
+extension ThreeDSWirelessUpdates.Failure: LocalizableStudioError {
+    var alertMessage: String {
+        let player = String(self.player.rawValue)
+        let context: String
+        switch self.step {
+        case .singlePlayerStorage:
+            context = String(localized: "runtime.wireless.threeDSUpdate.singlePlayerStorage",
+                             defaultValue: "无法读取玩家 \(player) 的单人游戏更新配置。", table: "RuntimeAlerts")
+        case .wirelessStorage:
+            context = String(localized: "runtime.wireless.threeDSUpdate.wirelessStorage",
+                             defaultValue: "无法使用玩家 \(player) 的 3DS 联机存储。", table: "RuntimeAlerts")
+        case .synchronization:
+            context = String(localized: "runtime.wireless.threeDSUpdate.synchronization",
+                             defaultValue: "无法同步玩家 \(player) 的 3DS 游戏更新。", table: "RuntimeAlerts")
+        }
+        return "\(context)\n\(RuntimeAlerts.message(for: self.cause))"
+    }
+}
+
+extension LocalWirelessSession.LinkError: LocalizableStudioError {
+    var alertMessage: String {
+        switch self {
         case .alreadyRunning:
             return String(localized: "runtime.wireless.room.alreadyRunning",
                           defaultValue: "这份联机存档正在使用。请先关闭之前启动的模拟器窗口。", table: "RuntimeAlerts")
@@ -88,9 +92,11 @@ extension RuntimeAlerts {
                           defaultValue: "\(console.engine.name) 会优先使用旁边的便携目录「\(url.path)」。请使用旁边没有 user 文件夹的应用副本，以便为两位玩家独立保存。", table: "RuntimeAlerts")
         }
     }
+}
 
-    static func message(for issue: EdenWirelessContentIssue) -> String {
-        switch issue {
+extension EdenWirelessContentIssue: LocalizableStudioError {
+    var alertMessage: String {
+        switch self {
         case .invalidProfiles:
             return String(localized: "runtime.wireless.edenContent.invalidProfiles",
                           defaultValue: "Eden 联机配置文件无法安全使用。请检查两位玩家各自的设置目录。", table: "RuntimeAlerts")
@@ -115,9 +121,11 @@ extension RuntimeAlerts {
                           defaultValue: "玩家 \(player) 所选内容与游戏本体的 Title ID 不匹配。请核对游戏库里的 Eden 更新和 DLC。", table: "RuntimeAlerts")
         }
     }
+}
 
-    static func message(for issue: RyubingWirelessContentOverlay.Issue) -> String {
-        switch issue {
+extension RyubingWirelessContentOverlay.Issue: LocalizableStudioError {
+    var alertMessage: String {
+        switch self {
         case .invalidProfiles:
             return String(localized: "runtime.wireless.ryubingContent.invalidProfiles",
                           defaultValue: "无法访问 Ryubing 的联机内容目录。", table: "RuntimeAlerts")
@@ -138,9 +146,11 @@ extension RuntimeAlerts {
                           defaultValue: "Ryubing 内容包「\(name)」与本次联机的游戏编号不匹配。", table: "RuntimeAlerts")
         }
     }
+}
 
-    static func message(for issue: RyubingWirelessProfiles.Issue) -> String {
-        switch issue {
+extension RyubingWirelessProfiles.Issue: LocalizableStudioError {
+    var alertMessage: String {
+        switch self {
         case .invalidProfiles:
             return String(localized: "runtime.wireless.ryubingProfiles.invalidProfiles",
                           defaultValue: "无法为两位玩家建立独立的 Ryubing 联机资料目录。", table: "RuntimeAlerts")

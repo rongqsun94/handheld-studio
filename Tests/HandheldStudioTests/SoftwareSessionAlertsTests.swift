@@ -4,6 +4,19 @@ import Testing
 @testable import StudioCoreSupport
 
 @Test
+func softwareSessionAlertsDispatchNewPresentersAndKeepSystemErrors() {
+    struct PresentedFailure: LocalizableStudioError {
+        let alertMessage: String
+    }
+
+    let presentation = "Could not write progress for this cartridge."
+    let appIssue: any Error = PresentedFailure(alertMessage: presentation)
+    let systemIssue: any Error = POSIXError(.ENOSPC)
+    #expect(RuntimeAlerts.message(for: appIssue) == presentation)
+    #expect(RuntimeAlerts.message(for: systemIssue) == systemIssue.localizedDescription)
+}
+
+@Test
 func softwareSessionAlertsKeepNativeDiagnosticsAndLocalizeMissingDetails() {
     let diagnostic = "Backend stopped at 100% %@"
     let failure = CoreFrameExecution.Failure(diagnostic: diagnostic)

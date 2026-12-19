@@ -2,8 +2,15 @@ import Foundation
 import ModernPlatforms
 
 extension RuntimeAlerts {
-    static func message(for issue: SwitchModShelf.Issue) -> String {
-        switch issue {
+    static func chooseSwitchApplication(_ engine: ModernEngine) -> String {
+        String(localized: "runtime.switchSetup.chooseApplication",
+               defaultValue: "请先在侧栏选择 \(engine.name) 应用。", table: "RuntimeAlerts")
+    }
+}
+
+extension SwitchModShelf.Issue: LocalizableStudioError {
+    var alertMessage: String {
+        switch self {
         case .invalidTitleID:
             String(localized: "runtime.switchMod.invalidTitleID",
                    defaultValue: "Title ID 应为 16 位十六进制。", table: "RuntimeAlerts")
@@ -42,9 +49,11 @@ extension RuntimeAlerts {
                    defaultValue: "模组路径应为文件夹。", table: "RuntimeAlerts")
         }
     }
+}
 
-    static func message(for issue: RyubingUpdateStore.Issue) -> String {
-        switch issue {
+extension RyubingUpdateStore.Issue: LocalizableStudioError {
+    var alertMessage: String {
+        switch self {
         case .configurationBusy:
             String(localized: "runtime.ryubingUpdate.configurationBusy",
                    defaultValue: "此游戏的更新配置正在保存。", table: "RuntimeAlerts")
@@ -58,10 +67,5 @@ extension RuntimeAlerts {
             String(localized: "runtime.ryubingUpdate.selectedPackageUnreadable",
                    defaultValue: "所选更新包当前无法读取。", table: "RuntimeAlerts")
         }
-    }
-
-    static func chooseSwitchApplication(_ engine: ModernEngine) -> String {
-        String(localized: "runtime.switchSetup.chooseApplication",
-               defaultValue: "请先在侧栏选择 \(engine.name) 应用。", table: "RuntimeAlerts")
     }
 }

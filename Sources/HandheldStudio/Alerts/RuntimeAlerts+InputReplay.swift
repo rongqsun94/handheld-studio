@@ -1,8 +1,8 @@
 import Foundation
 
-extension RuntimeAlerts {
-    static func message(for issue: InputReplay.Issue) -> String {
-        switch issue {
+extension InputReplay.Issue: LocalizableStudioError {
+    var alertMessage: String {
+        switch self {
         case .malformed:
             return String(localized: "runtime.inputReplay.malformed",
                           defaultValue: "输入回放文件格式无效。", table: "RuntimeAlerts")
@@ -29,9 +29,11 @@ extension RuntimeAlerts {
                           defaultValue: "输入回放文件超出了大小限制。", table: "RuntimeAlerts")
         }
     }
+}
 
-    static func message(for issue: InputReplaySessionIssue) -> String {
-        switch issue {
+extension InputReplaySessionIssue: LocalizableStudioError {
+    var alertMessage: String {
+        switch self {
         case .cannotCaptureState:
             return String(localized: "runtime.inputReplay.cannotCaptureState",
                           defaultValue: "内核无法保存回放的起始状态。", table: "RuntimeAlerts")

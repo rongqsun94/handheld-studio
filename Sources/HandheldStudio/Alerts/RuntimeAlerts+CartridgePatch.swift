@@ -1,8 +1,8 @@
 import Foundation
 
-extension RuntimeAlerts {
-    static func message(for issue: CartridgePatch.Failure) -> String {
-        switch issue {
+extension CartridgePatch.Failure: LocalizableStudioError {
+    var alertMessage: String {
+        switch self {
         case .incorrectFormat:
             String(localized: "runtime.cartridgePatch.incorrectFormat",
                    defaultValue: "补丁内容与文件扩展名不符。", table: "RuntimeAlerts")
@@ -23,9 +23,11 @@ extension RuntimeAlerts {
                    defaultValue: "应用补丁后的游戏文件超过此平台支持的大小。", table: "RuntimeAlerts")
         }
     }
+}
 
-    static func message(for issue: CartridgePatchChecksum.Issue) -> String {
-        switch issue {
+extension CartridgePatchChecksum.Issue: LocalizableStudioError {
+    var alertMessage: String {
+        switch self {
         case .invalidHex:
             String(localized: "runtime.cartridgePatch.invalidChecksumHex",
                    defaultValue: "请输入十六进制的 CRC32、MD5、SHA-1 或 SHA-256 校验值。", table: "RuntimeAlerts")

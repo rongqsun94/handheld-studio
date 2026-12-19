@@ -17,9 +17,11 @@ extension RuntimeAlerts {
             return String(localized: "runtime.studioOperation.session", defaultValue: "正在处理游戏会话…", table: "RuntimeAlerts")
         }
     }
+}
 
-    static func message(for issue: StudioCoordinator.Issue) -> String {
-        switch issue {
+extension StudioCoordinator.Issue: LocalizableStudioError {
+    var alertMessage: String {
+        switch self {
         case .busy:
             return String(localized: "runtime.studioOperation.busy", defaultValue: "请等待当前游戏操作完成。", table: "RuntimeAlerts")
         case .invalidExternalApplication(let engine):

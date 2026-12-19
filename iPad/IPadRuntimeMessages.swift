@@ -150,7 +150,7 @@ enum IPadRuntimeMessages {
             NSLog("Handheld Studio DS boot: %@", diagnostic)
             return dsSystemGuidance(message(for: issue))
         case .dsLaunchFailed(let failure):
-            return message(for: failure)
+            return DSNativeLaunchAlerts.message(for: failure)
         case .halted(let failure):
             let title = String(localized: "runtime.session.halted", defaultValue: "游戏已停止运行。", table: "RuntimeAlerts")
             return withDiagnostic(title, failure.diagnostic)
@@ -231,25 +231,6 @@ enum IPadRuntimeMessages {
                           defaultValue: "无法解读 DS 卡带备份的安全启动区。请核对卡带备份与导入的原机 BIOS。",
                           table: "RuntimeAlerts")
         }
-    }
-
-    private static func message(for failure: DSNativeLaunchFailure) -> String {
-        let fallback = failure.legacyDiagnostic.isEmpty
-            ? String(localized: "runtime.dsLaunch.failed", defaultValue: "无法启动 DS 会话。", table: "RuntimeAlerts")
-            : failure.legacyDiagnostic
-        let key = "runtime.dsLaunch.reason.\(failure.reason.rawValue)"
-        var message = Bundle.main.localizedString(forKey: key, value: fallback, table: "RuntimeAlerts")
-        if let detail = failure.coreDetail, detail != message { message += "\n\(detail)" }
-        if let scale = failure.rendererScale {
-            message += "\n" + String(localized: "runtime.dsLaunch.scale",
-                                     defaultValue: "请求的分辨率为 \(String(scale))×。", table: "RuntimeAlerts")
-        }
-        if let code = failure.systemError {
-            let cause = NSError(domain: NSPOSIXErrorDomain, code: Int(code)).localizedDescription
-            message += "\n" + String(localized: "runtime.dsLaunch.posix",
-                                     defaultValue: "系统错误 \(String(code))。\(cause)", table: "RuntimeAlerts")
-        }
-        return message
     }
 
     private static func missingCore(_ name: String) -> String {

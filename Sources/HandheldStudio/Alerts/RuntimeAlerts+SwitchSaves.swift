@@ -1,8 +1,8 @@
 import Foundation
 
-extension RuntimeAlerts {
-    static func message(for issue: SwitchSaveTransfer.Issue) -> String {
-        switch issue {
+extension SwitchSaveTransfer.Issue: LocalizableStudioError {
+    var alertMessage: String {
+        switch self {
         case .wirelessLocationChanged:
             String(localized: "runtime.switchSave.wirelessLocationChanged",
                    defaultValue: "联机存档位置已变化。请刷新存档列表。", table: "RuntimeAlerts")

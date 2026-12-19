@@ -56,6 +56,7 @@ cores="$resources/Cores/arm64"
 audit="$bundle/Contents/Helpers/HandheldAudit"
 samples="$resources/Test Games"
 codesign --verify --deep --strict "$bundle"
+xcrun swift "$root/Tests/verify-ds-launch-alerts.swift" "$bundle"
 for item in MacOS/HandheldStudio Helpers/HandheldAudit Helpers/xdelta3 Frameworks/libMoltenVK.dylib; do
     lipo -verify_arch arm64 "$bundle/Contents/$item"
 done

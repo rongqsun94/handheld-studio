@@ -1,8 +1,8 @@
 import Foundation
 
-extension RuntimeAlerts {
-    static func message(for issue: ThreeDSTexturePack.Issue) -> String {
-        switch issue {
+extension ThreeDSTexturePack.Issue: LocalizableStudioError {
+    var alertMessage: String {
+        switch self {
         case .unsafePath:
             return String(localized: "runtime.threeDSTextures.unsafePath",
                           defaultValue: "材质包目录包含符号链接或无法识别的文件。", table: "RuntimeAlerts")

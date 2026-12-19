@@ -1,8 +1,15 @@
 import Foundation
 
 extension RuntimeAlerts {
-    static func message(for issue: DSiGameProfile.Issue) -> String {
-        switch issue {
+    static var dsiIncompleteCartridgeNote: String {
+        String(localized: "runtime.dsi.incompleteCartridgeNote",
+               defaultValue: "卡带的 DSi 程序不完整。请用完整备份重新导入此游戏。", table: "RuntimeAlerts")
+    }
+}
+
+extension DSiGameProfile.Issue: LocalizableStudioError {
+    var alertMessage: String {
+        switch self {
         case .cartridgeChangedDuringCopy:
             return String(localized: "runtime.dsi.cartridgeChangedDuringCopy",
                           defaultValue: "复制过程中卡带文件发生变更。请重新打开 DSi 模式。", table: "RuntimeAlerts")
@@ -23,9 +30,11 @@ extension RuntimeAlerts {
                           defaultValue: "无法读取 DS 存档。请选择游戏生成的有效存档。", table: "RuntimeAlerts")
         }
     }
+}
 
-    static func message(for issue: DSiCompanion.Issue) -> String {
-        switch issue {
+extension DSiCompanion.Issue: LocalizableStudioError {
+    var alertMessage: String {
+        switch self {
         case .notBundled:
             return String(localized: "runtime.dsi.companionNotBundled",
                           defaultValue: "请使用包含 melonDS DSi 的打包版 Handheld Studio。", table: "RuntimeAlerts")
@@ -33,10 +42,5 @@ extension RuntimeAlerts {
             return String(localized: "runtime.dsi.unsupportedMacOS",
                           defaultValue: "随附的 melonDS DSi 需要 macOS \(minimum) 或更新版本。", table: "RuntimeAlerts")
         }
-    }
-
-    static var dsiIncompleteCartridgeNote: String {
-        String(localized: "runtime.dsi.incompleteCartridgeNote",
-               defaultValue: "卡带的 DSi 程序不完整。请用完整备份重新导入此游戏。", table: "RuntimeAlerts")
     }
 }

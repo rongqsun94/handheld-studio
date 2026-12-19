@@ -3,6 +3,7 @@ import PackageDescription
 
 let package = Package(
     name: "HandheldStudio",
+    defaultLocalization: "zh-Hans",
     platforms: [.macOS(.v14), .iOS(.v17)],
     products: [
         .executable(name: "HandheldStudio", targets: ["HandheldStudio"]),
@@ -25,7 +26,8 @@ let package = Package(
                 linkerSettings: [.linkedLibrary("archive"), .linkedFramework("CoreFoundation")]),
         .target(name: "ZstdDecoder", exclude: ["LICENSE", "README.md"]),
         .target(name: "ROMCatalog", dependencies: ["ZstdDecoder"]),
-        .target(name: "StudioCoreSupport", dependencies: ["RetroBridge", "ROMCatalog"]),
+        .target(name: "StudioCoreSupport", dependencies: ["RetroBridge", "ROMCatalog"],
+                resources: [.process("Resources")]),
         .target(name: "LANTransfer"),
         .executableTarget(name: "HandheldStudio", dependencies: ["StudioCoreSupport", "RetroBridge", "ModernPlatforms", "ROMCatalog", "ROMArchiveBridge"]),
         .executableTarget(name: "HandheldAudit", dependencies: ["RetroBridge", "ROMCatalog", "StudioCoreSupport"]),
