@@ -117,6 +117,9 @@ extension RuntimeTests {
         try await gate.waitUntilHeld()
         let probe = MainRunLoopProbe()
         defer { probe.stop() }
+        // This accepted step is queued behind the gate when close retires the session.
+        try #require(runtime.requestFrameStep())
+        #expect(runtime.frameStepInProgress)
         let closing = Task { @MainActor in try await runtime.closeInBackground() }
         var terminationStarted = false
         var terminationFinished = false
@@ -153,6 +156,7 @@ extension RuntimeTests {
         try await finish.value
         #expect(terminationFinished)
         #expect(!runtime.isGameTransitionInProgress)
+        #expect(!runtime.frameStepInProgress)
         #expect(runtime.game == nil && runtime.snapshotSessionIdentity == nil)
         #expect(runtime.video.frame == nil && runtime.video.metalFrame == nil)
         #expect(try Data(contentsOf: battery) == expected)

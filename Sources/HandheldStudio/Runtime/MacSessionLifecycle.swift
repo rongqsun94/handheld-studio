@@ -24,7 +24,7 @@ final class MacSessionLifecycle: ObservableObject {
         let quiesce: () -> Void
         let receiveAcceptedFrames: () -> Void
         let recordingPicture: () -> CGImage?
-        let clearPresentation: () -> Void
+        let clearPresentation: () -> (@Sendable () -> Void)?
     }
 
     @Published private(set) var phase = Phase.idle
@@ -128,13 +128,16 @@ final class MacSessionLifecycle: ObservableObject {
     }
 
     func closeDetached(_ outgoing: MacCoreSession, removing directory: DSReplayDirectory? = nil,
-                       holding access: [SaveProfileAccess] = []) async {
+                       holding access: [SaveProfileAccess] = [], writeReport: (@Sendable () -> Void)? = nil) async {
         precondition(session !== outgoing && pendingClose == nil)
         let completion = outgoing.enqueueClose { directory?.remove() }
         pendingClose = completion
         await completion.waitInBackground()
         pendingClose = nil
         withExtendedLifetime(access) {}
+        if let writeReport {
+            await Task.detached(priority: .utility) { writeReport() }.value
+        }
     }
 
     func beginCoreOperation() throws -> UUID {
@@ -190,9 +193,9 @@ final class MacSessionLifecycle: ObservableObject {
         }
         let access = saveProfileAccess
         let directory = retirement.replay.takeIsolatedDirectory()
-        retirement.clearPresentation()
+        let writeReport = retirement.clearPresentation()
         // melonDS can write firmware or SD data into the isolated directory during native unload.
-        await closeDetached(outgoing, removing: directory, holding: access)
+        await closeDetached(outgoing, removing: directory, holding: access, writeReport: writeReport)
     }
 
     private func requireCurrent(_ operation: UUID) throws {

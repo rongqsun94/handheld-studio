@@ -87,7 +87,7 @@ struct MacCartridgeSaveExchange {
     }
 
     func reopenGameBoy(with battery: Data, clock: Data?, target: URL, game: Game, paths: StudioPaths, allowMetal: Bool,
-                       retirePresentation: () -> Void,
+                       retirePresentation: () -> (@Sendable () -> Void)?,
                        publish: (MacGameLaunch, MacGameLaunch.Selection, MacGameLaunch.Prepared, _ imported: Bool) -> Void) async throws {
         guard let clockTarget = lifecycle.cartridgeSaves.targets.first(where: { $0.id == 1 })?.url,
               let lock = lifecycle.saveProfileAccess.first else {
@@ -102,15 +102,15 @@ struct MacCartridgeSaveExchange {
         do {
             let prepared = try await transaction.replace(battery: battery, clock: clock) {
                 // mGBA must see the paired SRAM and RTC files before its first guest frame.
-                retirePresentation()
-                await lifecycle.closeDetached(session, holding: [lock])
+                let writeReport = retirePresentation()
+                await lifecycle.closeDetached(session, holding: [lock], writeReport: writeReport)
                 return try await Self.prepareGameBoyCore(launch, selection: selection, allowMetal: allowMetal)
             }
             publish(launch, selection, prepared, true)
         } catch let failure as GameBoyBatteryImport.RecoveryRequired {
             if lifecycle.session === session {
-                retirePresentation()
-                await lifecycle.closeDetached(session, holding: [lock])
+                let writeReport = retirePresentation()
+                await lifecycle.closeDetached(session, holding: [lock], writeReport: writeReport)
             }
             throw failure
         } catch {

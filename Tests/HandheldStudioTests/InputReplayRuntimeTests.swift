@@ -213,7 +213,7 @@ extension RuntimeTests {
         }
         let retirement = MacSessionLifecycle.Retirement(replay: replay, performance: nil, quiesce: {},
                                                         receiveAcceptedFrames: {}, recordingPicture: { nil },
-                                                        clearPresentation: {})
+                                                        clearPresentation: { nil })
         try await lifecycle.openInBackground(launch, presentation: .raster, retirement: retirement,
                                              requireSnapshotIdle: {}) { _, prepared in
             lifecycle.install(prepared)

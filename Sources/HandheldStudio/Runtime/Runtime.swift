@@ -213,7 +213,7 @@ final class Runtime: ObservableObject {
                   self.receiveContinuousFrames()
                   self.receiveWorkerFrame()
                   self.receiveBatteryCheckpoint()
-              }, recordingPicture: { self.video.frame?.full }, clearPresentation: { self.releaseSession(closeCore: false) })
+              }, recordingPicture: { self.video.frame?.full }, clearPresentation: { self.releaseDrainedSession() })
     }
 
     private func suspendPresentationForRetirement() {
@@ -315,7 +315,7 @@ final class Runtime: ObservableObject {
         // The recording destination can fail independently of the game's battery save.
         try flushMemory()
         if inputReplayMode == .recording { try finishInputRecordingForSynchronousClose() }
-        releaseSession()
+        releaseDrainedSession(closingCore: true)?()
     }
 
     func finishForApplicationTermination() async throws {
@@ -693,7 +693,7 @@ final class Runtime: ObservableObject {
         do {
             try await exchange.reopenGameBoy(with: battery, clock: clock, target: target, game: game, paths: paths,
                                              allowMetal: threeDSPresentation == .automatic,
-                                             retirePresentation: { self.releaseSession(closeCore: false) }) { launch, selection, prepared, imported in
+                                             retirePresentation: { self.releaseDrainedSession() }) { launch, selection, prepared, imported in
                 let startPaused = imported ? pausedAfterTransition ?? previousPause : previousPause
                 installGame(launch, selection: selection, prepared: prepared, initiallyPaused: startPaused,
                             initialSpeed: previousSpeed)
@@ -872,8 +872,8 @@ final class Runtime: ObservableObject {
     private func replayTransition(_ operation: UUID, in session: MacCoreSession) -> InputReplaySession.CoreTransition {
         .init(session: session, lifecycle: lifecycle, operationID: operation, video: video, microphone: microphone,
               drainFrames: { try await self.drainCoreTransitionFrames(in: session, operation: operation) },
-              detachCore: { self.destroyCoreSession(closeCore: false) }, attachPlayback: attachPlayback(to:),
-              clearGame: { self.releaseSession(closeCore: false) })
+              detachCore: { self.detachDrainedCore() }, attachPlayback: attachPlayback(to:),
+              clearGame: { _ = self.releaseDrainedSession() })
     }
 
     private func beginCoreTransition() throws -> UUID {
@@ -945,10 +945,11 @@ final class Runtime: ObservableObject {
         return session
     }
 
-    private func destroyCoreSession(closeCore: Bool = true) {
-        fencePlaybackFrames()
+    private func detachDrainedCore(closingCore: Bool = false) {
+        assert(!playback.isPlayingContinuously && !hasContinuousFrameInFlight && !hasPendingFrame,
+               "Drain accepted playback before detaching the core.")
         playback.detach()
-        lifecycle.detachCore(closing: closeCore)
+        lifecycle.detachCore(closing: closingCore)
     }
 
     private func prepareInputReplay() {
@@ -978,25 +979,18 @@ final class Runtime: ObservableObject {
         if let error = cartridgeSaves.receive(waitingFor: session) { status = RuntimeAlerts.message(for: error) }
     }
 
-    private func releaseSession(closeCore: Bool = true) {
+    /// The retirement command has already drained accepted playback and checkpoint work.
+    private func releaseDrainedSession(closingCore: Bool = false) -> (@Sendable () -> Void)? {
         playback.stopPolling()
-        fencePlaybackFrames()
-        receiveBatteryCheckpoint(waitingFor: session)
+        receiveBatteryCheckpoint()
         stopRecording()
         audio.stop()
-        if let performance, let session {
-            do {
-                try performance.writeReport(source: "macos-\(game?.platform.rawValue ?? "core")",
-                                            targetFPS: session.metadata.framesPerSecond, audio: audio.performanceCounters)
-            } catch {
-                NSLog("Handheld Studio performance report: %@", error.localizedDescription)
-            }
-        }
+        let writeReport = performanceReportWriter()
         performance = nil
         inputRouter.removeKeyboardMonitor()
         stopDSLiveMicrophone()
         threeDSCamera.reset()
-        destroyCoreSession(closeCore: closeCore)
+        detachDrainedCore(closingCore: closingCore)
         snapshots.endGame()
         replaySession.endGame()
         linkedGame = nil
@@ -1028,6 +1022,21 @@ final class Runtime: ObservableObject {
         clearHistory()
         paused = false
         framesPerSecond = 0
+        return writeReport
+    }
+
+    private func performanceReportWriter() -> (@Sendable () -> Void)? {
+        guard let performance, let session else { return nil }
+        let source = "macos-\(game?.platform.rawValue ?? "core")"
+        let targetFPS = session.metadata.framesPerSecond
+        let counters = audio.performanceCounters
+        return {
+            do {
+                try performance.writeReport(source: source, targetFPS: targetFPS, audio: counters)
+            } catch {
+                NSLog("Handheld Studio performance report: %@", error.localizedDescription)
+            }
+        }
     }
 
     private func attachPlayback(to session: MacCoreSession) {
@@ -1154,7 +1163,7 @@ final class Runtime: ObservableObject {
     private func receiveWorkerFrame() {
         switch playback.takeWorkerDelivery() {
         case .rewind(let result):
-            if case .redrawn(let image?) = result { video.present(image) }
+            if !isRetiringGame, case .redrawn(let image?) = result { video.present(image) }
         case .playback(let frame, let presentation):
             receivePlaybackFrame(frame, pending: presentation)
         case nil: break
@@ -1190,7 +1199,8 @@ final class Runtime: ObservableObject {
         }
         let presentsCurrentFrame = (!paused || pending.stepping) && pending.presentationEpoch == presentationEpoch
         // A load drains an accepted step before publishing the restored picture.
-        let allowsPresentation = !isSnapshotOperationInProgress || pending.stepping
+        // An accepted input replay frame can supply the final digest before the core is detached.
+        let allowsPresentation = (!isRetiringGame || committedReplayFrame) && (!isSnapshotOperationInProgress || pending.stepping)
         if allowsPresentation, committedReplayFrame || presentsCurrentFrame, let image = frame.image {
             if let produced = frame.producedAt { performance?.record(.frameDelivery, since: produced) }
             video.present(image)
