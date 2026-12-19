@@ -12,3 +12,5 @@ dist/Verification/*
 !dist/Verification/3DS-Audio-NDSP-0.85.log
 !dist/Verification/3DS-Audio-NDSP-0.85.wav
 .DS_Store
+__pycache__/
+*.pyc
