@@ -14,6 +14,8 @@ python3 Tests/gba-flash-behavior.py --check-local-rtc
 
 测试现场生成三个原创卡带程序，分别运行《红宝石》《蓝宝石》《绿宝石》的日版卡带硬件配置。程序先给两个 Flash 区各写一个字节，再通过 GPIO 设置日期和时间。工作台从正常游戏库启动，关闭后在新会话重新读回。额外测试覆盖软重启、单独改时间、12 小时下午标记、仅改变时钟控制时的自动保存、手动导出、导入与备份，以及旧的纯 Flash 文件。 [原创客体](gba-rtc-guest.s) · [运行时回归](HandheldStudioTests/GBACartridgeClockTests.swift)
 
+iPad 和 Mac 共用桌面 GBA 存档的解析。iPad 游戏目录中的独立时钟文件优先。仅有经过核心识别的桌面时钟尾部时，首次保存会先写好独立时钟文件，再替换卡带存档。复测会阻断第一次时钟写入，核对原档仍能恢复时钟，并用实际核心检查重试、两种时钟并存和无法识别的尾部数据。
+
 签名版从文件选择器导入上述三个原创程序，关闭工作台进程后重开。三个程序都读到了已推进的日期和时间，Flash 内容与首次保存逐字节一致。用未经修改的桌面 mGBA 0.10.5 核心也从实际保存文件读取了同一时钟。公开赛车程序 Varooom 3D 随后通过启动和画面回归，保存尺寸为其原有的 32 KiB。 [签名版实测记录](../dist/Verification/GBA-Cartridge-Clock.log) · [Varooom 3D 作者发行版](https://github.com/GValiente/butano/releases/tag/7.3.0)
 
 ### 联机时钟

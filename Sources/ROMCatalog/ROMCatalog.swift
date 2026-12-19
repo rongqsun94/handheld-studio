@@ -20,6 +20,30 @@ public enum ROMPlatform: String, Codable, Sendable {
         }
     }
 
+    /// Infers the platform of a classic file without validating or hashing the cartridge.
+    public static func detectClassic(at url: URL) -> Self? {
+        guard let platform = fromExtension(url.pathExtension) else { return nil }
+        switch platform {
+        case .gb:
+            guard let (file, _) = openRegularROMFile(url) else { return .gb }
+            defer { try? file.close() }
+            do {
+                try file.seek(toOffset: UInt64(gameBoyColorFlagOffset))
+                return Self.gb.gameBoyPlatform(colorFlag: try file.read(upToCount: 1)?.first)
+            } catch {
+                return .gb
+            }
+        case .gbc, .gba, .nds: return platform
+        case .threeDS, .switchConsole: return nil
+        }
+    }
+
+    fileprivate static let gameBoyColorFlagOffset = 0x143
+
+    fileprivate func gameBoyPlatform(colorFlag: UInt8?) -> Self {
+        colorFlag == 0x80 || colorFlag == 0xc0 ? .gbc : self
+    }
+
     public var coreName: String? {
         switch self {
         case .gb, .gbc, .gba: "mgba_libretro.dylib"
@@ -38,7 +62,14 @@ public enum ROMPlatform: String, Codable, Sendable {
         }
     }
 
+    public var enhancedCoreNames: [String] {
+        let legacy = optionalCoreName.map { [$0] } ?? []
+        return self == .threeDS ? [Self.azaharUnifiedCore] + legacy : legacy
+    }
+
     public static let dsClockCore = "melondsds_clock_libretro.dylib"
+    public static let dsUnifiedCore = "melondsds_unified_libretro.dylib"
+    public static let azaharUnifiedCore = "azahar_vulkan_libretro.dylib"
 
     public static var coreArchitecture: String {
         #if arch(arm64)
@@ -97,22 +128,18 @@ public struct ROMInspection: Codable, Sendable {
                 : nil
             return ROMInspection(platform, header, identity, switchContainer: container)
         }
-        guard url.isFileURL else { return ROMInspection(platform, .unreadable) }
-        let descriptor = open(url.path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
-        guard descriptor >= 0 else { return ROMInspection(platform, .unreadable) }
-        let file = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
+        guard let (file, original) = openRegularROMFile(url) else { return ROMInspection(platform, .unreadable) }
         defer { try? file.close() }
-        var original = stat()
-        guard fstat(descriptor, &original) == 0, original.st_mode & S_IFMT == S_IFREG,
-              let size = Int(exactly: original.st_size), size >= 0 else {
+        guard let size = Int(exactly: original.st_size), size >= 0 else {
             return ROMInspection(platform, .unreadable)
         }
         do {
             let prefix = [UInt8](try file.read(upToCount: 0x200) ?? Data())
             switch platform {
             case .gb, .gbc:
-                let color = prefix.indices.contains(0x143) && [0x80, 0xc0].contains(prefix[0x143])
-                let gameBoy = color ? ROMPlatform.gbc : platform
+                let offset = ROMPlatform.gameBoyColorFlagOffset
+                let colorFlag = prefix.indices.contains(offset) ? prefix[offset] : nil
+                let gameBoy = platform.gameBoyPlatform(colorFlag: colorFlag)
                 guard prefix.count >= 0x150, size <= 8 * 1024 * 1024 else {
                     return ROMInspection(gameBoy, .invalid)
                 }
@@ -226,6 +253,18 @@ public struct ROMInspection: Codable, Sendable {
         guard bytes.count >= offset + magicBytes.count else { return false }
         return bytes[offset..<(offset + magicBytes.count)].elementsEqual(magicBytes)
     }
+}
+
+private func openRegularROMFile(_ url: URL) -> (FileHandle, stat)? {
+    guard url.isFileURL else { return nil }
+    let descriptor = open(url.path, O_RDONLY | O_NONBLOCK | O_CLOEXEC)
+    guard descriptor >= 0 else { return nil }
+    var metadata = stat()
+    guard fstat(descriptor, &metadata) == 0, metadata.st_mode & S_IFMT == S_IFREG else {
+        _ = close(descriptor)
+        return nil
+    }
+    return (FileHandle(fileDescriptor: descriptor, closeOnDealloc: true), metadata)
 }
 
 public struct PokemonCatalog: Decodable, Sendable {

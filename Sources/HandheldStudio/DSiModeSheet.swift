@@ -8,7 +8,7 @@ struct DSiModeSheet: View {
     let profile: DSiGameProfile
     let cartridge: DSiCartridge
     let launch: (_ bootingGame: Bool) async throws -> Void
-    let adopt: () throws -> URL?
+    let adopt: () async throws -> URL?
 
     @Environment(\.dismiss) private var dismiss
     @State private var busy = false
@@ -18,9 +18,9 @@ struct DSiModeSheet: View {
     @State private var foundDSSave = false
     @State private var foundDSiSave = false
 
-    private var companionAvailable: Bool { DSiCompanion.application() != nil }
-
     var body: some View {
+        let application = DSiCompanion.application()
+        let companionAvailable = (try? application.get()) != nil
         VStack(alignment: .leading, spacing: 13) {
             VStack(alignment: .leading, spacing: 4) {
                 Text("Nintendo DSi 模式").font(.title2.weight(.semibold))
@@ -40,13 +40,16 @@ struct DSiModeSheet: View {
                     Button("打开设置…") { openCompanion(bootingGame: false) }
                         .disabled(busy || !companionAvailable)
                 }
-                if let unavailable = DSiCompanion.unavailableReason { Text(unavailable).foregroundStyle(.secondary) }
+                if case .failure(let issue) = application {
+                    Text(RuntimeAlerts.message(for: issue)).foregroundStyle(.secondary)
+                }
             } else {
-                Text("卡带的 DSi 程序不完整。请用完整备份重新导入此游戏。").foregroundStyle(.red)
+                Text(RuntimeAlerts.dsiIncompleteCartridgeNote).foregroundStyle(.red)
             }
 
             if let message { Text(message).foregroundStyle(failed ? Color.red : Color.primary) }
             HStack {
+                if busy { ProgressView().controlSize(.small) }
                 if let backup {
                     Button("显示 DS 备份") { NSWorkspace.shared.activateFileViewerSelecting([backup]) }
                 }
@@ -76,27 +79,39 @@ struct DSiModeSheet: View {
     }
 
     private func openCompanion(bootingGame: Bool) {
+        guard !busy else { return }
         busy = true
+        message = nil
         Task {
             defer { busy = false }
             do {
                 try await launch(bootingGame)
                 dismiss()
+            } catch is CancellationError {
+                return
             } catch { showError(error) }
         }
     }
 
     private func adoptSave() {
-        do {
-            backup = try adopt()
-            failed = false
-            message = backup == nil ? "DS 游戏内进度已就绪。" : "已采用 DSi 进度，并备份原 DS 存档。"
-            refresh()
-        } catch { showError(error) }
+        guard !busy else { return }
+        busy = true
+        message = nil
+        Task {
+            defer { busy = false }
+            do {
+                backup = try await adopt()
+                failed = false
+                message = backup == nil ? "DS 游戏内进度已就绪。" : "已采用 DSi 进度，并备份原 DS 存档。"
+                refresh()
+            } catch is CancellationError {
+                return
+            } catch { showError(error) }
+        }
     }
 
     private func showError(_ error: Error) {
-        message = error.localizedDescription
+        message = RuntimeAlerts.message(for: error)
         failed = true
     }
 }

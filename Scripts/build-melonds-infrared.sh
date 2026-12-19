@@ -15,6 +15,9 @@ menu_patch="$root/Scripts/patches/melonds-ds-menu.patch"
 clock_patch="$root/Scripts/patches/melonds-host-clock.patch"
 secure_area_patch="$root/Scripts/patches/melonds-secure-area.patch"
 secure_area_engine_patch="$root/Scripts/patches/melonds-secure-area-engine.patch"
+gpu_brightness_patch="$root/Scripts/patches/melonds-gpu-brightness-reset.patch"
+manifest_patch="$root/Scripts/patches/melonds-native-manifest.patch"
+manifest_markers="$root/Scripts/patches/melonds-infrared-manifest-markers.patch"
 output_dir="$root/Cores/$arch"
 if [[ $# -eq 2 && "$1" == --stage && -n "$2" ]]; then
     output_dir="$2"
@@ -32,11 +35,17 @@ if [[ "$(git -C "$source_dir" rev-parse HEAD)" != "$frontend_revision" ]]; then
     printf 'Unexpected melonDS DS revision in %s\n' "$source_dir" >&2
     exit 1
 fi
-if ! git -C "$source_dir" apply --reverse --check "$frontend_patch"; then
-    git -C "$source_dir" apply "$frontend_patch"
+if ! git -C "$source_dir" apply --reverse --check "$manifest_markers" 2>/dev/null; then
+    if ! git -C "$source_dir" apply --reverse --check "$frontend_patch" 2>/dev/null; then
+        git -C "$source_dir" apply "$frontend_patch"
+    fi
+    if ! git -C "$source_dir" apply --reverse --check "$menu_patch" 2>/dev/null; then
+        git -C "$source_dir" apply "$menu_patch"
+    fi
+    git -C "$source_dir" apply "$manifest_markers"
 fi
-if ! git -C "$source_dir" apply --reverse --check "$menu_patch"; then
-    git -C "$source_dir" apply "$menu_patch"
+if ! git -C "$source_dir" apply --reverse --check "$manifest_patch" 2>/dev/null; then
+    git -C "$source_dir" apply "$manifest_patch"
 fi
 if ! git -C "$source_dir" apply --reverse --check "$clock_patch" 2>/dev/null; then
     git -C "$source_dir" apply "$clock_patch"
@@ -62,22 +71,22 @@ fi
 if ! git -C "$engine_dir" apply --reverse --check "$secure_area_engine_patch" 2>/dev/null; then
     git -C "$engine_dir" apply "$secure_area_engine_patch"
 fi
+if ! git -C "$engine_dir" apply --reverse --check "$gpu_brightness_patch" 2>/dev/null; then
+    git -C "$engine_dir" apply "$gpu_brightness_patch"
+fi
+
+python3 "$root/Scripts/core-provenance.py" pin-melonds-support "$build_dir/_deps"
 
 cmake -S "$source_dir" -B "$build_dir" \
     -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="$arch" -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 \
-    -DFETCHCONTENT_SOURCE_DIR_MELONDS="$engine_dir" -DMELONDS_REPOSITORY_TAG="$engine_revision" \
+    -DHANDHELD_STUDIO_CORE_MANIFEST_SOURCE="$root/Scripts/native-core-manifests/melonds-infrared.c" \
+    -DFETCHCONTENT_FULLY_DISCONNECTED=ON -DFETCHCONTENT_SOURCE_DIR_MELONDS="$engine_dir" -DMELONDS_REPOSITORY_TAG="$engine_revision" \
     -DENABLE_OPENGL=OFF -DENABLE_JIT=OFF -DBUILD_AS_SHARED_LIBRARY=ON
 cmake --build "$build_dir" --parallel "${HANDHELD_BUILD_JOBS:-6}" --target melondsds_libretro
 binary="$build_dir/src/libretro/melondsds_libretro.dylib"
-if ! nm -gU "$binary" | grep -E ' _retro_melonds_set_host_clock$' >/dev/null; then
-    printf 'The melonDS DS build lacks the host clock switch.\n' >&2
-    exit 1
-fi
-if ! strings "$binary" | grep -F 'The Nintendo DS cartridge secure area could not be decoded.' >/dev/null; then
-    printf 'The melonDS DS build lacks secure area validation.\n' >&2
-    exit 1
-fi
 lipo -verify_arch "$arch" "$binary"
+python3 "$root/Scripts/core-provenance.py" verify-native-manifests --core melondsds_infrared --library "$binary"
+python3 "$root/Tests/ds-encrypted-boot-behavior.py" --infrared-core "$binary"
 mkdir -p "$output_dir"
 install -m 755 "$binary" "$output_dir/melondsds_infrared_libretro.dylib"
 printf '%s\n' "$output_dir/melondsds_infrared_libretro.dylib"

@@ -3,6 +3,19 @@ import Foundation
 import ModernPlatforms
 
 struct SwitchSaveTransfer: Sendable {
+    enum Issue: Error, Equatable, Sendable {
+        case wirelessLocationChanged
+        case destinationLocationChanged
+        case sourceLocationChanged
+        case backupUnreadable
+        case sameSourceAndDestination
+        case sourceEmpty
+        case edenSizeUnreadable
+        case saveFolderUnreadable
+        case unsupportedFile
+        case inUse
+    }
+
     struct Slot: Identifiable, Hashable, Sendable {
         let engine: ModernEngine
         let userID: String
@@ -111,7 +124,7 @@ struct SwitchSaveTransfer: Sendable {
         var wireless = [destination.wireless].compactMap { $0 }
         if case .slot(let slot) = source, let local = slot.wireless { wireless.append(local) }
         guard wireless.allSatisfy(wirelessProfiles.contains) else {
-            throw StudioError("联机存档位置已变化。请刷新存档列表。")
+            throw Issue.wirelessLocationChanged
         }
         let profiles = wireless.map { (root: $0.root, console: $0.console) }
         return try LocalWirelessSession.withIdleSwitchProfiles(profiles) {
@@ -127,7 +140,7 @@ struct SwitchSaveTransfer: Sendable {
 
         let current = try slots()
         guard let target = current.first(where: { Self.sameSlot($0, destination) }) else {
-            throw StudioError("目标存档位置已变化。请刷新存档列表。")
+            throw Issue.destinationLocationChanged
         }
         let original: URL
         var ryubingRoots: Set<URL> = []
@@ -135,19 +148,19 @@ struct SwitchSaveTransfer: Sendable {
         switch source {
         case .slot(let slot):
             guard let currentSource = current.first(where: { Self.sameSlot($0, slot) }) else {
-                throw StudioError("来源存档位置已变化。请刷新存档列表。")
+                throw Issue.sourceLocationChanged
             }
             original = currentSource.folder
             if slot.engine == .ryubing { ryubingRoots.insert(original.deletingLastPathComponent()) }
         case .backup(let requested):
             guard let backup = try backups().first(where: { $0.id == requested.id && $0.record == requested.record }) else {
-                throw StudioError("无法读取所选的存档备份。")
+                throw Issue.backupUnreadable
             }
             original = backup.contents
         }
 
         guard original.resolvingSymlinksInPath().path != target.folder.resolvingSymlinksInPath().path else {
-            throw StudioError("请选择不同的来源和目标存档。")
+            throw Issue.sameSourceAndDestination
         }
         var mountLocks: [Int32] = []
         defer { for lock in mountLocks { close(lock) } }
@@ -157,7 +170,7 @@ struct SwitchSaveTransfer: Sendable {
         }
 
         let sourceFiles = try Self.gameFiles(in: original)
-        guard !sourceFiles.isEmpty else { throw StudioError("来源还没有游戏内存档。") }
+        guard !sourceFiles.isEmpty else { throw Issue.sourceEmpty }
         let targetFiles = try Self.gameFiles(in: target.folder)
         let stage = target.folder.deletingLastPathComponent().appending(path: ".studio-save-\(UUID().uuidString)",
                                                                         directoryHint: .isDirectory)
@@ -167,7 +180,7 @@ struct SwitchSaveTransfer: Sendable {
         if target.engine == .eden {
             let metadata = target.folder.appending(path: Self.edenSizeFile)
             if let type = try Self.type(of: metadata) {
-                guard type == .typeRegular else { throw StudioError("Eden 的存档大小资料无法读取。") }
+                guard type == .typeRegular else { throw Issue.edenSizeUnreadable }
                 try Self.copy([metadata], to: stage)
             }
         }
@@ -252,27 +265,27 @@ struct SwitchSaveTransfer: Sendable {
     }
 
     private static func gameFiles(in folder: URL) throws -> [URL] {
-        guard try type(of: folder) == .typeDirectory else { throw StudioError("无法读取游戏存档文件夹。") }
+        guard try type(of: folder) == .typeDirectory else { throw Issue.saveFolderUnreadable }
         let files = FileManager.default
         let roots = try files.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
             .filter { !isHostMetadata($0.lastPathComponent) }
         for root in roots {
             if try type(of: root) == .typeRegular { continue }
-            guard try type(of: root) == .typeDirectory else { throw unsupportedFile }
+            guard try type(of: root) == .typeDirectory else { throw Issue.unsupportedFile }
             var readError: Error?
             guard let tree = files.enumerator(at: root, includingPropertiesForKeys: nil, errorHandler: { _, error in
                 readError = error
                 return false
-            }) else { throw unsupportedFile }
+            }) else { throw Issue.unsupportedFile }
             for case let item as URL in tree {
-                guard let type = try type(of: item), type == .typeDirectory || type == .typeRegular else { throw unsupportedFile }
+                guard let type = try type(of: item), type == .typeDirectory || type == .typeRegular else {
+                    throw Issue.unsupportedFile
+                }
             }
             if let readError { throw readError }
         }
         return roots
     }
-
-    private static var unsupportedFile: StudioError { StudioError("存档文件夹中有符号链接或特殊文件。") }
 
     private static func isHostMetadata(_ name: String) -> Bool { name == edenSizeFile || name == ".DS_Store" }
 
@@ -310,7 +323,7 @@ struct SwitchSaveTransfer: Sendable {
         guard fstat(descriptor, &status) == 0, status.st_mode & S_IFMT == S_IFREG,
               flock(descriptor, LOCK_EX | LOCK_NB) == 0 else {
             close(descriptor)
-            throw StudioError("这个存档正在使用。请退出模拟器或等另一项复制完成。")
+            throw Issue.inUse
         }
         return descriptor
     }

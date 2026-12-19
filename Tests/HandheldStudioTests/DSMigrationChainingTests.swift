@@ -3,7 +3,7 @@ import Testing
 @testable import HandheldStudio
 
 @Test @MainActor
-func selectsExactDownloadPlayHistoryAcrossRepeatedAdoptions() throws {
+func selectsExactDownloadPlayHistoryAcrossRepeatedAdoptions() async throws {
     let fixture = try DSMigrationFixture()
     defer { fixture.remove() }
     let first = try fixture.adoptDownloadPlay(hostByte: 0x45, sourceByte: 0x46)
@@ -11,7 +11,10 @@ func selectsExactDownloadPlayHistoryAcrossRepeatedAdoptions() throws {
     #expect(second.previousHostProfile == first.profile && second.previousSourceProfile == first.profile)
     let reopened = Library(paths: fixture.paths)
 
-    try reopened.setDSDownloadPlaySelection(.previous, host: fixture.gen5, source: fixture.gen4, adoption: second)
+    let coordinator = StudioCoordinator(library: reopened, runtime: Runtime(paths: fixture.paths),
+                                        switchMotion: SwitchMotionSession(), engineOverride: { _ in nil })
+    try await coordinator.selectDSDownloadPlaySaves(.previous, host: fixture.gen5, source: fixture.gen4,
+                                                    adoption: second, session: DSInfraredSession())
     let firstPair = try fixture.progress(in: reopened)
     #expect(firstPair.gen5.dsSaveProfile == first.profile && firstPair.gen4.dsSaveProfile == first.profile)
     try reopened.setDSDownloadPlaySelection(.previous, host: firstPair.gen5, source: firstPair.gen4, adoption: first)
@@ -34,7 +37,7 @@ func selectsExactDownloadPlayHistoryAcrossRepeatedAdoptions() throws {
 }
 
 @Test @MainActor
-func adoptsSlot2AndDownloadPlayThenSwitchesAllThreeCartridgesTogether() throws {
+func adoptsSlot2AndDownloadPlayThenSwitchesAllThreeCartridgesTogether() async throws {
     let fixture = try DSMigrationFixture()
     defer { fixture.remove() }
     let slot2 = try fixture.adoptSlot2()
@@ -47,7 +50,10 @@ func adoptsSlot2AndDownloadPlayThenSwitchesAllThreeCartridgesTogether() throws {
     #expect(migrated.gba.classicSaveProfile == slot2.profile)
     #expect(initial.dsMigrationChain(host: migrated.gen5, source: migrated.gen4, adoption: download)?.selection == .migrated)
 
-    try initial.setDSMigrationChainSelection(.previous, host: migrated.gen5, source: migrated.gen4, adoption: download)
+    let coordinator = StudioCoordinator(library: initial, runtime: Runtime(paths: fixture.paths),
+                                        switchMotion: SwitchMotionSession(), engineOverride: { _ in nil })
+    try await coordinator.selectDSMigrationChain(.previous, host: migrated.gen5, source: migrated.gen4,
+                                                 adoption: download, session: DSInfraredSession())
     let restored = Library(paths: fixture.paths)
     let previous = try fixture.progress(in: restored)
     #expect(previous.gen5.dsSaveProfile == nil && previous.gen4.dsSaveProfile == nil && previous.gba.classicSaveProfile == nil)

@@ -7,13 +7,13 @@ struct DSDownloadPlaySheet: View {
     let sources: [Game]
     let paths: StudioPaths
     let launch: (Game, Bool) async throws -> Void
-    let adopt: (Game) throws -> Void
-    let selectSaves: (Game, DSDownloadPlayAdoption, DSDownloadPlaySelection) throws -> Void
+    let adopt: (Game) async throws -> Void
+    let selectSaves: (Game, DSDownloadPlayAdoption, DSDownloadPlaySelection) async throws -> Void
     let migrationChain: (Game, DSDownloadPlayAdoption) -> DSMigrationChain?
-    let selectChain: (Game, DSDownloadPlayAdoption, DSDownloadPlaySelection) throws -> Void
+    let selectChain: (Game, DSDownloadPlayAdoption, DSDownloadPlaySelection) async throws -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var selection: Game.ID?
-    @State private var starting = false
+    @State private var busy = false
     @State private var failure: String?
     @State private var adopted = false
     @State private var selectedRecord: UUID?
@@ -35,7 +35,7 @@ struct DSDownloadPlaySheet: View {
             Picker("接收端（来源卡带）", selection: Binding(get: { source?.id }, set: { selection = $0 })) {
                 ForEach(sources) { Text($0.title).tag(Optional($0.id)) }
             }
-            .disabled(starting)
+            .disabled(busy)
             Text("在主机的游戏内开始传送，再到接收端的 DS 系统菜单点「DS 下载游玩」。")
                 .fixedSize(horizontal: false, vertical: true)
             Text("接收端使用原版 DS 或 DS Lite 的 BIOS 和可启动固件，可在侧栏的「DS 系统资料」导入。")
@@ -47,14 +47,14 @@ struct DSDownloadPlaySheet: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 HStack(spacing: 10) {
-                    Button("采用两份会话存档") { useSaves() }.disabled(starting || adopted || !hasSaves)
+                    Button("采用两份会话存档") { useSaves() }.disabled(busy || adopted || !hasSaves)
                     Menu("会话管理") {
                         Button("打开会话存档目录") {
                             if let files { NSWorkspace.shared.activateFileViewerSelecting([files.directory]) }
                         }
                         Button("从当前单人进度新建会话") { start(fresh: true) }
                     }
-                    .disabled(starting)
+                    .disabled(busy)
                     .fixedSize()
                 }
             }
@@ -64,21 +64,21 @@ struct DSDownloadPlaySheet: View {
             }
             if adopted { Text("两款游戏下次单人启动时会使用这次会话的存档。").foregroundStyle(.green) }
             HStack {
-                if starting { ProgressView().controlSize(.small) }
+                if busy { ProgressView().controlSize(.small) }
                 Spacer()
-                Button("关闭") { dismiss() }.keyboardShortcut(.cancelAction).disabled(starting)
+                Button("关闭") { dismiss() }.keyboardShortcut(.cancelAction).disabled(busy)
                 Button(hasWorkspace ? "打开会话" : "打开两个窗口") { start(fresh: false) }
                     .buttonStyle(.borderedProminent)
                     .keyboardShortcut(.defaultAction)
-                    .disabled(starting || source == nil)
+                    .disabled(busy || source == nil)
             }
         }
         .font(.callout)
         .padding(24)
         .frame(width: 478)
         .tint(StudioTheme.orange)
-        .interactiveDismissDisabled(starting)
-        .onChange(of: selection) { _, _ in
+        .interactiveDismissDisabled(busy)
+        .onChange(of: source?.id) { _, _ in
             failure = nil
             adopted = false
             selectedRecord = nil
@@ -104,16 +104,18 @@ struct DSDownloadPlaySheet: View {
                             .tag(record.profile)
                     }
                 }
-                .disabled(starting)
+                .disabled(busy)
             }
             let chain = migrationChain(source, selected)
             if let current = selected.selection(host: host, source: source) {
                 HStack {
                     LabeledContent("两款 DS 游戏", value: current == .migrated ? "迁移后" : "采用前")
                     Button(current == .migrated ? "恢复采用前的进度" : "切回迁移后进度") {
-                        switchSaves { try selectSaves(source, selected, current == .migrated ? .previous : .migrated) }
+                        changeSaves(for: source.id) {
+                            try await selectSaves(source, selected, current == .migrated ? .previous : .migrated)
+                        }
                     }
-                    .disabled(starting)
+                    .disabled(busy)
                 }
             } else if chain?.selection == nil {
                 Text("这两款 DS 游戏当前选用了其他进度。")
@@ -122,44 +124,52 @@ struct DSDownloadPlaySheet: View {
             if let chain, let current = chain.selection {
                 LabeledContent("整段迁移", value: "\(chain.gba.title) → \(source.title) → \(host.title)")
                 Button(current == .migrated ? "恢复整段迁移前的进度" : "切回整段迁移后进度") {
-                    switchSaves { try selectChain(source, selected, current == .migrated ? .previous : .migrated) }
+                    changeSaves(for: source.id) {
+                        try await selectChain(source, selected, current == .migrated ? .previous : .migrated)
+                    }
                 }
-                .disabled(starting)
+                .disabled(busy)
             }
         }
     }
 
     private func start(fresh: Bool) {
-        guard let source else { return }
-        starting = true
+        guard !busy, let source else { return }
+        busy = true
         failure = nil
         Task {
-            defer { starting = false }
+            defer { busy = false }
             do {
                 try await launch(source, fresh)
                 dismiss()
-            }
-            catch { failure = error.localizedDescription }
+            } catch is CancellationError {
+                return
+            } catch { failure = RuntimeAlerts.message(for: error) }
         }
     }
 
     private func useSaves() {
         guard let source else { return }
-        failure = nil
-        do {
-            try adopt(source)
-            adopted = true
-            selectedRecord = nil
-        }
-        catch { failure = error.localizedDescription }
+        changeSaves(for: source.id, adopting: true) { try await adopt(source) }
     }
 
-    private func switchSaves(_ select: () throws -> Void) {
+    private func changeSaves(for sourceID: Game.ID, adopting: Bool = false,
+                             operation: @escaping @MainActor () async throws -> Void) {
+        guard !busy else { return }
+        busy = true
         failure = nil
-        do {
-            try select()
-            adopted = false
+        Task {
+            defer { busy = false }
+            do {
+                try await operation()
+                guard source?.id == sourceID else { return }
+                adopted = adopting
+                if adopting { selectedRecord = nil }
+            } catch is CancellationError {
+                return
+            } catch {
+                if source?.id == sourceID { failure = RuntimeAlerts.message(for: error) }
+            }
         }
-        catch { failure = error.localizedDescription }
     }
 }

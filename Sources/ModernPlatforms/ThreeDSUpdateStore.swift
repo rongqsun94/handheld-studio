@@ -4,6 +4,10 @@ import Foundation
 import ROMCatalog
 
 public struct ThreeDSUpdateStore: Sendable {
+    public enum Issue: Error, Equatable, Sendable {
+        case wrongTitle, unsafeLayout, changedVersion, busy
+    }
+
     public struct Version: Equatable, Identifiable, Sendable {
         public enum Source: Sendable { case installed, package, backup }
 
@@ -11,11 +15,6 @@ public struct ThreeDSUpdateStore: Sendable {
         public let version: UInt16?
         public let fingerprint: String?
         public let source: Source
-
-        public var label: String {
-            if let version { return "版本 \(version)" }
-            return source == .backup ? "未识别版本的备份" : "已安装更新"
-        }
     }
 
     public struct Status: Sendable {
@@ -307,17 +306,4 @@ public struct ThreeDSUpdateStore: Sendable {
     }
 
     private func posixError() -> POSIXError { POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
-
-    private enum Issue: LocalizedError {
-        case wrongTitle, unsafeLayout, changedVersion, busy
-
-        var errorDescription: String? {
-            switch self {
-            case .wrongTitle: "这个更新包与游戏本体的 Title ID 不匹配。"
-            case .unsafeLayout: "3DS 更新目录含有无法识别的文件或链接。"
-            case .changedVersion: "缓存的更新内容已变化。请重新检查游戏更新。"
-            case .busy: "此游戏的更新配置正在写入。"
-            }
-        }
-    }
 }

@@ -28,7 +28,7 @@ func edenWirelessContentKeepsNativeProfilesAndRestoresNonLaunchSettings() throws
     let seeded = try String(contentsOf: overlay, encoding: .utf8)
     #expect(seeded.contains("Update (SDMC)"))
     #expect(!seeded.contains("/ordinary/updates"))
-    #expect(session.labels == ["Selected Hero Patch.nsp", nil])
+    #expect(session.selections == [.init(update: .package("Selected Hero Patch.nsp"), dlc: nil), nil])
     #expect(session.environments[0]["XDG_DATA_HOME"] == fixture.environments[0]["XDG_DATA_HOME"])
     #expect(session.environments[1] == fixture.environments[1])
     #expect(try String(contentsOf: source, encoding: .utf8) == previous)
@@ -64,13 +64,13 @@ func edenWirelessContentRejectsSharedStorageAndPortablePrecedence(useUpdate: Boo
     try "[Data%20Storage]\nsave_directory=\"\(otherPlayerData)\"\n".write(
         to: secondPlayerSettings, atomically: true, encoding: .utf8
     )
-    #expect(throws: (any Error).self) {
+    #expect(throws: EdenWirelessContentIssue.externalStorage(2)) {
         try content.prepare(games: fixture.games, environments: fixture.environments, application: fixture.application)
     }
     try "".write(to: secondPlayerSettings, atomically: true, encoding: .utf8)
     let portable = URL(fileURLWithPath: otherPlayerData, isDirectory: true).appending(path: "user")
     try FileManager.default.createDirectory(at: portable, withIntermediateDirectories: false)
-    #expect(throws: (any Error).self) {
+    #expect(throws: EdenWirelessContentIssue.portableProfile(1)) {
         try content.prepare(games: fixture.games, environments: fixture.environments, application: fixture.application)
     }
     try FileManager.default.removeItem(at: portable)
@@ -78,7 +78,7 @@ func edenWirelessContentRejectsSharedStorageAndPortablePrecedence(useUpdate: Boo
     let saves = data.appending(path: "eden/nand")
     try FileManager.default.createDirectory(at: saves.deletingLastPathComponent(), withIntermediateDirectories: true)
     try FileManager.default.createSymbolicLink(at: saves, withDestinationURL: fixture.root)
-    #expect(throws: (any Error).self) {
+    #expect(throws: EdenWirelessContentIssue.externalStorage(1)) {
         try content.prepare(games: fixture.games, environments: fixture.environments, application: fixture.application)
     }
 }
@@ -113,12 +113,9 @@ func edenWirelessDLCChecksTheSelectedPlayersKeys() throws {
     let dlc = EdenGameDLC(titleID: 0x0100_0000_0000_1000,
                          mode: .additionalPackages([fixture.root.appending(path: "Extra.nsp")]))
     let content = EdenWirelessContent(first: nil, second: .init(dlc: dlc))
-    do {
+    #expect(throws: EdenWirelessContentIssue.missingKeys(2)) {
         let session = try content.prepare(games: fixture.games, environments: fixture.environments, application: fixture.application)
         session.discard()
-        Issue.record("The second player unexpectedly inherited another profile's keys")
-    } catch {
-        #expect(error.localizedDescription.contains("玩家 2 缺少可读取的 Switch 密钥"))
     }
 }
 

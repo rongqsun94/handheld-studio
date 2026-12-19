@@ -45,19 +45,20 @@ func cartridgePatchStoreRejectsAnIPSWrongBaseAndRecordsVerifiedProvenance() thro
     let fixture = try CartridgePatchStoreFixture()
     defer { try? FileManager.default.removeItem(at: fixture.directory) }
     let patch = try fixture.patch(named: "Translation.ips")
+    let input = try Data(contentsOf: fixture.game.url)
+    let sourceSHA256 = try CartridgePatchChecksum.Algorithm.sha256.digest { try $0(input) }
     let mismatch = try CartridgePatchChecksum.parse(String(repeating: "A", count: 64))
-    #expect(throws: StudioError.self) {
+    #expect(throws: CartridgePatchChecksum.Issue.mismatch(algorithm: .sha256, actual: sourceSHA256)) {
         try CartridgePatchImport.prepare(source: fixture.game, patch: patch, in: fixture.destination, verifying: mismatch)
     }
     #expect(!FileManager.default.fileExists(atPath: fixture.destination.path))
 
-    let input = try Data(contentsOf: fixture.game.url)
     let sourceCRC = try CartridgePatchChecksum.Algorithm.crc32.digest { try $0(input) }
     let expected = try CartridgePatchChecksum.parse("0x" + sourceCRC.lowercased())
     let prepared = try CartridgePatchImport.prepare(source: fixture.game, patch: patch, in: fixture.destination, verifying: expected)
     let result = try Data(contentsOf: prepared.url)
     #expect(prepared.receipt.expectedBase == expected)
-    #expect(prepared.receipt.baseSHA256 == (try CartridgePatchChecksum.Algorithm.sha256.digest { try $0(input) }))
+    #expect(prepared.receipt.baseSHA256 == sourceSHA256)
     #expect(prepared.receipt.resultSHA256 == (try CartridgePatchChecksum.Algorithm.sha256.digest { try $0(result) }))
     #expect(prepared.receipt.baseSHA256 != prepared.receipt.resultSHA256)
     #expect(try Data(contentsOf: fixture.game.url) == input)

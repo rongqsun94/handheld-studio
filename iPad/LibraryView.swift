@@ -41,7 +41,7 @@ struct IPadLibraryView: View {
                 libraryGrid
             }
             if importing {
-                ProgressView("正在导入游戏…")
+                ProgressView(String(localized: "ipad.library.importing", defaultValue: "正在导入游戏…", table: "RuntimeAlerts"))
                     .padding(14)
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12))
                     .padding()
@@ -52,9 +52,11 @@ struct IPadLibraryView: View {
 
     private var emptyLibrary: some View {
         ContentUnavailableView {
-            Label("游戏库为空", systemImage: "gamecontroller")
+            Label(String(localized: "ipad.library.empty", defaultValue: "游戏库为空", table: "RuntimeAlerts"),
+                  systemImage: "gamecontroller")
         } description: {
-            Text("导入 .gb、.gbc、.gba 或 .nds 游戏，App 会自动识别平台。")
+            Text(String(localized: "ipad.library.emptyHint",
+                        defaultValue: "导入 .gb、.gbc、.gba 或 .nds 游戏，App 会自动识别平台。", table: "RuntimeAlerts"))
         } actions: {
             ViewThatFits {
                 HStack(spacing: 12) { importButtons }
@@ -65,10 +67,10 @@ struct IPadLibraryView: View {
     }
 
     @ViewBuilder private var importButtons: some View {
-        Button("从文件导入", systemImage: "folder", action: pickFiles)
+        Button(IPadRuntimeMessages.Labels.importFromFiles, systemImage: "folder", action: pickFiles)
             .buttonStyle(.borderedProminent)
             .disabled(importing)
-        Button("局域网上传", systemImage: "wifi", action: openTransfer)
+        Button(IPadRuntimeMessages.Labels.lanUpload, systemImage: "wifi", action: openTransfer)
             .buttonStyle(.bordered)
     }
 
@@ -121,6 +123,6 @@ struct IPadLibraryView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityHint("打开游戏")
+        .accessibilityHint(String(localized: "ipad.library.openGameHint", defaultValue: "打开游戏", table: "RuntimeAlerts"))
     }
 }

@@ -130,10 +130,9 @@ def nds_diagnostic(path, profile, code, decrypted=True, title=b"SLOT 1 PROBE"):
 
 
 def build_bridge(work):
-    source = ROOT / "Sources" / "RetroBridge"
     library = work / "bridge.dylib"
-    subprocess.run(["xcrun", "clang", "-std=c11", "-dynamiclib", "-O2", "-Wall", "-Wextra", "-Werror",
-                    "-I", source / "include", source / "RetroBridge.c", "-o", library], check=True)
+    subprocess.run([ROOT / "Scripts/clang-retro-bridge.sh", "-std=c11", "-dynamiclib", "-O2", "-Wall", "-Wextra", "-Werror",
+                    "-o", library], check=True)
     return library
 
 

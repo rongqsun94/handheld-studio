@@ -76,6 +76,41 @@ extension RuntimeTests {
         try await verifyLive3DSCamera(resolution: .double, evidence: "Vulkan")
     }
 
+    @Test(.enabled(if: verifiesSharedMetal && cameraFixturesReady && StudioPaths().threeDSVulkanRenderer() != nil))
+    @MainActor
+    func threeDSLiveCameraKeepsDeliveringSharedMetalFrames() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "Handheld3DSLiveCameraMetal-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let paths = StudioPaths(data: directory)
+        let library = Library(paths: paths)
+        let imported = try #require(try library.insert([cameraROM]))
+        try library.setThreeDSResolution(.double, for: imported)
+        let game = try #require(library.selection)
+        let runtime = Runtime(paths: paths, threeDSPresentation: .automatic)
+        runtime.muted = true
+        defer { runtime.terminate() }
+        try await runtime.openInBackground(game)
+        #expect(runtime.threeDSResolution == .double)
+        try await waitForMacCoreTestCondition("The Vulkan camera guest did not start delivering shared Metal frames",
+                                              timeout: .seconds(5)) {
+            runtime.video.metalFrame != nil
+        }
+
+        let source = ScriptedLive3DSCamera()
+        let frame = try ThreeDSCameraFrame(pixelBuffer: makePaddedCameraBGRA("A"))
+        let sessionID = try #require(runtime.snapshotSessionIdentity)
+        try await runtime.startThreeDSLiveCamera(source, sessionID: sessionID)
+        source.frame = frame
+        try await waitForMacCoreTestCondition("The live camera did not accept the host image") {
+            runtime.threeDSCameraPreview.image === frame.preview
+        }
+        let acceptedAt = runtime.videoSequence ?? 0
+        try await waitForMacCoreTestCondition("The live camera stopped delivering fresh shared Metal frames",
+                                              timeout: .seconds(5)) {
+            runtime.threeDSLiveCameraActive && (runtime.video.metalFrame?.sequence ?? 0) > acceptedAt
+        }
+    }
+
     @Test(.enabled(if: cameraFixturesReady))
     @MainActor
     func threeDSLiveCameraFailureAndLateStartCannotKeepAnOldFrame() async throws {
@@ -86,12 +121,13 @@ extension RuntimeTests {
         let game = try #require(try library.insert([cameraROM]))
         let runtime = Runtime(paths: paths)
         runtime.muted = true
-        defer { try? runtime.close() }
-        try runtime.open(game)
+        defer { runtime.terminate() }
+        try await runtime.openInBackground(game)
         try await waitForCameraGuest(runtime, .blank)
 
+        let sessionID = try #require(runtime.snapshotSessionIdentity)
         let source = ScriptedLive3DSCamera()
-        try await runtime.startThreeDSLiveCamera(source)
+        try await runtime.startThreeDSLiveCamera(source, sessionID: sessionID)
         source.frame = try ThreeDSCameraFrame(pixelBuffer: makePaddedCameraBGRA("A"))
         try await waitForCameraGuest(runtime, .alpha)
         #expect(runtime.threeDSCameraPreview.image != nil)
@@ -103,7 +139,7 @@ extension RuntimeTests {
         #expect(!runtime.threeDSLiveCameraActive)
 
         let delayedSource = DelayedLive3DSCamera()
-        let startup = Task { @MainActor in try await runtime.startThreeDSLiveCamera(delayedSource) }
+        let startup = Task { @MainActor in try await runtime.startThreeDSLiveCamera(delayedSource, sessionID: sessionID) }
         for _ in 0..<20 {
             if delayedSource.startContinuation != nil { break }
             try await Task.sleep(for: .milliseconds(10))
@@ -111,16 +147,179 @@ extension RuntimeTests {
         defer { delayedSource.finishStarting() }
         _ = try #require(delayedSource.startContinuation)
         #expect(runtime.threeDSLiveCameraStarting)
-        try runtime.close()
+        try await runtime.closeInBackground()
         delayedSource.finishStarting()
         try await startup.value
         #expect(delayedSource.stops == 1)
         #expect(!runtime.threeDSLiveCameraStarting)
         #expect(!runtime.threeDSLiveCameraActive)
-        try runtime.open(game)
+        try await runtime.openInBackground(game)
+        await #expect(throws: CancellationError.self) {
+            try await runtime.stopThreeDSLiveCameraInBackground(sessionID: sessionID)
+        }
+        await #expect(throws: CancellationError.self) {
+            try await runtime.startThreeDSLiveCamera(sessionID: sessionID)
+        }
         try await waitForCameraGuest(runtime, .blank)
         #expect(delayedSource.reads == 0)
         print("PASS Software: source failure cleared the guest and a start completed after session close did not reactivate")
+    }
+
+    @Test(.enabled(if: cameraFixturesReady))
+    @MainActor
+    func threeDSCameraStillAndClearYieldWhileCoreIsBusy() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "Handheld3DSStillWorker-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let paths = StudioPaths(data: directory)
+        let library = Library(paths: paths)
+        let game = try #require(try library.insert([cameraROM]))
+        let runtime = Runtime(paths: paths, threeDSPresentation: .raster)
+        runtime.muted = true
+        defer { runtime.terminate() }
+        try await runtime.openInBackground(game)
+        try await waitForCameraGuest(runtime, .blank)
+        let sessionID = try #require(runtime.snapshotSessionIdentity)
+        let url = qrFrames.appending(path: "Camera-QR-A.png")
+
+        try await runCameraCommandBehindCoreGate(whileWaiting: { runtime.threeDSCameraImage == nil }) {
+            try await runtime.setThreeDSCameraImageInBackground(sessionID: sessionID) {
+                guard !Thread.isMainThread else { throw StudioError("Still camera used the main thread to prepare an image.") }
+                return try ThreeDSCameraImage.read(url).framed(.closer)
+            }
+        }
+        let rendered = try #require(runtime.threeDSCameraImage)
+        #expect(rendered.framing == .closer)
+        // The enlarged picture uses the normal framing path. Restore the framing the guest QR fixture expects.
+        try await runtime.setThreeDSCameraImageInBackground(sessionID: sessionID) { try rendered.framed(.fit) }
+        try await waitForCameraGuest(runtime, .alpha)
+
+        try await runCameraCommandBehindCoreGate(whileWaiting: { runtime.threeDSCameraImage != nil }) {
+            try await runtime.setThreeDSCameraImageInBackground(sessionID: sessionID) { nil }
+        }
+        #expect(runtime.threeDSCameraImage == nil)
+        try await waitForCameraGuest(runtime, .blank)
+    }
+
+    @Test(.enabled(if: cameraFixturesReady))
+    @MainActor
+    func threeDSCameraStopSupersedesQueuedStartAndRestoresStill() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "Handheld3DSCameraStartStop-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let paths = StudioPaths(data: directory)
+        let library = Library(paths: paths)
+        let game = try #require(try library.insert([cameraROM]))
+        let runtime = Runtime(paths: paths, threeDSPresentation: .raster)
+        runtime.muted = true
+        defer { runtime.terminate() }
+        try await runtime.openInBackground(game)
+        let sessionID = try #require(runtime.snapshotSessionIdentity)
+        let url = qrFrames.appending(path: "Camera-QR-A.png")
+        try await runtime.setThreeDSCameraImageInBackground(sessionID: sessionID) { try ThreeDSCameraImage.read(url) }
+        try await waitForCameraGuest(runtime, .alpha)
+
+        let gate = MacCoreWorkerGate()
+        defer { gate.release() }
+        try await gate.waitUntilHeld()
+        let probe = MainRunLoopProbe()
+        defer { probe.stop() }
+        let startingSource = ScriptedLive3DSCamera()
+        let starting = Task { @MainActor in try await runtime.startThreeDSLiveCamera(startingSource, sessionID: sessionID) }
+        do {
+            try await waitForMacCoreTestCondition("Live camera startup blocked the main run loop while waiting for the guest") {
+                gate.isHoldingWorker && runtime.threeDSLiveCameraStarting && startingSource.starts == 1 && probe.ticks >= 4
+            }
+        } catch {
+            gate.release()
+            _ = await starting.result
+            throw error
+        }
+        let stopping = Task { @MainActor in try await runtime.stopThreeDSLiveCameraInBackground(sessionID: sessionID) }
+        do {
+            try await waitForMacCoreTestCondition("A later camera stop did not cancel startup while the guest was busy") {
+                gate.isHoldingWorker && !runtime.threeDSLiveCameraStarting && startingSource.stops == 1
+            }
+        } catch {
+            gate.release()
+            _ = await starting.result
+            _ = await stopping.result
+            throw error
+        }
+        gate.release()
+        try await starting.value
+        try await stopping.value
+        #expect(!runtime.threeDSLiveCameraActive)
+        #expect(startingSource.reads == 0)
+        #expect(runtime.threeDSCameraImage?.name == url.lastPathComponent)
+        try await waitForCameraGuest(runtime, .alpha)
+
+        let nextSource = ScriptedLive3DSCamera()
+        try await runtime.startThreeDSLiveCamera(nextSource, sessionID: sessionID)
+        nextSource.frame = try ThreeDSCameraFrame(pixelBuffer: makePaddedCameraBGRA("B", wide: true))
+        try await waitForCameraGuest(runtime, .beta)
+    }
+
+    @Test(.enabled(if: cameraFixturesReady))
+    @MainActor
+    func threeDSCameraAcceptedStillDoesNotStopNewerLiveStart() async throws {
+        let controller = ThreeDSCameraController()
+        let gate = CameraGuestWriteGate()
+        defer { gate.release() }
+        let url = qrFrames.appending(path: "Camera-QR-A.png")
+        let still = Task { @MainActor in
+            try await controller.setImageInBackground(prepare: { try ThreeDSCameraImage.read(url) }, sessionIsCurrent: { true }) {
+                _, _, _ in await gate.hold()
+            }
+        }
+        try await waitForMacCoreTestCondition("The still image did not reach the previously accepted guest write") { gate.isHeld }
+
+        let source = ScriptedLive3DSCamera()
+        let live = Task { @MainActor in
+            try await controller.start(source, sessionIsCurrent: { true }) { _, _, _ in }
+        }
+        try await waitForMacCoreTestCondition("The newer camera did not start while the still write was pending") {
+            controller.isStarting && source.starts == 1
+        }
+        gate.release()
+        try await still.value
+        try await live.value
+        #expect(controller.isActive)
+        #expect(controller.image == nil)
+        #expect(source.stops == 0)
+        controller.reset()
+    }
+
+    @Test(.enabled(if: cameraFixturesReady))
+    @MainActor
+    func threeDSCameraRetiredImagePreparationDoesNotReportOrWriteToNewGame() async throws {
+        let directory = FileManager.default.temporaryDirectory.appending(path: "Handheld3DSCameraRetired-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: directory) }
+        let paths = StudioPaths(data: directory)
+        let library = Library(paths: paths)
+        let game = try #require(try library.insert([cameraROM]))
+        let runtime = Runtime(paths: paths, threeDSPresentation: .raster)
+        runtime.muted = true
+        defer { runtime.terminate() }
+        try await runtime.openInBackground(game)
+        let sessionID = try #require(runtime.snapshotSessionIdentity)
+        let preparation = DelayedStillPreparation()
+        defer { preparation.release() }
+        let pending = Task { @MainActor in
+            try await runtime.setThreeDSCameraImageInBackground(sessionID: sessionID) { try preparation.failAfterRelease() }
+        }
+        do {
+            try await waitForMacCoreTestCondition("The detached image preparation did not start") { preparation.isWaiting }
+            try await runtime.closeInBackground()
+            try await runtime.openInBackground(game)
+        } catch {
+            preparation.release()
+            _ = await pending.result
+            throw error
+        }
+        #expect(runtime.snapshotSessionIdentity != sessionID)
+        preparation.release()
+        await #expect(throws: CancellationError.self) { try await pending.value }
+        #expect(runtime.threeDSCameraImage == nil)
+        try await waitForCameraGuest(runtime, .blank)
     }
 
     @MainActor
@@ -132,36 +331,77 @@ extension RuntimeTests {
         let imported = try #require(try library.insert([cameraROM]))
         try library.setThreeDSResolution(resolution, for: imported)
         let game = try #require(library.selection)
-        let runtime = Runtime(paths: paths)
+        let runtime = Runtime(paths: paths, threeDSPresentation: .raster)
         runtime.muted = true
-        defer { try? runtime.close() }
-        try runtime.open(game)
+        defer { runtime.terminate() }
+        try await runtime.openInBackground(game)
         #expect(runtime.threeDSResolution == resolution)
+        let sessionID = try #require(runtime.snapshotSessionIdentity)
         try await waitForCameraGuest(runtime, .blank)
+        #expect(runtime.video.metalFrame == nil)
 
         let alpha = try ThreeDSCameraFrame(pixelBuffer: makePaddedCameraBGRA("A"))
         let beta = try ThreeDSCameraFrame(pixelBuffer: makePaddedCameraBGRA("B", wide: true))
         let source = ScriptedLive3DSCamera()
-        try await runtime.startThreeDSLiveCamera(source)
+        try await runtime.startThreeDSLiveCamera(source, sessionID: sessionID)
         #expect(runtime.threeDSLiveCameraActive)
         #expect(source.starts == 1)
         source.frame = alpha
         try await waitForCameraGuest(runtime, .alpha)
         try await waitForLiveCameraCorners(runtime, .alpha)
-        try saveLiveCameraSnapshot(runtime, renderer: evidence, stage: "Alpha")
+        try await saveLiveCameraSnapshot(runtime, renderer: evidence, stage: "Alpha")
 
-        source.frame = alpha
-        source.frame = beta
+        let frozenFrames: UInt64
+        do {
+            let gate = MacCoreWorkerGate()
+            defer { gate.release() }
+            try await gate.waitUntilHeld()
+            source.frame = alpha
+            source.frame = beta
+            let probe = MainRunLoopProbe()
+            defer { probe.stop() }
+            try await waitForMacCoreTestCondition("The live 3DS camera did not queue a frame while the main run loop kept ticking") {
+                gate.isHoldingWorker && runtime.hasPendingPeripheralFrame && probe.ticks >= 2
+            }
+            frozenFrames = runtime.completedCoreFrames
+            let frozenPicture = try #require(runtime.video.frame?.full)
+            let ticksBefore = probe.ticks
+            try await waitForMacCoreTestCondition("The main run loop stalled behind a live 3DS camera frame",
+                                                  timeout: .milliseconds(500)) {
+                gate.isHoldingWorker && probe.ticks >= ticksBefore + 4
+            }
+            #expect(runtime.hasPendingPeripheralFrame)
+            #expect(runtime.completedCoreFrames == frozenFrames)
+            #expect(runtime.video.frame?.full === frozenPicture)
+        }
         try await waitForCameraGuest(runtime, .beta)
+        #expect(runtime.completedCoreFrames > frozenFrames)
         try await waitForLiveCameraCorners(runtime, .beta)
-        try saveLiveCameraSnapshot(runtime, renderer: evidence, stage: "Beta")
+        try await saveLiveCameraSnapshot(runtime, renderer: evidence, stage: "Beta")
         #expect(source.reads > 0)
 
-        try runtime.stopThreeDSLiveCamera()
+        runtime.togglePause()
+        try await waitForMacCoreTestCondition("An accepted camera frame did not settle after pausing") {
+            !runtime.hasPendingPeripheralFrame
+        }
+        let pausedAt = runtime.completedCoreFrames
+        let pausedPicture = try #require(runtime.video.frame?.full)
+        source.frame = alpha
+        try await waitForMacCoreTestCondition("The paused camera did not accept a fresh host image") {
+            runtime.threeDSCameraPreview.image === alpha.preview
+        }
+        #expect(runtime.paused)
+        #expect(runtime.threeDSLiveCameraActive)
+        #expect(runtime.completedCoreFrames == pausedAt)
+        #expect(runtime.video.frame?.full === pausedPicture)
+        runtime.togglePause()
+        try await waitForCameraGuest(runtime, .alpha)
+
+        try await runtime.stopThreeDSLiveCameraInBackground(sessionID: sessionID)
         #expect(!runtime.threeDSLiveCameraActive)
         #expect(source.stops == 1)
         try await waitForCameraGuest(runtime, .blank)
-        try saveLiveCameraSnapshot(runtime, renderer: evidence, stage: "Cleared")
+        try await saveLiveCameraSnapshot(runtime, renderer: evidence, stage: "Cleared")
         let readsAfterStop = source.reads
         source.frame = alpha
         try await Task.sleep(for: .milliseconds(150))
@@ -169,15 +409,15 @@ extension RuntimeTests {
         try await waitForCameraGuest(runtime, .blank)
 
         let secondSource = ScriptedLive3DSCamera()
-        try await runtime.startThreeDSLiveCamera(secondSource)
+        try await runtime.startThreeDSLiveCamera(secondSource, sessionID: sessionID)
         secondSource.frame = beta
         try await waitForCameraGuest(runtime, .beta)
-        let still = try ThreeDSCameraImage.read(qrFrames.appending(path: "Camera-QR-A.png"))
-        try runtime.setThreeDSCameraImage(still)
+        let stillURL = qrFrames.appending(path: "Camera-QR-A.png")
+        try await runtime.setThreeDSCameraImageInBackground(sessionID: sessionID) { try ThreeDSCameraImage.read(stillURL) }
         #expect(!runtime.threeDSLiveCameraActive)
         #expect(secondSource.stops == 1)
         try await waitForCameraGuest(runtime, .alpha)
-        try saveLiveCameraSnapshot(runtime, renderer: evidence, stage: "Still-Replacement")
+        try await saveLiveCameraSnapshot(runtime, renderer: evidence, stage: "Still-Replacement")
         let readsAfterStill = secondSource.reads
         secondSource.frame = beta
         try await Task.sleep(for: .milliseconds(150))
@@ -185,18 +425,79 @@ extension RuntimeTests {
         try await waitForCameraGuest(runtime, .alpha)
 
         let finalSource = ScriptedLive3DSCamera()
-        try await runtime.startThreeDSLiveCamera(finalSource)
+        try await runtime.startThreeDSLiveCamera(finalSource, sessionID: sessionID)
         finalSource.frame = beta
         try await waitForCameraGuest(runtime, .beta)
-        try runtime.close()
+        if resolution == .native { runtime.terminate() }
+        else { try await runtime.closeInBackground() }
+        #expect(runtime.game == nil)
         #expect(finalSource.stops == 1)
         #expect(!runtime.threeDSLiveCameraActive)
         finalSource.frame = alpha
-        try runtime.open(game)
+        try await runtime.openInBackground(game)
         try await waitForCameraGuest(runtime, .blank)
-        try saveLiveCameraSnapshot(runtime, renderer: evidence, stage: "Fresh-Session")
+        try await saveLiveCameraSnapshot(runtime, renderer: evidence, stage: "Fresh-Session")
         print("PASS \(evidence): live BGRA frames decoded Alpha and Beta in the 3DS guest, stopped, switched to still, and reopened blank")
     }
+}
+
+private final class DelayedStillPreparation: @unchecked Sendable {
+    private let lock = NSLock()
+    private let ready = DispatchSemaphore(value: 0)
+    private var waiting = false
+
+    var isWaiting: Bool { lock.withLock { waiting } }
+
+    func failAfterRelease() throws -> ThreeDSCameraImage? {
+        lock.withLock { waiting = true }
+        _ = ready.wait(timeout: .now() + .seconds(5))
+        throw StudioError("Synthetic still camera decode failure.")
+    }
+
+    func release() { ready.signal() }
+}
+
+@MainActor
+private final class CameraGuestWriteGate {
+    private var continuation: CheckedContinuation<Void, Never>?
+    private var released = false
+    var isHeld: Bool { continuation != nil }
+
+    func hold() async {
+        guard !released else { return }
+        await withCheckedContinuation { continuation = $0 }
+    }
+
+    func release() {
+        released = true
+        continuation?.resume()
+        continuation = nil
+    }
+}
+
+@MainActor
+private func runCameraCommandBehindCoreGate(whileWaiting: () -> Bool, action: @escaping @MainActor () async throws -> Void) async throws {
+    let gate = MacCoreWorkerGate()
+    defer { gate.release() }
+    try await gate.waitUntilHeld()
+    let probe = MainRunLoopProbe()
+    defer { probe.stop() }
+    var finished = false
+    let command = Task { @MainActor in
+        defer { finished = true }
+        try await action()
+    }
+    do {
+        try await waitForMacCoreTestCondition("A pending camera write blocked the main run loop or published early") {
+            gate.isHoldingWorker && probe.ticks >= 4 && !finished && whileWaiting()
+        }
+    } catch {
+        gate.release()
+        _ = await command.result
+        throw error
+    }
+    gate.release()
+    try await command.value
 }
 
 private enum GuestCameraStatus: String {
@@ -247,11 +548,12 @@ private func waitForCameraGuest(_ runtime: Runtime, _ expected: GuestCameraStatu
 }
 
 @MainActor
-private func saveLiveCameraSnapshot(_ runtime: Runtime, renderer: String, stage: String) throws {
+private func saveLiveCameraSnapshot(_ runtime: Runtime, renderer: String, stage: String) async throws {
     guard let path = ProcessInfo.processInfo.environment["HANDHELD_CAMERA_PROOF_OUTPUT"], !path.isEmpty else { return }
     let directory = URL(fileURLWithPath: path, isDirectory: true)
     try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-    try runtime.screenshot(to: directory.appending(path: "Handheld-3DS-Live-Camera-\(renderer)-\(stage).png"))
+    let url = directory.appending(path: "Handheld-3DS-Live-Camera-\(renderer)-\(stage).png")
+    try await runtime.screenshot(to: url, sessionID: #require(runtime.snapshotSessionIdentity))
 }
 
 private func makePaddedCameraBGRA(_ label: String, wide: Bool = false) throws -> CVPixelBuffer {

@@ -18,17 +18,21 @@ Apple Silicon Mac 上已验证两个实例分配独立 MAC 地址并完成上述
 
 ## Handheld Studio 双进程回归
 
-卡带红外双窗使用专用 melonDS DS 内核，在独立的同机通道上同时提供 DS 本地无线。测试使用同一份 CC0 样本验证两窗能互相收发消息，并让主机先退出，确认客机继续推进帧且两个通信端点均被清理。测试识别两个客体的画面文字，无需打开桌面窗口。
+卡带红外双窗使用统一的 melonDS DS 内核，在两个进程的独立通道上同时提供 DS 本地无线。测试使用同一份 CC0 样本验证两窗能互相收发消息，并让主机先退出，确认客机继续推进帧且两个通信端点均被清理。测试识别两个客体的画面文字，无需打开桌面窗口。
+
+melonDS 的 libretro 入口共享核心状态，两位玩家各用一个进程隔离核心与存档。原生启动回归会在会话运行时拒绝同一进程中的第二次启动，检查第一局仍能出帧，再关闭第一局并验证可以重新启动。
 
 ```sh
-Scripts/build-melonds-infrared.sh
+Scripts/build-melonds.sh --unified
 Scripts/check-ds-local-wireless.sh --prepare
 python3 Tests/ds-wifi-bridge-behavior.py .build/ds-local-check.XXXXXX/mptest.nds
 ```
 
-将 `XXXXXX` 换成准备脚本输出的目录后缀。也可将已打包的专用内核路径作为测试脚本第二个参数。
+将 `XXXXXX` 换成准备脚本输出的目录后缀。也可将已打包的内核路径作为测试脚本第二个参数。
 
 在 Apple 芯片 Mac 的签名应用包里，使用同一份样本验证了扫描、关联、双方各自收到消息，以及关闭主应用后两个玩家窗口一起退出。 [打包版主机画面](../dist/Verification/Handheld-DS-Infrared-WiFi-Host.png) · [打包版客机画面](../dist/Verification/Handheld-DS-Infrared-WiFi-Client.png)
+
+在登录了 macOS 桌面的环境运行 `python3 Tests/ds-link-shutdown-behavior.py`，可用签名 App 和原创红外卡带检查两个玩家各自写入存档，并在房间结束后退出进程。命令接受另一个已解包的签名 App 路径。
 
 ## 联机进度与单人存档
 

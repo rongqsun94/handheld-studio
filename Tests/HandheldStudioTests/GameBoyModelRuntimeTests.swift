@@ -6,7 +6,7 @@ import Testing
 
 extension RuntimeTests {
     @Test @MainActor
-    func gameBoyModelsKeepSuperGameBoySnapshotsAndReplaysSeparate() throws {
+    func gameBoyModelsKeepSuperGameBoySnapshotsAndReplaysSeparate() async throws {
         let folder = try gameBoyModelTestFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let paths = StudioPaths(data: folder)
@@ -14,24 +14,24 @@ extension RuntimeTests {
         let original = try #require(try library.insert([gameBoyModelROM("libbet.gb")]))
         let runtime = Runtime(paths: paths)
         runtime.muted = true
-        defer { try? runtime.close() }
+        defer { runtime.terminate() }
 
-        try runtime.open(original)
+        try await runtime.openInBackground(original)
         #expect(runtime.gameBoyModel == .automatic)
         runtime.togglePause()
         advanceGameBoyModel(runtime, frames: 180)
         try expectGameBoyCanvas(runtime, width: 160, height: 144)
-        try runtime.saveSnapshot(1)
+        try await runtime.saveSnapshot(1)
         let legacySlot = paths.gameDirectory(original).appending(path: "Slot 1.state")
         let legacyState = try Data(contentsOf: legacySlot)
-        try runtime.close()
+        try await runtime.closeInBackground()
 
         try library.setGameBoyModel(.superGameBoy, for: original)
         let reopened = Library(paths: paths)
         let bordered = try #require(reopened.selection)
         #expect(bordered.id == original.id)
         #expect(bordered.gameBoyModel == .superGameBoy)
-        try runtime.open(bordered)
+        try await runtime.openInBackground(bordered)
         #expect(runtime.gameBoyModel == .superGameBoy)
         #expect(runtime.slots.isEmpty)
         runtime.togglePause()
@@ -39,49 +39,49 @@ extension RuntimeTests {
         advanceGameBoyModel(runtime, frames: 450)
         pressGameBoyModel(.start, on: runtime, wait: 45)
         try expectGameBoyCanvas(runtime, width: 256, height: 224)
-        try runtime.saveSnapshot(1)
+        try await runtime.saveSnapshot(1)
         let beforeInput = try gameBoyPictureDigest(runtime)
 
         let replay = folder.appending(path: "Super Game Boy.hhreplay")
-        try runtime.startInputRecording(to: replay)
+        try await runtime.startInputRecordingInBackground(to: replay)
         pressGameBoyModel(.a, on: runtime, wait: 45)
-        try runtime.stopInputRecording()
+        try await runtime.stopInputRecordingInBackground()
         let afterInput = try gameBoyPictureDigest(runtime)
         #expect(afterInput != beforeInput)
-        try runtime.close()
+        try await runtime.closeInBackground()
 
         try reopened.setGameBoyModel(.superGameBoyWithoutBorder, for: original)
-        try runtime.open(#require(reopened.selection))
+        try await runtime.openInBackground(#require(reopened.selection))
         #expect(runtime.gameBoyModel == .superGameBoyWithoutBorder)
         #expect(runtime.slots.isEmpty)
         runtime.togglePause()
         advanceGameBoyModel(runtime, frames: 180)
         try expectGameBoyCanvas(runtime, width: 160, height: 144)
-        #expect(throws: (any Error).self) { try runtime.playInputReplay(from: replay) }
+        await #expect(throws: (any Error).self) { try await runtime.playInputReplayInBackground(from: replay) }
         #expect(runtime.inputReplayMode == .idle)
-        try runtime.close()
+        try await runtime.closeInBackground()
 
         try reopened.setGameBoyModel(.superGameBoy, for: original)
-        try runtime.open(#require(reopened.selection))
+        try await runtime.openInBackground(#require(reopened.selection))
         #expect(runtime.slots.map(\.id) == [1])
         runtime.togglePause()
-        try runtime.loadSnapshot(1)
+        try await runtime.loadSnapshot(1)
         pressGameBoyModel(.a, on: runtime, wait: 45)
         try expectGameBoyCanvas(runtime, width: 256, height: 224)
         #expect(try gameBoyPictureDigest(runtime) == afterInput)
-        try runtime.close()
+        try await runtime.closeInBackground()
 
         try reopened.setGameBoyModel(.automatic, for: original)
-        try runtime.open(#require(reopened.selection))
+        try await runtime.openInBackground(#require(reopened.selection))
         #expect(runtime.gameBoyModel == .automatic)
         #expect(runtime.slots.map(\.id) == [1])
         #expect(try Data(contentsOf: legacySlot) == legacyState)
-        try runtime.loadSnapshot(1)
+        try await runtime.loadSnapshot(1)
         try expectGameBoyCanvas(runtime, width: 160, height: 144)
     }
 
     @Test @MainActor
-    func gameBoyModelsShareTheOriginalCartridgeSave() throws {
+    func gameBoyModelsShareTheOriginalCartridgeSave() async throws {
         let folder = try gameBoyModelTestFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let paths = StudioPaths(data: folder)
@@ -89,36 +89,36 @@ extension RuntimeTests {
         let game = try #require(try library.insert([gameBoyModelROM("conways-conquerors.gbc")]))
         let runtime = Runtime(paths: paths)
         runtime.muted = true
-        defer { try? runtime.close() }
+        defer { runtime.terminate() }
 
         try library.setGameBoyModel(.gameBoy, for: game)
-        try runtime.open(#require(library.selection))
+        try await runtime.openInBackground(#require(library.selection))
         #expect(runtime.gameBoyModel == .gameBoy)
         bootConwayMenu(runtime)
         let initial = try conwayLanguageLabel(runtime)
-        try runtime.close()
+        try await runtime.closeInBackground()
 
         try library.setGameBoyModel(.gameBoyColor, for: game)
-        try runtime.open(#require(library.selection))
+        try await runtime.openInBackground(#require(library.selection))
         #expect(runtime.gameBoyModel == .gameBoyColor)
         bootConwayMenu(runtime)
         pressGameBoyModel(.up, on: runtime)
         pressGameBoyModel(.a, on: runtime)
         let exported = folder.appending(path: "Changed language.sav")
-        try runtime.exportSave(to: exported)
+        try await runtime.exportSave(to: exported)
         let changed = try Data(contentsOf: exported)
         #expect(changed.count == 8192)
-        try runtime.close()
+        try await runtime.closeInBackground()
         let battery = paths.gameDirectory(game).appending(path: "Game.sav")
         #expect(try Data(contentsOf: battery) == changed)
 
         try library.setGameBoyModel(.gameBoy, for: game)
         let reopened = Library(paths: paths)
-        try runtime.open(#require(reopened.selection))
+        try await runtime.openInBackground(#require(reopened.selection))
         #expect(runtime.gameBoyModel == .gameBoy)
         bootConwayMenu(runtime)
         #expect(try conwayLanguageLabel(runtime) != initial)
-        try runtime.exportSave(to: exported)
+        try await runtime.exportSave(to: exported)
         #expect(try Data(contentsOf: exported) == changed)
     }
 }

@@ -4,7 +4,7 @@ import Testing
 @testable import HandheldStudio
 
 @Test
-func importsStereoMicrophoneClipAsBoundedMonoPCM() throws {
+func importsStereoMicrophoneClipAsBoundedMonoPCM() async throws {
     let folder = FileManager.default.temporaryDirectory.appending(path: "MicClipTest-\(UUID())")
     try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
     defer { try? FileManager.default.removeItem(at: folder) }
@@ -26,11 +26,11 @@ func importsStereoMicrophoneClipAsBoundedMonoPCM() throws {
         try file.write(from: buffer)
     }
 
-    let samples = try MicrophoneClip.read(source, sampleRate: sampleRate)
+    let samples = try await MicrophoneClip.readInBackground(source, sampleRate: sampleRate)
     #expect(samples.count == Int(sampleRate) * MicrophoneClip.maximumSeconds)
     #expect(samples.prefix(Int(sampleRate)).max() ?? 0 > 1_000)
     #expect(samples.prefix(Int(sampleRate)).min() ?? 0 < -1_000)
-    #expect(throws: StudioError.self) {
-        try MicrophoneClip.read(folder.appending(path: "missing.wav"), sampleRate: sampleRate)
+    await #expect(throws: StudioError.self) {
+        try await MicrophoneClip.readInBackground(folder.appending(path: "missing.wav"), sampleRate: sampleRate)
     }
 }

@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import ModernPlatforms
 import Testing
@@ -56,11 +57,52 @@ func threeDSUpdateStoreRefusesSymlinkedUpdateFolder() throws {
     let store = ThreeDSUpdateStore(sdCard: card, baseTitleID: 0x000400000F57A200)
     let destinationCard = root.appending(path: "player", directoryHint: .isDirectory)
     let destination = ThreeDSUpdateStore(sdCard: destinationCard, baseTitleID: store.baseTitleID)
-    #expect(throws: (any Error).self) { try store.activeVersion() }
-    #expect(throws: (any Error).self) { try store.disable() }
-    #expect(throws: (any Error).self) { try store.synchronizeActiveUpdate(to: destination) }
+    #expect(throws: ThreeDSUpdateStore.Issue.unsafeLayout) { try store.activeVersion() }
+    #expect(throws: ThreeDSUpdateStore.Issue.unsafeLayout) { try store.disable() }
+    #expect(throws: ThreeDSUpdateStore.Issue.unsafeLayout) { try store.synchronizeActiveUpdate(to: destination) }
     #expect(!files.fileExists(atPath: destinationCard.path))
     #expect(try Data(contentsOf: existing) == original)
+}
+
+@Test
+func threeDSUpdateStoreReportsBusyWithoutChangingInstalledContent() throws {
+    let files = FileManager.default
+    let root = files.temporaryDirectory.appending(path: "ThreeDSUpdateLocked-\(UUID())", directoryHint: .isDirectory)
+    defer { try? files.removeItem(at: root) }
+    let card = root.appending(path: "sdmc", directoryHint: .isDirectory)
+    let player = root.appending(path: "player", directoryHint: .isDirectory)
+    let source = ThreeDSUpdateStore(sdCard: card, baseTitleID: 0x000400000F57A200)
+    let destination = ThreeDSUpdateStore(sdCard: player, baseTitleID: source.baseTitleID)
+    let zero = String(repeating: "0", count: 32)
+    let titleRoot = "Nintendo 3DS/\(zero)/\(zero)/title"
+    let updatePath = "\(titleRoot)/0004000e/0f57a200/content/00000000.app"
+    let application = card.appending(path: updatePath)
+    let battery = card.appending(path: "\(titleRoot)/00040000/0f57a200/data/00000001/main")
+    for file in [application, battery] {
+        try files.createDirectory(at: file.deletingLastPathComponent(), withIntermediateDirectories: true)
+    }
+    let contents = Data([0x27, 0xba, 0x17])
+    let save = Data([0x63, 0x01])
+    try contents.write(to: application)
+    try save.write(to: battery)
+
+    let lock = card.appending(path: ".handheld-studio-3ds-updates/0f57a200/.lock")
+    try files.createDirectory(at: lock.deletingLastPathComponent(), withIntermediateDirectories: true)
+    let descriptor = open(lock.path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
+    try #require(descriptor >= 0)
+    defer { close(descriptor) }
+    try #require(flock(descriptor, LOCK_EX | LOCK_NB) == 0)
+
+    #expect(throws: ThreeDSUpdateStore.Issue.busy) { try source.disable() }
+    #expect(throws: ThreeDSUpdateStore.Issue.busy) { try source.synchronizeActiveUpdate(to: destination) }
+    #expect(!files.fileExists(atPath: player.path))
+    #expect(try Data(contentsOf: application) == contents)
+    #expect(try Data(contentsOf: battery) == save)
+
+    try #require(flock(descriptor, LOCK_UN) == 0)
+    #expect(try source.synchronizeActiveUpdate(to: destination) == source.activeVersion())
+    #expect(try Data(contentsOf: player.appending(path: updatePath)) == contents)
+    #expect(try Data(contentsOf: battery) == save)
 }
 
 @Test

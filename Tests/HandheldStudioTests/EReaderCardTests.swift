@@ -27,7 +27,7 @@ struct EReaderCardTests {
     }
 
     @Test @MainActor
-    func rejectsWrongRegionBeforePreparingEitherGameSave() throws {
+    func rejectsWrongRegionBeforePreparingEitherGameSave() async throws {
         let directory = try FileManager.default.url(for: .itemReplacementDirectory, in: .userDomainMask,
                                                      appropriateFor: FileManager.default.temporaryDirectory,
                                                      create: true)
@@ -47,11 +47,12 @@ struct EReaderCardTests {
         }
 
         do {
-            try runtime.open(game, link: CableLinkRequest(opponent: american, firstSave: nil,
-                                                         secondSave: nil, eReader: true))
+            try await runtime.openInBackground(game, link: CableLinkRequest(opponent: american, firstSave: nil,
+                                                                            secondSave: nil, eReader: true))
             Issue.record("An American reader accepted the Japanese cartridge.")
         } catch {
-            #expect(error.localizedDescription == "这款日版宝可梦需要日版 Card e-Reader+ 联机。")
+            #expect(error as? MacLaunchError == .requiresJapaneseEReader)
+            #expect(RuntimeAlerts.message(for: error) == "这款日版宝可梦需要日版 Card e-Reader+ 联机。")
         }
         #expect(runtime.game == nil)
         #expect(!FileManager.default.fileExists(atPath: paths.linkDirectory(.gameBoyAdvance, game, with: american).path))

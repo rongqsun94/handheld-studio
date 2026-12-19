@@ -21,13 +21,46 @@ Tests/build-ds-opengl-fixtures.sh --public-examples
 work="$PWD/.build/ds-opengl-fixtures"
 results="$(mktemp -d "$work/verify.XXXXXX")"
 cores="$PWD/Cores/$(uname -m)"
-xcrun clang -std=c11 -O2 -Wall -Wextra -Werror -DHANDHELD_NATIVE_OPENGL \
-  -ISources/RetroBridge/include Sources/RetroBridge/RetroBridge.c \
-  Sources/RetroBridge/RetroGL.c Tests/ds-opengl-behavior.c -framework OpenGL -o "$results/check"
-"$results/check" "$cores/melondsds_libretro.dylib" "$cores/melondsds_opengl_libretro.dylib" \
+unified="$cores/melondsds_unified_libretro.dylib"
+Scripts/clang-retro-bridge.sh -std=c11 -O2 -Wall -Wextra -Werror -DHANDHELD_NATIVE_OPENGL \
+  Sources/RetroBridge/RetroGL.c \
+  Tests/ds-opengl-behavior.c -framework OpenGL -o "$results/check"
+"$results/check" "$unified" "$unified" \
   "$work/diagnostic.nds" "$results" "$work/colored_polygon.nds" "$work/Simple_Tri.nds"
-HANDHELD_CORES="$cores" python3 Tests/slot2-behavior.py --opengl "$cores/melondsds_opengl_libretro.dylib"
+HANDHELD_CORES="$cores" python3 Tests/slot2-behavior.py --opengl "$unified"
 HANDHELD_CORES="$cores" swift test --filter inputReplayRecreatesHighResolutionDSAfterReopening
 ```
 
-也可将 `cores` 设为签名 App 中的 `Contents/Resources/Cores/arm64`。测试验证三种倍率下的即时存档恢复、原生软件内核和 3× OpenGL 内核相互读档，以及 OpenGL 在首帧之前读档。Slot-2 测试从 DS 读取 GBA 卡带编号，并验证一个电池存档字节的改动会写回，其余数据保持原样。3× 输入回放运行公开的 Quina 示例，用完整画面哈希验证回放最后一帧，并检查退出回放后能恢复原来的画面。 [分辨率测试代码](ds-opengl-behavior.c) · [卡槽测试代码](slot2-behavior.py) · [输入回放测试代码](HandheldStudioTests/InputReplayRuntimeTests.swift) · [Quina v1.0](https://github.com/Coimbrice/quina-ds/releases/tag/v1.0)
+也可将 `cores` 设为签名 App 中的 `Contents/Resources/Cores/arm64`，并向 Slot-2 命令传入 `--stock "$PWD/Cores/arm64/melondsds_libretro.dylib"`。测试验证三种倍率下的即时存档恢复、1× 软件和 3× OpenGL 互读存档，以及 OpenGL 在首帧之前读档。Slot-2 在 1× 软件与 3× OpenGL 下核对卡带编号、SRAM 和 Flash 写回。3× 回放用完整画面哈希验证 Quina 的最后一帧，并检查退出后能恢复原画面。 [分辨率测试代码](ds-opengl-behavior.c) · [卡槽测试代码](slot2-behavior.py) · [输入回放测试代码](HandheldStudioTests/InputReplayRuntimeTests.swift) · [Quina v1.0](https://github.com/Coimbrice/quina-ds/releases/tag/v1.0)
+
+可以用已有的新旧内核验证即时存档双向兼容。脚本在各自的新会话中恢复同一份 Quina 存档，然后比较两路各 42 帧的原始 RGBA 和立体声 PCM。1× 使用 Clock，2× 至 4× 使用 OpenGL。每种倍率都检查默认设置和偏好解释器设置。传入统一内核时，可以让对应版本的两个参数使用同一个 dylib。
+
+```sh
+python3 Scripts/fetch-fixtures.py --fixture quina.nds
+previous=/path/to/previous/Cores/arm64
+candidate=/path/to/candidate/Cores/arm64
+python3 Tests/ds-historical-states.py \
+  --old-clock "$previous/melondsds_clock_libretro.dylib" \
+  --old-opengl "$previous/melondsds_opengl_libretro.dylib" \
+  --new-clock "$candidate/melondsds_clock_libretro.dylib" \
+  --new-opengl "$candidate/melondsds_opengl_libretro.dylib" \
+  --report .build/ds-historical-states.json
+```
+
+如果两个目录都含对应的 `.provenance`，还可用 App 复测旧快存和原始输入回放。用例确认实际选择了各自的 Clock 或 OpenGL 产物，并核对回放前后的完整画面和存档。
+
+```sh
+HANDHELD_DS_PREVIOUS_SPECIALIZED_CORES="$previous" HANDHELD_DS_NEW_SPECIALIZED_CORES="$candidate" \
+  swift test --no-parallel --filter rebuiltSpecializedDSReplaysKeepThePreviousRendererCohorts
+```
+
+## Mac 播放窗口
+
+Mac 上单人运行 DS 2×、3× 和 4× 时，OpenGL 将游戏画面复制到可由 Metal 采样的 IOSurface。OpenGL 完成写入后才交付画面，等待 GPU 或槽位时播放窗口保留上一帧。截图和即时存档按需获取 CPU 图像，录制期间使用 CPU 图像。用 `HANDHELD_METAL_DISPLAY=0` 可以复测 CoreGraphics 路径。 [Apple Metal 的 IOSurface 纹理接口](https://developer.apple.com/documentation/metal/mtldevice/maketexture%28descriptor%3Aiosurface%3Aplane%3A%29)
+
+```sh
+env -u HANDHELD_METAL_DISPLAY HANDHELD_VERIFY_OPENGL_METAL=1 HANDHELD_PERF_REPORT=1 \
+    swift test --no-parallel --filter MacOpenGLMetalRuntimeTests
+```
+
+桌面回归使用真实的播放窗口，核对两个屏幕的像素、暂停截图和回退后的同一帧，并检查普通播放期间的 OpenGL 读回与 CPU 图像拷贝计数。 [窗口测试](HandheldStudioTests/MacOpenGLMetalRuntimeTests.swift)

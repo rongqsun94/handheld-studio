@@ -14,6 +14,6 @@ enum DSSaveImport {
         if DeSmuMESave.recognizes(bytes) {
             return try DeSmuMESave.decode(bytes, expectedSize: expectedSize)
         }
-        throw StudioError("DS 存档格式或大小与当前游戏不匹配。")
+        throw MacCartridgeSaveError.unsupportedDSFormatOrSize
     }
 }

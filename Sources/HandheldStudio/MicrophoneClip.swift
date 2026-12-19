@@ -4,7 +4,17 @@ import Foundation
 enum MicrophoneClip {
     static let maximumSeconds = 10
 
+    static func readInBackground(_ url: URL, sampleRate: UInt32) async throws -> [Int16] {
+        let decode = Task.detached(priority: .userInitiated) { try read(url, sampleRate: sampleRate) }
+        return try await withTaskCancellationHandler {
+            try await decode.value
+        } onCancel: {
+            decode.cancel()
+        }
+    }
+
     static func read(_ url: URL, sampleRate: UInt32) throws -> [Int16] {
+        try Task.checkCancellation()
         let accessing = url.startAccessingSecurityScopedResource()
         defer { if accessing { url.stopAccessingSecurityScopedResource() } }
         let unreadable = StudioError("无法读取麦克风音频文件。")
@@ -39,6 +49,7 @@ enum MicrophoneClip {
         var output: [Int16] = []
         output.reserveCapacity(limit)
         while output.count < limit {
+            try Task.checkCancellation()
             var frames = UInt32(min(chunkFrames, limit - output.count))
             let status = chunk.withUnsafeMutableBufferPointer { samples in
                 var list = AudioBufferList(mNumberBuffers: 1, mBuffers: AudioBuffer(

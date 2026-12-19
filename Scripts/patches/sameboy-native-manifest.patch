@@ -1,0 +1,26 @@
+diff --git a/libretro/Makefile b/libretro/Makefile
+--- a/libretro/Makefile
++++ b/libretro/Makefile
+@@ -348,6 +348,10 @@
+ 
+ include Makefile.common
+ 
++ifeq ($(HANDHELD_STUDIO_MANIFEST),1)
++SOURCES_C += $(CORE_DIR)/libretro/studio_core_manifest.c
++endif
++
+ CFLAGS += -DGB_VERSION=\"$(VERSION)\" -DGB_COPYRIGHT_YEAR=\"$(COPYRIGHT_YEAR)\"
+ 
+ OBJECTS := $(patsubst $(CORE_DIR)/%.c,$(CORE_DIR)/build/obj/%_libretro.c.o,$(SOURCES_C))
+@@ -396,6 +400,11 @@
+ 	$(LD) $(fpic) $(SHARED) $(INCFLAGS) $(LINKOUT)$@ $(OBJECTS) $(LDFLAGS)
+ endif
+ 
++ifeq ($(HANDHELD_STUDIO_MANIFEST),1)
++$(CORE_DIR)/build/obj/libretro/studio_core_manifest_libretro.c.o: \
++    $(CORE_DIR)/libretro/StudioCoreManifest.h $(CORE_DIR)/libretro/StudioCoreAccessoryCapabilities.h
++endif
++
+ $(CORE_DIR)/build/obj/%_libretro.c.o: $(CORE_DIR)/%.c
+ 	-@$(MKDIR) -p $(dir $@)
+ 	$(CC) -c $(OBJOUT)$@ $< $(CFLAGS) $(fpic) -DGB_INTERNAL

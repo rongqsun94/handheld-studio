@@ -84,7 +84,7 @@ public enum SwitchRenderScale: Int, CaseIterable, Codable, Sendable {
     case native = 1, double, triple, quadruple
 }
 
-public enum ModernLaunchError: LocalizedError, Sendable {
+public enum ModernLaunchError: Error, Sendable {
     case fileNotReadable(URL)
     case unsupportedFormat(ModernPlatform)
     case packageRequiresInstallation
@@ -106,57 +106,6 @@ public enum ModernLaunchError: LocalizedError, Sendable {
     case edenPortableGraphics
     case edenUpdateConfigurationInvalid
     case switchUpdateInvalid
-
-    public var errorDescription: String? {
-        switch self {
-        case .fileNotReadable(let url):
-            "无法读取游戏文件「\(url.lastPathComponent)」。"
-        case .unsupportedFormat(let platform):
-            "这个文件不是 \(platform.displayName) 支持的游戏格式。"
-        case .packageRequiresInstallation:
-            "请在 Azahar 中安装 CIA 或 ZCIA 软件包，再从 Azahar 的游戏列表启动。"
-        case .invalidCompressedThreeDSImage:
-            "无法启动压缩的 3DS 游戏。请检查文件是否完整，并确认其中是可执行的卡带或自制游戏。"
-        case .encryptedCompressedThreeDSImage:
-            "当前 Azahar 需要已解密的 3DS 游戏备份。"
-        case .emulatorNotFound(let engine):
-            "请安装 \(engine.name)，或选择对应的 .app 文件。"
-        case .emulatorAlreadyRunning(let engine):
-            "\(engine.name) 已在运行。退出它后可从这里启动另一款游戏。"
-        case .emulatorExited(let engine, let status):
-            "\(engine.name) 启动后立刻退出（代码 \(status)）。请直接打开模拟器检查其提示。"
-        case .switchEngineFailed(let engine, let status, let signaled):
-            if signaled {
-                "\(engine.name) 意外退出（系统信号 \(status)）。"
-            } else {
-                "\(engine.name) 意外退出（退出代码 \(status)）。"
-            }
-        case .azaharCompatibilityMissing:
-            "兼容模式需要 Engines 目录下的 \(AzaharCompatibility.bundleName)。可在游戏的启动方式菜单中切换版本。"
-        case .azaharProfileConflict:
-            "无法为兼容版 Azahar 建立独立资料目录。请检查目录链接及应用旁的便携 user 文件夹。"
-        case .azaharUpdateInProgress:
-            "正在写入 3DS 资料。完成后就可以启动游戏。"
-        case .azaharUpdateEngineRunning:
-            "请退出正在运行的 3DS 游戏和 Azahar，再更改更新。"
-        case .switchSaveTransferInProgress:
-            "Switch 存档正在复制。请等复制完成后启动。"
-        case .switchEngineRunning:
-            "请退出 Eden、Ryubing 和 Switch 联机会话，再复制存档。"
-        case .switchUpdateInProgress:
-            "正在保存 Switch 游戏内容设置。请稍后启动。"
-        case .ryubingUpdateEngineRunning:
-            "请退出 Ryubing，再保存游戏内容设置。"
-        case .edenPortableUpdate:
-            "请在便携版 Eden 的 Add-Ons 中选择更新或 DLC。"
-        case .edenPortableGraphics:
-            "便携版 Eden 使用自己的画质设置。可在游戏的 Eden 属性中修改，或在工作台选择「沿用模拟器」。"
-        case .edenUpdateConfigurationInvalid:
-            "无法为本次 Eden 启动准备游戏内容配置。"
-        case .switchUpdateInvalid:
-            "无法读取这个更新包。请选择含 NCA 的完整 NSP 或 XCI。"
-        }
-    }
 }
 
 public enum ModernLauncher {
@@ -330,6 +279,51 @@ public enum ModernLauncher {
         }
     }
 
+    /// Check the target before the caller retires any running game. The launch claims the engine separately.
+    @MainActor public static func preflightLaunch(
+        _ game: URL, on engine: ModernEngine, using application: URL?,
+        azaharCompatibilityProfile: URL? = nil, azaharVulkanResolution: AzaharVulkanResolution? = nil
+    ) throws -> URL {
+        let startedAccess = game.startAccessingSecurityScopedResource()
+        defer { if startedAccess { game.stopAccessingSecurityScopedResource() } }
+        return try checkedLaunchApplication(for: game, engine: engine, override: application,
+                                            useAzaharCompatibility: azaharCompatibilityProfile != nil,
+                                            changesAzaharResolution: azaharVulkanResolution != nil)
+    }
+
+    @MainActor private static func checkedLaunchApplication(
+        for game: URL, engine: ModernEngine, override application: URL?,
+        useAzaharCompatibility: Bool, changesAzaharResolution: Bool
+    ) throws -> URL {
+        if engine.platform == .nintendoSwitch, let switchProfileWrite { throw switchProfileWrite }
+        if engine == .azahar, azaharUpdateInProgress { throw ModernLaunchError.azaharUpdateInProgress }
+        guard game.isFileURL,
+              (try? game.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
+              FileManager.default.isReadableFile(atPath: game.path) else {
+            throw ModernLaunchError.fileNotReadable(game)
+        }
+
+        let selectedApplication: URL?
+        if engine == .azahar, useAzaharCompatibility {
+            guard let bundled = AzaharCompatibility.application() else { throw ModernLaunchError.azaharCompatibilityMissing }
+            selectedApplication = bundled
+        } else {
+            selectedApplication = installedApplication(for: engine, override: application)
+        }
+        guard let application = selectedApplication, executable(in: application, for: engine) != nil else {
+            throw ModernLaunchError.emulatorNotFound(engine)
+        }
+
+        if engine == .azahar, changesAzaharResolution, azaharIsRunning(using: application) {
+            throw ModernLaunchError.emulatorAlreadyRunning(engine)
+        }
+        if launching.contains(engine) || processes[engine]?.isRunning == true
+            || runningApplication(engine, source: application) != nil {
+            throw ModernLaunchError.emulatorAlreadyRunning(engine)
+        }
+        return application
+    }
+
     @MainActor public static func launch(
         _ game: URL,
         on engine: ModernEngine,
@@ -344,38 +338,14 @@ public enum ModernLauncher {
         switchTitleIDHint: String? = nil,
         onSwitchFailure: (@MainActor (ModernLaunchError) -> Void)? = nil
     ) async throws {
-        if engine.platform == .nintendoSwitch, let switchProfileWrite { throw switchProfileWrite }
-        if engine == .azahar, azaharUpdateInProgress { throw ModernLaunchError.azaharUpdateInProgress }
         let startedAccess = game.startAccessingSecurityScopedResource()
         defer {
             if startedAccess { game.stopAccessingSecurityScopedResource() }
         }
-
-        guard game.isFileURL,
-              (try? game.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
-              FileManager.default.isReadableFile(atPath: game.path) else {
-            throw ModernLaunchError.fileNotReadable(game)
-        }
-
         let compatibilityProfile = engine == .azahar ? azaharCompatibilityProfile : nil
-        let selectedApplication: URL?
-        if compatibilityProfile != nil {
-            guard let bundled = AzaharCompatibility.application() else { throw ModernLaunchError.azaharCompatibilityMissing }
-            selectedApplication = bundled
-        } else {
-            selectedApplication = installedApplication(for: engine, override: application)
-        }
-        guard let application = selectedApplication, executable(in: application, for: engine) != nil else {
-            throw ModernLaunchError.emulatorNotFound(engine)
-        }
-
-        if engine == .azahar, azaharVulkanResolution != nil, azaharIsRunning(using: application) {
-            throw ModernLaunchError.emulatorAlreadyRunning(engine)
-        }
-        if launching.contains(engine) || processes[engine]?.isRunning == true
-            || runningApplication(engine, source: application) != nil {
-            throw ModernLaunchError.emulatorAlreadyRunning(engine)
-        }
+        let application = try checkedLaunchApplication(for: game, engine: engine, override: application,
+                                                       useAzaharCompatibility: compatibilityProfile != nil,
+                                                       changesAzaharResolution: azaharVulkanResolution != nil)
         launching.insert(engine)
         defer { launching.remove(engine) }
 

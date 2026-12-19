@@ -28,24 +28,9 @@ public struct ThreeDSApplicationArchive: Sendable {
 }
 
 public struct ThreeDSUpdateArchive: Sendable {
-    public enum Issue: LocalizedError, Equatable {
+    public enum Issue: String, Error, Equatable, Sendable {
         case invalidArchive, invalidMetadata, notUpdate, notApplication, wrongTitle, encrypted
         case invalidContent, hashMismatch, changedSource, invalidDestination
-
-        public var errorDescription: String? {
-            switch self {
-            case .invalidArchive: "无法读取这个 CIA 文件的结构。"
-            case .invalidMetadata: "CIA 的内容清单缺失、损坏或校验失败。"
-            case .notUpdate: "请选择 3DS 游戏更新 CIA。这个包的 Title ID 对应其他内容。"
-            case .notApplication: "请选择 3DS 游戏本体或试玩版 CIA。这个包的 Title ID 对应其他内容。"
-            case .wrongTitle: "CIA 的 Title ID 与其程序或所选 3DS 游戏不匹配。"
-            case .encrypted: "请选择已完整解密的 3DS CIA。"
-            case .invalidContent: "CIA 中缺少可用的程序，或内容范围无效。"
-            case .hashMismatch: "CIA 内容的 SHA-256 校验失败。请检查备份文件。"
-            case .changedSource: "CIA 文件在检查后发生变化。请重新选择。"
-            case .invalidDestination: "无法写入 CIA 的暂存位置。请检查目录和目标文件。"
-            }
-        }
     }
 
     public let url: URL

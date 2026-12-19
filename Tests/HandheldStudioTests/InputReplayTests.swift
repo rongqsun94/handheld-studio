@@ -3,6 +3,18 @@ import Foundation
 import Testing
 @testable import HandheldStudio
 
+@Test func replayAlertsDistinguishFileAndSessionFailures() {
+    let malformed: any Error = InputReplay.Issue.malformed
+    let incompatible: any Error = InputReplaySessionIssue.incompatibleRecording
+    let recovery: any Error = InputReplaySessionIssue.cannotRecoverProgress
+
+    #expect(RuntimeAlerts.message(for: malformed) == "输入回放文件格式无效。")
+    #expect(RuntimeAlerts.message(for: incompatible) == "此回放需要相同的游戏文件、内核版本和运行设置。")
+    #expect(RuntimeAlerts.message(for: recovery).contains("已保留开始回放前的游戏内存档。"))
+    let systemFailure: any Error = POSIXError(.ENOENT)
+    #expect(RuntimeAlerts.message(for: systemFailure) == systemFailure.localizedDescription)
+}
+
 @Test func inputReplayRoundTripsCompressedRunsAndFrameDigest() throws {
     let folder = try makeReplayTestFolder()
     defer { try? FileManager.default.removeItem(at: folder) }

@@ -1,0 +1,13 @@
+diff --git a/src/platform/libretro/libretro.c b/src/platform/libretro/libretro.c
+--- a/src/platform/libretro/libretro.c
++++ b/src/platform/libretro/libretro.c
+@@ -1346,8 +1346,6 @@
+ #else
+ 	info->valid_extensions = "gba";
+ #endif
+-	static char studioVersion[128];
+-	snprintf(studioVersion, sizeof(studioVersion), "%s+ereader1+cheat-reset1", projectVersion);
+-	info->library_version = studioVersion;
++	info->library_version = projectVersion;
+ 	info->library_name = projectName;
+ 	info->block_extract = false;

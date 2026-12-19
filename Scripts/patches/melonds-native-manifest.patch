@@ -1,0 +1,14 @@
+diff --git a/src/libretro/CMakeLists.txt b/src/libretro/CMakeLists.txt
+--- a/src/libretro/CMakeLists.txt
++++ b/src/libretro/CMakeLists.txt
+@@ -133,6 +133,10 @@ add_library(melondsds_libretro ${LIBRARY_TYPE}
+     ../pntr/pntr.c
+ )
+
++if (HANDHELD_STUDIO_CORE_MANIFEST_SOURCE)
++    target_sources(melondsds_libretro PRIVATE "${HANDHELD_STUDIO_CORE_MANIFEST_SOURCE}")
++endif ()
++
+ target_include_directories(melondsds_libretro SYSTEM PUBLIC
+     fmt::fmt
+     "${libretro-common_SOURCE_DIR}/include"

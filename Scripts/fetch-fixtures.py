@@ -99,10 +99,15 @@ def fetch(fixture: Fixture, directory: Path) -> None:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=Path(__file__).resolve().parents[1] / ".build" / "fixtures")
-    output = parser.parse_args().output
+    parser.add_argument("--fixture", action="append", choices=[fixture.name for fixture in FIXTURES],
+                        help="Fetch only this fixture. Repeat to select multiple fixtures.")
+    options = parser.parse_args()
+    output = options.output
     output.mkdir(parents=True, exist_ok=True)
 
     for fixture in FIXTURES:
+        if options.fixture and fixture.name not in options.fixture:
+            continue
         try:
             fetch(fixture, output)
         except (URLError, OSError, ValueError, BadZipFile, KeyError) as error:

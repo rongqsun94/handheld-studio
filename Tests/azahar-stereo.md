@@ -17,14 +17,14 @@
 ```sh
 ./Tests/build-azahar-stereo-fixture.sh --public-example
 work="$PWD/.build/azahar-stereo-fixture"
-core="$PWD/dist/Handheld Studio.app/Contents/Resources/Cores/$(uname -m)/azahar_states_libretro.dylib"
+core="$PWD/dist/Handheld Studio.app/Contents/Resources/Cores/$(uname -m)/azahar_vulkan_libretro.dylib"
 profile="$(mktemp -d "$work/proof.XXXXXX")"
 mkdir -p "$profile/system" "$profile/saves" "$profile/frames"
-xcrun clang -std=c11 -Wall -Wextra -Werror -O2 -ISources/RetroBridge/include \
-  Sources/RetroBridge/RetroBridge.c Tests/azahar-stereo-behavior.c -o "$work/check-stereo"
+Scripts/clang-retro-bridge.sh -std=c11 -Wall -Wextra -Werror -O2 \
+  Tests/azahar-stereo-behavior.c -o "$work/check-stereo"
 "$work/check-stereo" "$core" "$work/stereo.3dsx" "$profile/system" "$profile/saves" "$profile/frames"
-xcrun clang -std=c11 -Wall -Wextra -Werror -O2 -ISources/RetroBridge/include \
-  Sources/RetroBridge/RetroBridge.c Tests/azahar-stereo-public.c -o "$work/check-stereo-example"
+Scripts/clang-retro-bridge.sh -std=c11 -Wall -Wextra -Werror -O2 \
+  Tests/azahar-stereo-public.c -o "$work/check-stereo-example"
 "$work/check-stereo-example" "$core" "$work/stereoscopic_2d.3dsx" "$profile/system" "$profile/saves"
 ```
 

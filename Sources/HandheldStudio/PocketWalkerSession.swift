@@ -3,7 +3,7 @@ import Darwin
 import ROMCatalog
 import SwiftUI
 
-struct PocketWalkerImages {
+struct PocketWalkerImages: Sendable {
     let directory: URL
     var firmware: URL { directory.appending(path: "Firmware.bin") }
     var eeprom: URL { directory.appending(path: "EEPROM.bin") }
@@ -54,7 +54,7 @@ struct PocketWalkerConnection {
         return Self(directory: URL(fileURLWithPath: path, isDirectory: true))
     }
 
-    func withCartridge<T>(_ start: () -> T) throws -> T {
+    func withCartridge<T>(_ start: () throws -> T) throws -> T {
         let variables = [("HANDHELD_DS_IR_LOCAL", cartridge.path), ("HANDHELD_DS_IR_PEER", accessory.path)]
         let previous = variables.map { (key, _) in (key, getenv(key).map { String(cString: $0) }) }
         defer {
@@ -66,7 +66,7 @@ struct PocketWalkerConnection {
         for (key, value) in variables {
             guard setenv(key, value, 1) == 0 else { throw StudioError("无法配置 Pokéwalker 红外通道。") }
         }
-        return start()
+        return try start()
     }
 
     var cartridgeReady: Bool { Self.isSocket(cartridge) }
@@ -95,13 +95,13 @@ final class PocketWalkerSession: ObservableObject {
     private var profileAccess: SaveProfileAccess?
     private var stopping = false
 
-    static func supports(_ game: Game) -> Bool {
+    nonisolated static func supports(_ game: Game) -> Bool {
         guard game.platform == .ds, let code = ROMInspection.inspect(game.url)?.identity,
               code.kind == .cartCode else { return false }
         return code.value.hasPrefix("IPK") || code.value.hasPrefix("IPG")
     }
 
-    static var helper: URL? {
+    nonisolated static var helper: URL? {
         let tool = Bundle.main.bundleURL.appending(path: "Contents/Helpers/pocketwalker-host")
         return FileManager.default.isExecutableFile(atPath: tool.path) ? tool : nil
     }

@@ -185,10 +185,9 @@ def make_rom(path, code, profile):
 
 
 def bridge_at(work):
-    source = ROOT / "Sources" / "RetroBridge"
     library = work / "bridge.dylib"
-    subprocess.run(["xcrun", "clang", "-std=c11", "-dynamiclib", "-O2", "-Wall", "-Wextra", "-Werror",
-                    "-I", source / "include", source / "RetroBridge.c", "-o", library], check=True)
+    subprocess.run([ROOT / "Scripts/clang-retro-bridge.sh", "-std=c11", "-dynamiclib", "-O2", "-Wall", "-Wextra", "-Werror",
+                    "-o", library], check=True)
     bridge = C.CDLL(str(library))
     pointer = C.c_void_p
     memory = [pointer, C.c_uint, pointer, C.c_size_t]

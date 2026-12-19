@@ -5,18 +5,8 @@ import Foundation
 /// Restores the cartridge or package that the Switch engines can read. NCZ restores
 /// each original NCA byte. A repacked XCZ can have a different outer card layout.
 public enum SwitchCompressedArchive {
-    public enum Issue: LocalizedError, Equatable {
+    public enum Issue: Error, Equatable {
         case unsupportedFormat, invalidLayout, exceedsLimit, sourceChanged, destinationExists
-
-        public var errorDescription: String? {
-            switch self {
-            case .unsupportedFormat: "请选择 NSZ 或 XCZ，并输出为对应的 NSP 或 XCI。"
-            case .invalidLayout: "压缩备份的文件目录或卡带分区无效。"
-            case .exceedsLimit: "解包后的 Switch 备份超出可用大小。"
-            case .sourceChanged: "读取期间 Switch 压缩备份发生变化。"
-            case .destinationExists: "解包目标已存在。"
-            }
-        }
     }
 
     /// Builds a bounded plan before creating the output, which must not already exist.

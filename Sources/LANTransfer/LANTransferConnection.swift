@@ -12,6 +12,7 @@ final class LANTransferConnection: @unchecked Sendable {
     private let queue: DispatchQueue
     private let host: String
     private let token: String
+    private let localization: LANTransferPage.Localization
     private let importFile: LANTransferServer.ImportFile
     private let onClose: () -> Void
     private let timeout: DispatchSourceTimer
@@ -25,12 +26,14 @@ final class LANTransferConnection: @unchecked Sendable {
 
     init(
         connection: NWConnection, queue: DispatchQueue, host: String, token: String,
-        importFile: @escaping LANTransferServer.ImportFile, onClose: @escaping () -> Void
+        localization: LANTransferPage.Localization, importFile: @escaping LANTransferServer.ImportFile,
+        onClose: @escaping () -> Void
     ) {
         self.connection = connection
         self.queue = queue
         self.host = host
         self.token = token
+        self.localization = localization
         self.importFile = importFile
         self.onClose = onClose
         timeout = DispatchSource.makeTimerSource(queue: queue)
@@ -86,7 +89,7 @@ final class LANTransferConnection: @unchecked Sendable {
                 } else {
                     self.receive()
                 }
-            } catch let error as UploadHTTPError {
+            } catch let error as LANTransferUploadError {
                 self.respond(error)
             } catch {
                 self.respond(.storage)
@@ -97,20 +100,20 @@ final class LANTransferConnection: @unchecked Sendable {
     private func readHeaders(_ data: Data) throws {
         headers.append(data)
         guard let separator = headers.range(of: Self.separator) else {
-            if headers.count > Self.headerLimit { throw UploadHTTPError.headersTooLarge }
+            if headers.count > Self.headerLimit { throw LANTransferUploadError.headersTooLarge }
             return
         }
         guard separator.lowerBound <= Self.headerLimit,
               let text = String(data: headers[..<separator.lowerBound], encoding: .utf8) else {
-            throw UploadHTTPError.badRequest
+            throw LANTransferUploadError.badRequest
         }
         let request = try UploadRequest(text)
-        guard request.headers["host"] == host else { throw UploadHTTPError.badRequest }
+        guard request.headers["host"] == host else { throw LANTransferUploadError.badRequest }
         switch (request.method, request.path) {
         case ("GET", "/"):
             let nonce = UUID().uuidString
             send(
-                status: "200 OK", body: Data(LANTransferPage.html(nonce: nonce).utf8),
+                status: "200 OK", body: Data(LANTransferPage.html(nonce: nonce, localization: localization).utf8),
                 contentType: "text/html; charset=utf-8",
                 extraHeaders: [
                     "Content-Security-Policy: default-src 'none'; script-src 'nonce-\(nonce)'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
@@ -121,26 +124,26 @@ final class LANTransferConnection: @unchecked Sendable {
             headers.removeAll()
             try startUpload(request, body: body)
         default:
-            throw UploadHTTPError.notFound
+            throw LANTransferUploadError.notFound
         }
     }
 
     private func startUpload(_ request: UploadRequest, body: Data) throws {
-        guard request.headers["x-handheld-token"] == token else { throw UploadHTTPError.forbidden }
+        guard request.headers["x-handheld-token"] == token else { throw LANTransferUploadError.forbidden }
         guard request.headers["content-type"] == "application/octet-stream",
               let encodedName = request.headers["x-handheld-filename"],
               let name = encodedName.removingPercentEncoding, name.utf8.count <= 200,
               !name.hasPrefix("."), !name.contains("/"), !name.contains("\\"),
               !name.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains),
               Self.extensions.contains((name as NSString).pathExtension.lowercased()) else {
-            throw UploadHTTPError.unsupported
+            throw LANTransferUploadError.unsupported
         }
         guard let lengthHeader = request.headers["content-length"], !lengthHeader.isEmpty,
               lengthHeader.utf8.allSatisfy({ (48...57).contains($0) }),
-              let length = Int(lengthHeader), length > 0 else { throw UploadHTTPError.badRequest }
-        guard length <= Self.fileLimit else { throw UploadHTTPError.fileTooLarge }
+              let length = Int(lengthHeader), length > 0 else { throw LANTransferUploadError.badRequest }
+        guard length <= Self.fileLimit else { throw LANTransferUploadError.fileTooLarge }
         if let expect = request.headers["expect"] {
-            guard expect.lowercased() == "100-continue" else { throw UploadHTTPError.expectation }
+            guard expect.lowercased() == "100-continue" else { throw LANTransferUploadError.expectation }
         }
 
         let file = try TemporaryUpload(filename: name)
@@ -155,7 +158,7 @@ final class LANTransferConnection: @unchecked Sendable {
     }
 
     private func writeBody(_ data: Data) throws {
-        guard let handle, let upload, data.count <= remaining else { throw UploadHTTPError.badRequest }
+        guard let handle, let upload, data.count <= remaining else { throw LANTransferUploadError.badRequest }
         try handle.write(contentsOf: data)
         remaining -= data.count
         timeout.schedule(deadline: .now() + 30)
@@ -178,12 +181,11 @@ final class LANTransferConnection: @unchecked Sendable {
         }
     }
 
-    private func respond(_ error: UploadHTTPError) {
+    private func respond(_ error: LANTransferUploadError) {
         try? handle?.close()
         handle = nil
         upload = nil
-        let body = (try? JSONEncoder().encode(["error": error.message])) ?? Data()
-        send(status: error.status, body: body)
+        send(status: error.status, body: localization.errorBody(for: error))
     }
 
     private func send(
@@ -218,25 +220,25 @@ private struct UploadRequest {
 
     init(_ text: String) throws {
         let lines = text.components(separatedBy: "\r\n")
-        guard let first = lines.first else { throw UploadHTTPError.badRequest }
+        guard let first = lines.first else { throw LANTransferUploadError.badRequest }
         let parts = first.split(separator: " ", omittingEmptySubsequences: false)
-        guard parts.count == 3, parts[2] == "HTTP/1.1" else { throw UploadHTTPError.badRequest }
+        guard parts.count == 3, parts[2] == "HTTP/1.1" else { throw LANTransferUploadError.badRequest }
         method = String(parts[0])
         path = String(parts[1])
 
         var fields: [String: String] = [:]
         for line in lines.dropFirst() {
-            guard let colon = line.firstIndex(of: ":") else { throw UploadHTTPError.badRequest }
+            guard let colon = line.firstIndex(of: ":") else { throw LANTransferUploadError.badRequest }
             let name = String(line[..<colon]).lowercased()
             guard !name.isEmpty, name.utf8.allSatisfy({
                 (97...122).contains($0) || (48...57).contains($0) || $0 == 45
-            }), fields[name] == nil else { throw UploadHTTPError.badRequest }
+            }), fields[name] == nil else { throw LANTransferUploadError.badRequest }
             let value = line[line.index(after: colon)...].trimmingCharacters(in: .whitespaces)
             guard !value.unicodeScalars.contains(where: { $0.value < 32 && $0.value != 9 || $0.value == 127 })
-            else { throw UploadHTTPError.badRequest }
+            else { throw LANTransferUploadError.badRequest }
             fields[name] = value
         }
-        guard fields["transfer-encoding"] == nil else { throw UploadHTTPError.badRequest }
+        guard fields["transfer-encoding"] == nil else { throw LANTransferUploadError.badRequest }
         headers = fields
     }
 }
@@ -252,7 +254,7 @@ private final class TemporaryUpload: Sendable {
         try fileManager.createDirectory(at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
         guard fileManager.createFile(atPath: url.path, contents: nil, attributes: [.posixPermissions: 0o600]) else {
             try? fileManager.removeItem(at: folder)
-            throw UploadHTTPError.storage
+            throw LANTransferUploadError.storage
         }
     }
 
@@ -261,7 +263,7 @@ private final class TemporaryUpload: Sendable {
     }
 }
 
-private enum UploadHTTPError: Error {
+public enum LANTransferUploadError: Error, Sendable {
     case badRequest, headersTooLarge, notFound, forbidden, unsupported, fileTooLarge, expectation, storage, importFailed
 
     var status: String {
@@ -278,17 +280,4 @@ private enum UploadHTTPError: Error {
         }
     }
 
-    var message: String {
-        switch self {
-        case .badRequest: "上传请求无效。"
-        case .headersTooLarge: "上传信息过长。"
-        case .notFound: "页面不存在。"
-        case .forbidden: "上传链接无效。请在 App 中复制完整链接。"
-        case .unsupported: "请选择 GB、GBC、GBA 或 NDS 游戏文件。"
-        case .fileTooLarge: "单个文件最大 512 MB。"
-        case .expectation: "浏览器的上传请求不受支持。"
-        case .storage: "无法写入文件，请检查设备的可用空间。"
-        case .importFailed: "App 无法导入此游戏。请确认文件完整，且属于受支持的平台。"
-        }
-    }
 }

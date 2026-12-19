@@ -4,12 +4,16 @@
 
 #define VK_NO_PROTOTYPES
 #include "vendor/libretro_vulkan.h"
+#include <IOSurface/IOSurface.h>
 
 #include <dlfcn.h>
+#include <inttypes.h>
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 /* The frontend only needs Vulkan 1.1 structures. The two portability extensions
  * were standardized after the pinned headers and do not add any structs here. */
@@ -17,7 +21,82 @@ static const char portabilityEnumeration[] = "VK_KHR_portability_enumeration";
 static const char portabilitySubset[] = "VK_KHR_portability_subset";
 static const VkInstanceCreateFlags enumeratePortability = 0x00000001u;
 
-enum { frameSyncCapacity = 16 };
+/* ABI subset of VK_EXT_metal_objects, which postdates the pinned Vulkan headers. */
+static const char metalObjects[] = "VK_EXT_metal_objects";
+enum {
+    frameSyncCapacity = 16, metalSlotCount = 3,
+    vulkan12Features = 51,
+    exportMetalObjectCreate = 1000311000, exportMetalObjects = 1000311001,
+    exportMetalTexture = 1000311006, exportMetalSurface = 1000311008,
+    exportMetalEvent = 1000311010,
+    metalTextureBit = 0x8, metalSurfaceBit = 0x10, metalEventBit = 0x20
+};
+
+typedef struct { VkStructureType sType; const void *pNext; uint32_t kind; } MetalExport;
+typedef struct { VkStructureType sType; const void *pNext; } MetalObjects;
+typedef struct {
+    VkStructureType sType; const void *pNext; VkImage image; VkImageView view;
+    VkBufferView buffer; VkImageAspectFlagBits plane; void *texture;
+} MetalTexture;
+typedef struct { VkStructureType sType; const void *pNext; VkImage image; IOSurfaceRef surface; } MetalSurface;
+typedef struct { VkStructureType sType; const void *pNext; VkSemaphore semaphore; VkEvent event; void *shared; } MetalEvent;
+typedef void (VKAPI_PTR *PFN_ExportMetalObjects)(VkDevice device, MetalObjects *objects);
+
+/* A lease contains only native objects. It can outlive the originating Vulkan device. */
+typedef struct {
+    atomic_uint references;
+    void *texture;
+    void *event;
+    IOSurfaceRef surface;
+    void (*releaseObject)(void *);
+    void (*releaseSurface)(CFTypeRef);
+} MetalLease;
+
+typedef struct {
+    MetalLease *lease;
+    VkImage image;
+    VkDeviceMemory memory;
+    VkSemaphore ready;
+    VkFormat format;
+    uint64_t readyValue;
+    unsigned width;
+    unsigned height;
+    bool bottomLeftOrigin;
+} MetalSlot;
+
+enum FenceWaitSite {
+    FenceWaitCoreSync,
+    FenceWaitNextFrame,
+    FenceWaitRasterReadback,
+    FenceWaitSharedReadback,
+    FenceWaitSiteCount,
+};
+
+enum FrameLockSite {
+    FrameLockSetImage,
+    FrameLockSetCommands,
+    FrameLockCoreSync,
+    FrameLockSetSignal,
+    FrameLockSubmit,
+    FrameLockAcquire,
+    FrameLockReadLatest,
+    FrameLockReadRetained,
+    FrameLockSiteCount,
+};
+
+struct WaitDuration {
+    uint64_t calls;
+    uint64_t totalNanoseconds;
+    uint64_t maxNanoseconds;
+    uint64_t longerThanFrame;
+};
+
+struct VulkanWaitMetrics {
+    struct WaitDuration duration;
+    uint64_t failures;
+    uint64_t timeouts;
+    uint64_t deviceLost;
+};
 
 struct RBVK {
     void *library;
@@ -37,11 +116,32 @@ struct RBVK {
     VkCommandBuffer command;
     VkFence fence;
     bool submitted;
+    bool reportWaitMetrics;
+    struct VulkanWaitMetrics fenceWaits[FenceWaitSiteCount];
+    struct WaitDuration frameLockWaits[FrameLockSiteCount];
+    struct VulkanWaitMetrics deviceIdleWait;
     VkBuffer staging;
     VkDeviceMemory stagingMemory;
     unsigned char *mapped;
     size_t capacity;
     bool coherent;
+
+    bool metalRequested;
+    bool metalSupported;
+    bool metalDelivery;
+    PFN_ExportMetalObjects exportObjects;
+    void *surfaceLibrary;
+    void *(*retainObject)(void *);
+    void (*releaseObject)(void *);
+    CFTypeRef (*retainSurface)(CFTypeRef);
+    void (*releaseSurface)(CFTypeRef);
+    __typeof__(&IOSurfaceLock) lockSurface;
+    __typeof__(&IOSurfaceUnlock) unlockSurface;
+    __typeof__(&IOSurfaceGetBaseAddress) surfaceAddress;
+    __typeof__(&IOSurfaceGetBytesPerRow) surfaceStride;
+    __typeof__(&IOSurfaceGetAllocSize) surfaceSize;
+    MetalSlot metalSlots[metalSlotCount];
+    MetalSlot *latestMetal;
 
     struct retro_vulkan_image image;
     uint32_t imageFamily;
@@ -153,26 +253,87 @@ static int device_has_portability_subset(RBVK *vk, VkPhysicalDevice gpu) {
 static VkDevice create_device(VkPhysicalDevice gpu, void *opaque, const VkDeviceCreateInfo *requested) {
     RBVK *vk = opaque;
     VkDeviceCreateInfo options = *requested;
-    const int portability = device_has_portability_subset(vk, gpu);
-    if (portability < 0) return VK_NULL_HANDLE;
-    const char **extensions = NULL;
-    if (portability && !has_name(options.ppEnabledExtensionNames, options.enabledExtensionCount, portabilitySubset)) {
-        const uint32_t count = options.enabledExtensionCount;
-        extensions = calloc((size_t)count + 1, sizeof(*extensions));
-        if (!extensions) {
-            failed(vk, "Could not allocate Vulkan device options.");
-            return VK_NULL_HANDLE;
-        }
-        for (uint32_t index = 0; index < count; ++index) extensions[index] = options.ppEnabledExtensionNames[index];
-        extensions[count] = portabilitySubset;
-        options.enabledExtensionCount += 1;
-        options.ppEnabledExtensionNames = extensions;
+    PFN_vkEnumerateDeviceExtensionProperties enumerate = INSTANCE(vk, vkEnumerateDeviceExtensionProperties);
+    uint32_t availableCount = 0;
+    if (!checked(vk, enumerate(gpu, NULL, &availableCount, NULL), "Listing Vulkan device extensions")) return VK_NULL_HANDLE;
+    VkExtensionProperties *available = calloc(availableCount ? availableCount : 1, sizeof(*available));
+    const char **extensions = calloc((size_t)options.enabledExtensionCount + 3, sizeof(*extensions));
+    if (!available || !extensions) {
+        free(available);
+        free(extensions);
+        failed(vk, "Could not allocate Vulkan device options.");
+        return VK_NULL_HANDLE;
     }
+    if (!checked(vk, enumerate(gpu, NULL, &availableCount, available), "Reading Vulkan device extensions")) {
+        free(available);
+        free(extensions);
+        return VK_NULL_HANDLE;
+    }
+    uint32_t count = options.enabledExtensionCount;
+    for (uint32_t index = 0; index < count; ++index) extensions[index] = options.ppEnabledExtensionNames[index];
+    if (has_extension(available, availableCount, portabilitySubset) &&
+        !has_name(extensions, count, portabilitySubset)) extensions[count++] = portabilitySubset;
+    const uint32_t normalCount = count;
+    const char *timelineName = VK_KHR_TIMELINE_SEMAPHORE_EXTENSION_NAME;
+    bool interop = vk->metalRequested && has_extension(available, availableCount, metalObjects) &&
+        has_extension(available, availableCount, timelineName);
+    free(available);
+
+    VkPhysicalDeviceTimelineSemaphoreFeaturesKHR timeline = {
+        .sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_TIMELINE_SEMAPHORE_FEATURES_KHR};
+    const VkBaseInStructure *feature = requested->pNext;
+    while (interop && feature) {
+        /* Avoid inserting duplicate or conflicting feature structs for future cores. */
+        if (feature->sType == timeline.sType || feature->sType == (VkStructureType)vulkan12Features) interop = false;
+        feature = feature->pNext;
+    }
+    if (interop) {
+        PFN_vkGetPhysicalDeviceFeatures2 getFeatures = INSTANCE(vk, vkGetPhysicalDeviceFeatures2);
+        VkPhysicalDeviceFeatures2 queried = {.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, .pNext = &timeline};
+        if (getFeatures) getFeatures(gpu, &queried);
+        interop = timeline.timelineSemaphore;
+    }
+    if (interop) {
+        if (!has_name(extensions, count, metalObjects)) extensions[count++] = metalObjects;
+        if (!has_name(extensions, count, timelineName)) extensions[count++] = timelineName;
+        timeline.pNext = (void *)requested->pNext;
+        options.pNext = &timeline;
+    }
+    options.enabledExtensionCount = count;
+    options.ppEnabledExtensionNames = extensions;
     VkDevice device = VK_NULL_HANDLE;
-    const bool success = checked(vk, INSTANCE(vk, vkCreateDevice)(gpu, &options, NULL, &device),
-                                 "Creating the Vulkan device");
+    PFN_vkCreateDevice create = INSTANCE(vk, vkCreateDevice);
+    VkResult result = create(gpu, &options, NULL, &device);
+    if (result != VK_SUCCESS && interop) {
+        interop = false;
+        options.enabledExtensionCount = normalCount;
+        options.pNext = requested->pNext;
+        result = create(gpu, &options, NULL, &device);
+    }
+    const bool success = checked(vk, result, "Creating the Vulkan device");
+    vk->metalSupported = success && interop;
     free(extensions);
     return success ? device : VK_NULL_HANDLE;
+}
+
+/* Negotiation v1 calls vkCreateDevice through the supplied resolver. Azahar requests
+ * features in its pNext chain, so the v1 required-extension list alone is insufficient. */
+static _Thread_local RBVK *negotiatingLegacyDevice;
+
+static VKAPI_ATTR VkResult VKAPI_CALL create_legacy_device(VkPhysicalDevice gpu, const VkDeviceCreateInfo *requested,
+                                                          const VkAllocationCallbacks *allocator, VkDevice *device) {
+    RBVK *vk = negotiatingLegacyDevice;
+    if (!vk) return VK_ERROR_INITIALIZATION_FAILED;
+    if (allocator) return INSTANCE(vk, vkCreateDevice)(gpu, requested, allocator, device);
+    *device = create_device(gpu, vk, requested);
+    return *device ? VK_SUCCESS : VK_ERROR_INITIALIZATION_FAILED;
+}
+
+static VKAPI_ATTR PFN_vkVoidFunction VKAPI_CALL legacy_device_proc(VkInstance instance, const char *name) {
+    RBVK *vk = negotiatingLegacyDevice;
+    if (!vk) return NULL;
+    if (strcmp(name, "vkCreateDevice") == 0) return (PFN_vkVoidFunction)create_legacy_device;
+    return vk->instanceProc(instance, name);
 }
 
 static bool default_device(RBVK *vk, VkPhysicalDevice gpu) {
@@ -203,10 +364,26 @@ static bool default_device(RBVK *vk, VkPhysicalDevice gpu) {
     return true;
 }
 
+static void record_wait_duration(struct WaitDuration *duration, uint64_t start) {
+    const uint64_t elapsed = clock_gettime_nsec_np(CLOCK_UPTIME_RAW) - start;
+    ++duration->calls;
+    duration->totalNanoseconds += elapsed;
+    if (elapsed > duration->maxNanoseconds) duration->maxNanoseconds = elapsed;
+    if (elapsed >= UINT64_C(16666667)) ++duration->longerThanFrame;
+}
+
+static void lock_frame(RBVK *vk, enum FrameLockSite site) {
+    const bool measure = vk->reportWaitMetrics;
+    const uint64_t start = measure ? clock_gettime_nsec_np(CLOCK_UPTIME_RAW) : 0;
+    const int result = pthread_mutex_lock(&vk->frameLock);
+    /* Updating after acquisition keeps the counters protected by frameLock too. */
+    if (measure && result == 0) record_wait_duration(&vk->frameLockWaits[site], start);
+}
+
 static void set_image(void *handle, const struct retro_vulkan_image *image,
                       uint32_t count, const VkSemaphore *semaphores, uint32_t family) {
     RBVK *vk = handle;
-    pthread_mutex_lock(&vk->frameLock);
+    lock_frame(vk, FrameLockSetImage);
     vk->validImage = image && image->create_info.image;
     vk->malformedFrame |= count > frameSyncCapacity || (count && !semaphores);
     if (vk->validImage) {
@@ -223,25 +400,75 @@ static uint32_t get_sync_index_mask(void *handle) { (void)handle; return 1; }
 
 static void set_command_buffers(void *handle, uint32_t count, const VkCommandBuffer *commands) {
     RBVK *vk = handle;
-    pthread_mutex_lock(&vk->frameLock);
+    lock_frame(vk, FrameLockSetCommands);
     vk->malformedFrame |= count > frameSyncCapacity || (count && !commands);
     vk->incomingCount = vk->malformedFrame ? 0 : count;
     if (vk->incomingCount) memcpy(vk->incomingCommands, commands, count * sizeof(*commands));
     pthread_mutex_unlock(&vk->frameLock);
 }
 
-static bool finish_copy(RBVK *vk) {
+static void record_vulkan_wait(struct VulkanWaitMetrics *metrics, uint64_t start, VkResult result) {
+    record_wait_duration(&metrics->duration, start);
+    if (result != VK_SUCCESS) ++metrics->failures;
+    if (result == VK_TIMEOUT) ++metrics->timeouts;
+    if (result == VK_ERROR_DEVICE_LOST) ++metrics->deviceLost;
+}
+
+static void report_vulkan_wait(const char *category, const char *site, const struct VulkanWaitMetrics *metrics) {
+    const struct WaitDuration *duration = &metrics->duration;
+    fprintf(stderr, "Handheld Studio Vulkan %s: %s calls=%" PRIu64 " total_ns=%" PRIu64
+            " max_ns=%" PRIu64 " over_60hz_frame=%" PRIu64 " failures=%" PRIu64
+            " timeouts=%" PRIu64 " device_lost=%" PRIu64 "\n", category, site, duration->calls,
+            duration->totalNanoseconds, duration->maxNanoseconds, duration->longerThanFrame,
+            metrics->failures, metrics->timeouts, metrics->deviceLost);
+}
+
+static void report_wait_metrics(const RBVK *vk) {
+    static const char *const fenceSites[FenceWaitSiteCount] = {
+        [FenceWaitCoreSync] = "core_sync",
+        [FenceWaitNextFrame] = "next_frame",
+        [FenceWaitRasterReadback] = "raster_readback",
+        [FenceWaitSharedReadback] = "shared_readback",
+    };
+    for (size_t site = 0; site < FenceWaitSiteCount; ++site) {
+        report_vulkan_wait("fence wait", fenceSites[site], &vk->fenceWaits[site]);
+    }
+    static const char *const lockSites[FrameLockSiteCount] = {
+        [FrameLockSetImage] = "set_image",
+        [FrameLockSetCommands] = "set_command_buffers",
+        [FrameLockCoreSync] = "core_sync",
+        [FrameLockSetSignal] = "set_signal_semaphore",
+        [FrameLockSubmit] = "submit_frame",
+        [FrameLockAcquire] = "acquire_metal_frame",
+        [FrameLockReadLatest] = "read_metal_frame",
+        [FrameLockReadRetained] = "read_retained_metal_frame",
+    };
+    for (size_t site = 0; site < FrameLockSiteCount; ++site) {
+        const struct WaitDuration *duration = &vk->frameLockWaits[site];
+        fprintf(stderr, "Handheld Studio Vulkan frame lock: %s calls=%" PRIu64 " total_ns=%" PRIu64
+                " max_ns=%" PRIu64 " over_60hz_frame=%" PRIu64 "\n", lockSites[site], duration->calls,
+                duration->totalNanoseconds, duration->maxNanoseconds, duration->longerThanFrame);
+    }
+    report_vulkan_wait("device idle wait", "teardown", &vk->deviceIdleWait);
+}
+
+/* All callers hold frameLock. A failed wait leaves the copy in flight. */
+static bool finish_copy(RBVK *vk, enum FenceWaitSite site) {
     if (!vk->submitted) return true;
-    if (!checked(vk, DEVICE(vk, vkWaitForFences)(vk->device.device, 1, &vk->fence, VK_TRUE, UINT64_MAX),
-                 "Waiting for the Vulkan frame")) return false;
+    PFN_vkWaitForFences wait = DEVICE(vk, vkWaitForFences);
+    const bool measure = vk->reportWaitMetrics;
+    const uint64_t start = measure ? clock_gettime_nsec_np(CLOCK_UPTIME_RAW) : 0;
+    const VkResult result = wait(vk->device.device, 1, &vk->fence, VK_TRUE, UINT64_MAX);
+    if (measure) record_vulkan_wait(&vk->fenceWaits[site], start, result);
+    if (!checked(vk, result, "Waiting for the Vulkan frame")) return false;
     vk->submitted = false;
     return true;
 }
 
 static void wait_sync_index(void *handle) {
     RBVK *vk = handle;
-    pthread_mutex_lock(&vk->frameLock);
-    (void)finish_copy(vk);
+    lock_frame(vk, FrameLockCoreSync);
+    (void)finish_copy(vk, FenceWaitCoreSync);
     pthread_mutex_unlock(&vk->frameLock);
 }
 
@@ -257,12 +484,12 @@ static void unlock_queue(void *handle) {
 
 static void set_signal_semaphore(void *handle, VkSemaphore semaphore) {
     RBVK *vk = handle;
-    pthread_mutex_lock(&vk->frameLock);
+    lock_frame(vk, FrameLockSetSignal);
     vk->signal = semaphore;
     pthread_mutex_unlock(&vk->frameLock);
 }
 
-RBVK *rb_vk_create(const char *libraryPath, char *error, size_t capacity) {
+RBVK *rb_vk_create(const char *libraryPath, bool preferMetal, char *error, size_t capacity) {
     if (!libraryPath || !*libraryPath) {
         if (error && capacity) snprintf(error, capacity, "The MoltenVK library path is missing.");
         return NULL;
@@ -272,6 +499,9 @@ RBVK *rb_vk_create(const char *libraryPath, char *error, size_t capacity) {
         if (error && capacity) snprintf(error, capacity, "Could not allocate the Vulkan frontend.");
         return NULL;
     }
+    vk->metalRequested = preferMetal;
+    const char *waitMetrics = getenv("HANDHELD_VULKAN_FENCE_METRICS");
+    vk->reportWaitMetrics = waitMetrics && strcmp(waitMetrics, "1") == 0;
     vk->library = dlopen(libraryPath, RTLD_NOW | RTLD_LOCAL);
     if (vk->library) vk->instanceProc = (PFN_vkGetInstanceProcAddr)dlsym(vk->library, "vkGetInstanceProcAddr");
     if (!vk->instanceProc) {
@@ -348,9 +578,13 @@ bool rb_vk_initialize(RBVK *vk) {
         const int portability = device_has_portability_subset(vk, gpu);
         if (portability < 0) return false;
         const char *extension = portabilitySubset;
+        PFN_vkGetInstanceProcAddr proc = vk->metalRequested ? legacy_device_proc : vk->instanceProc;
+        RBVK *previous = negotiatingLegacyDevice;
+        negotiatingLegacyDevice = vk;
         created = vk->negotiation.create_device(&vk->device, vk->instance, gpu, VK_NULL_HANDLE,
-                                                 vk->instanceProc, portability ? &extension : NULL, (unsigned)portability,
+                                                 proc, portability ? &extension : NULL, (unsigned)portability,
                                                  NULL, 0, NULL);
+        negotiatingLegacyDevice = previous;
     }
     if (created) vk->notifyCoreOnDestroy = true;
     else if (!default_device(vk, gpu)) return false;
@@ -448,7 +682,132 @@ static bool prepare_staging(RBVK *vk, size_t size) {
     return true;
 }
 
-static bool copy_frame(RBVK *vk, unsigned width, unsigned height, bool bottomLeftOrigin, uint8_t *rgba) {
+void rb_vk_release_metal_frame(void *opaque) {
+    MetalLease *lease = opaque;
+    if (!lease || atomic_fetch_sub_explicit(&lease->references, 1, memory_order_acq_rel) != 1) return;
+    lease->releaseObject(lease->texture);
+    lease->releaseObject(lease->event);
+    lease->releaseSurface(lease->surface);
+    free(lease);
+}
+
+static void release_metal_slot(RBVK *vk, MetalSlot *slot) {
+    VkDevice device = vk->device.device;
+    if (slot->ready) DEVICE(vk, vkDestroySemaphore)(device, slot->ready, NULL);
+    if (slot->image) DEVICE(vk, vkDestroyImage)(device, slot->image, NULL);
+    if (slot->memory) DEVICE(vk, vkFreeMemory)(device, slot->memory, NULL);
+    rb_vk_release_metal_frame(slot->lease);
+    *slot = (MetalSlot){0};
+}
+
+static bool initialize_metal_delivery(RBVK *vk) {
+    if (vk->exportObjects) return true;
+    if (!vk->metalSupported) return false;
+    PFN_ExportMetalObjects exportObjects =
+        (PFN_ExportMetalObjects)vk->deviceProc(vk->device.device, "vkExportMetalObjectsEXT");
+    if (!exportObjects) return false;
+    vk->surfaceLibrary = dlopen("/System/Library/Frameworks/IOSurface.framework/IOSurface", RTLD_LAZY | RTLD_LOCAL);
+    if (!vk->surfaceLibrary) return false;
+    vk->lockSurface = dlsym(vk->surfaceLibrary, "IOSurfaceLock");
+    vk->unlockSurface = dlsym(vk->surfaceLibrary, "IOSurfaceUnlock");
+    vk->surfaceAddress = dlsym(vk->surfaceLibrary, "IOSurfaceGetBaseAddress");
+    vk->surfaceStride = dlsym(vk->surfaceLibrary, "IOSurfaceGetBytesPerRow");
+    vk->surfaceSize = dlsym(vk->surfaceLibrary, "IOSurfaceGetAllocSize");
+    vk->retainObject = dlsym(RTLD_DEFAULT, "objc_retain");
+    vk->releaseObject = dlsym(RTLD_DEFAULT, "objc_release");
+    vk->retainSurface = dlsym(RTLD_DEFAULT, "CFRetain");
+    vk->releaseSurface = dlsym(RTLD_DEFAULT, "CFRelease");
+    if (!vk->lockSurface || !vk->unlockSurface || !vk->surfaceAddress || !vk->surfaceStride || !vk->surfaceSize ||
+        !vk->retainObject || !vk->releaseObject || !vk->retainSurface || !vk->releaseSurface) {
+        dlclose(vk->surfaceLibrary);
+        vk->surfaceLibrary = NULL;
+        return false;
+    }
+    vk->exportObjects = exportObjects;
+    return true;
+}
+
+bool rb_vk_set_metal_delivery(RBVK *vk, bool enabled) {
+    if (!vk || !vk->usable) return false;
+    if (enabled && !initialize_metal_delivery(vk)) return false;
+    vk->metalDelivery = enabled;
+    return true;
+}
+
+static bool prepare_metal_slot(RBVK *vk, MetalSlot *slot, VkFormat format, unsigned width, unsigned height) {
+    if (slot->lease && slot->format == format && slot->width == width && slot->height == height &&
+        slot->readyValue < UINT64_MAX) return true;
+    release_metal_slot(vk, slot);
+    VkDevice device = vk->device.device;
+    const MetalExport surfaceType = {.sType = (VkStructureType)exportMetalObjectCreate, .kind = metalSurfaceBit};
+    const MetalExport textureType = {.sType = (VkStructureType)exportMetalObjectCreate, .kind = metalTextureBit,
+        .pNext = &surfaceType};
+    const VkImageCreateInfo image = {.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .pNext = &textureType,
+        .imageType = VK_IMAGE_TYPE_2D, .format = format, .extent = {width, height, 1}, .mipLevels = 1, .arrayLayers = 1,
+        .samples = VK_SAMPLE_COUNT_1_BIT, .tiling = VK_IMAGE_TILING_OPTIMAL,
+        .usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT,
+        .sharingMode = VK_SHARING_MODE_EXCLUSIVE, .initialLayout = VK_IMAGE_LAYOUT_UNDEFINED};
+    if (DEVICE(vk, vkCreateImage)(device, &image, NULL, &slot->image) != VK_SUCCESS) goto failed_slot;
+    VkMemoryRequirements requirements;
+    DEVICE(vk, vkGetImageMemoryRequirements)(device, slot->image, &requirements);
+    if (!requirements.memoryTypeBits) goto failed_slot;
+    const VkMemoryAllocateInfo memory = {.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO,
+        .allocationSize = requirements.size, .memoryTypeIndex = (uint32_t)__builtin_ctz(requirements.memoryTypeBits)};
+    if (DEVICE(vk, vkAllocateMemory)(device, &memory, NULL, &slot->memory) != VK_SUCCESS ||
+        DEVICE(vk, vkBindImageMemory)(device, slot->image, slot->memory, 0) != VK_SUCCESS) goto failed_slot;
+
+    const MetalExport eventType = {.sType = (VkStructureType)exportMetalObjectCreate, .kind = metalEventBit};
+    const VkSemaphoreTypeCreateInfoKHR timeline = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_TYPE_CREATE_INFO_KHR,
+        .pNext = &eventType, .semaphoreType = VK_SEMAPHORE_TYPE_TIMELINE_KHR};
+    const VkSemaphoreCreateInfo semaphore = {.sType = VK_STRUCTURE_TYPE_SEMAPHORE_CREATE_INFO, .pNext = &timeline};
+    if (DEVICE(vk, vkCreateSemaphore)(device, &semaphore, NULL, &slot->ready) != VK_SUCCESS) goto failed_slot;
+
+    MetalEvent event = {.sType = (VkStructureType)exportMetalEvent, .semaphore = slot->ready};
+    MetalSurface surface = {.sType = (VkStructureType)exportMetalSurface, .pNext = &event, .image = slot->image};
+    MetalTexture texture = {.sType = (VkStructureType)exportMetalTexture, .pNext = &surface,
+        .image = slot->image, .plane = VK_IMAGE_ASPECT_COLOR_BIT};
+    MetalObjects export = {.sType = (VkStructureType)exportMetalObjects, .pNext = &texture};
+    vk->exportObjects(device, &export);
+    if (!texture.texture || !surface.surface || !event.shared) goto failed_slot;
+    const size_t row = vk->surfaceStride(surface.surface);
+    if (row < (size_t)width * 4 || row > SIZE_MAX / height || vk->surfaceSize(surface.surface) < row * height) goto failed_slot;
+
+    MetalLease *lease = calloc(1, sizeof(*lease));
+    if (!lease) goto failed_slot;
+    atomic_init(&lease->references, 1);
+    lease->texture = vk->retainObject(texture.texture);
+    lease->event = vk->retainObject(event.shared);
+    lease->surface = (IOSurfaceRef)vk->retainSurface(surface.surface);
+    lease->releaseObject = vk->releaseObject;
+    lease->releaseSurface = vk->releaseSurface;
+    slot->lease = lease;
+    slot->format = format;
+    slot->width = width;
+    slot->height = height;
+    return true;
+
+failed_slot:
+    release_metal_slot(vk, slot);
+    return false;
+}
+
+static MetalSlot *metal_destination(RBVK *vk, unsigned width, unsigned height, bool bgra) {
+    if (!vk->metalDelivery || (size_t)width * height * 4 > 32u * 1024u * 1024u) return NULL;
+    for (unsigned index = 0; index < metalSlotCount; ++index) {
+        MetalSlot *slot = &vk->metalSlots[index];
+        if (slot == vk->latestMetal || (slot->lease &&
+            atomic_load_explicit(&slot->lease->references, memory_order_acquire) != 1)) continue;
+        const VkFormat format = bgra ? VK_FORMAT_B8G8R8A8_UNORM : VK_FORMAT_R8G8B8A8_UNORM;
+        if (prepare_metal_slot(vk, slot, format, width, height)) return slot;
+        /* Driver/resource errors fall back for this session. Saturation only drops one handoff. */
+        vk->metalDelivery = false;
+        break;
+    }
+    return NULL;
+}
+
+static bool copy_frame(RBVK *vk, unsigned width, unsigned height, bool bottomLeftOrigin, uint8_t *rgba,
+                       bool *metal) {
     if (!vk->validImage || vk->malformedFrame) return failed(vk, "The core did not publish a valid Vulkan frame.");
     const struct retro_vulkan_image image = vk->image;
     const VkImageLayout layout = image.image_layout;
@@ -469,7 +828,9 @@ static bool copy_frame(RBVK *vk, unsigned width, unsigned height, bool bottomLef
 
     const size_t stride = (size_t)width * 4;
     const size_t length = stride * height;
-    if (!finish_copy(vk) || !prepare_staging(vk, length)) return false;
+    if (!finish_copy(vk, FenceWaitNextFrame)) return false;
+    MetalSlot *slot = metal_destination(vk, width, height, bgra);
+    if (!slot && !prepare_staging(vk, length)) return false;
     VkDevice device = vk->device.device;
     VkCommandBuffer command = vk->command;
     const VkCommandBufferBeginInfo begin = {.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO,
@@ -499,10 +860,31 @@ static bool copy_frame(RBVK *vk, unsigned width, unsigned height, bool bottomLef
     }
     pipeline_barrier(command, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
                      0, 0, NULL, 0, NULL, 1, &barrier);
-    const VkBufferImageCopy region = {.imageSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
-        .mipLevel = range.baseMipLevel, .baseArrayLayer = range.baseArrayLayer, .layerCount = 1},
-        .imageExtent = {width, height, 1}};
-    DEVICE(vk, vkCmdCopyImageToBuffer)(command, barrier.image, transferLayout, vk->staging, 1, &region);
+    const VkImageSubresourceLayers source = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT,
+        .mipLevel = range.baseMipLevel, .baseArrayLayer = range.baseArrayLayer, .layerCount = 1};
+    if (slot) {
+        const VkImageSubresourceRange destination = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .levelCount = 1, .layerCount = 1};
+        VkImageMemoryBarrier destinationBarrier = {.sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+            .srcAccessMask = slot->readyValue ? VK_ACCESS_MEMORY_READ_BIT : 0, .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT,
+            .oldLayout = slot->readyValue ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_UNDEFINED,
+            .newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .image = slot->image, .subresourceRange = destination};
+        pipeline_barrier(command, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                         0, 0, NULL, 0, NULL, 1, &destinationBarrier);
+        const VkImageCopy region = {.srcSubresource = source,
+            .dstSubresource = {.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT, .layerCount = 1}, .extent = {width, height, 1}};
+        DEVICE(vk, vkCmdCopyImage)(command, barrier.image, transferLayout, slot->image,
+                                  VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &region);
+        destinationBarrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+        destinationBarrier.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT;
+        destinationBarrier.oldLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+        destinationBarrier.newLayout = VK_IMAGE_LAYOUT_GENERAL;
+        pipeline_barrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+                         0, 0, NULL, 0, NULL, 1, &destinationBarrier);
+    } else {
+        const VkBufferImageCopy region = {.imageSubresource = source, .imageExtent = {width, height, 1}};
+        DEVICE(vk, vkCmdCopyImageToBuffer)(command, barrier.image, transferLayout, vk->staging, 1, &region);
+    }
     barrier.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
     barrier.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
     barrier.oldLayout = transferLayout;
@@ -512,8 +894,8 @@ static bool copy_frame(RBVK *vk, unsigned width, unsigned height, bool bottomLef
         .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
         .buffer = vk->staging, .offset = 0, .size = VK_WHOLE_SIZE};
     pipeline_barrier(command, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                     VK_PIPELINE_STAGE_ALL_COMMANDS_BIT | VK_PIPELINE_STAGE_HOST_BIT,
-                     0, 0, NULL, 1, &toHost, 1, &barrier);
+                     VK_PIPELINE_STAGE_ALL_COMMANDS_BIT | (slot ? 0 : VK_PIPELINE_STAGE_HOST_BIT),
+                     0, 0, NULL, slot ? 0 : 1, slot ? NULL : &toHost, 1, &barrier);
     if (transferred) {
         VkImageMemoryBarrier release = barrier;
         release.oldLayout = layout;
@@ -532,16 +914,36 @@ static bool copy_frame(RBVK *vk, unsigned width, unsigned height, bool bottomLef
     for (uint32_t index = 0; index < vk->waitCount; ++index) stages[index] = VK_PIPELINE_STAGE_ALL_COMMANDS_BIT;
     for (uint32_t index = 0; index < vk->incomingCount; ++index) commands[index] = vk->incomingCommands[index];
     commands[vk->incomingCount] = command;
-    const VkSubmitInfo submission = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO,
-        .waitSemaphoreCount = vk->incomingCount ? 0 : vk->waitCount, .pWaitSemaphores = vk->waits,
+    const uint32_t waitCount = vk->incomingCount ? 0 : vk->waitCount;
+    VkSemaphore signals[2];
+    uint64_t signalValues[2] = {0};
+    uint32_t signalCount = 0;
+    if (vk->signal) signals[signalCount++] = vk->signal;
+    if (slot) {
+        signals[signalCount] = slot->ready;
+        signalValues[signalCount++] = slot->readyValue + 1;
+    }
+    const uint64_t waitValues[frameSyncCapacity] = {0};
+    const VkTimelineSemaphoreSubmitInfoKHR timeline = {.sType = VK_STRUCTURE_TYPE_TIMELINE_SEMAPHORE_SUBMIT_INFO_KHR,
+        .waitSemaphoreValueCount = waitCount, .pWaitSemaphoreValues = waitValues,
+        .signalSemaphoreValueCount = signalCount, .pSignalSemaphoreValues = signalValues};
+    const VkSubmitInfo submission = {.sType = VK_STRUCTURE_TYPE_SUBMIT_INFO, .pNext = slot ? &timeline : NULL,
+        .waitSemaphoreCount = waitCount, .pWaitSemaphores = vk->waits,
         .pWaitDstStageMask = stages, .commandBufferCount = vk->incomingCount + 1, .pCommandBuffers = commands,
-        .signalSemaphoreCount = vk->signal ? 1 : 0, .pSignalSemaphores = &vk->signal};
+        .signalSemaphoreCount = signalCount, .pSignalSemaphores = signals};
     lock_queue(vk);
     VkResult result = DEVICE(vk, vkQueueSubmit)(vk->device.queue, 1, &submission, vk->fence);
     unlock_queue(vk);
-    if (!checked(vk, result, "Submitting Vulkan readback")) return false;
+    if (!checked(vk, result, "Submitting a Vulkan frame copy")) return false;
     vk->submitted = true;
-    if (!finish_copy(vk)) return false;
+    vk->latestMetal = slot;
+    if (slot) {
+        ++slot->readyValue;
+        slot->bottomLeftOrigin = bottomLeftOrigin;
+        *metal = true;
+        return true;
+    }
+    if (!finish_copy(vk, FenceWaitRasterReadback)) return false;
 
     if (!vk->coherent) {
         const VkMappedMemoryRange rangeToRead = {.sType = VK_STRUCTURE_TYPE_MAPPED_MEMORY_RANGE,
@@ -563,10 +965,13 @@ static bool copy_frame(RBVK *vk, unsigned width, unsigned height, bool bottomLef
     return true;
 }
 
-bool rb_vk_read_frame(RBVK *vk, unsigned width, unsigned height, bool bottomLeftOrigin, uint8_t *rgba) {
+bool rb_vk_submit_frame(RBVK *vk, unsigned width, unsigned height, bool bottomLeftOrigin, uint8_t *rgba,
+                        bool *metal) {
+    if (!metal) return false;
+    *metal = false;
     if (!vk || !vk->usable || !rgba || !width || !height || width > SIZE_MAX / 4 / height) return false;
-    pthread_mutex_lock(&vk->frameLock);
-    const bool success = copy_frame(vk, width, height, bottomLeftOrigin, rgba);
+    lock_frame(vk, FrameLockSubmit);
+    const bool success = copy_frame(vk, width, height, bottomLeftOrigin, rgba, metal);
     vk->validImage = false;
     vk->malformedFrame = false;
     vk->waitCount = 0;
@@ -576,13 +981,86 @@ bool rb_vk_read_frame(RBVK *vk, unsigned width, unsigned height, bool bottomLeft
     return success;
 }
 
+RBMetalFrame rb_vk_acquire_metal_frame(RBVK *vk, uint64_t sequence) {
+    RBMetalFrame frame = {0};
+    if (!vk) return frame;
+    lock_frame(vk, FrameLockAcquire);
+    MetalSlot *slot = vk->latestMetal;
+    if (slot) {
+        MetalLease *lease = slot->lease;
+        atomic_fetch_add_explicit(&lease->references, 1, memory_order_relaxed);
+        frame = (RBMetalFrame){.lease = lease, .texture = lease->texture, .readyEvent = lease->event,
+            .readyValue = slot->readyValue, .width = slot->width, .height = slot->height,
+            .sequence = sequence, .bottomLeftOrigin = slot->bottomLeftOrigin};
+    }
+    pthread_mutex_unlock(&vk->frameLock);
+    return frame;
+}
+
+/* The caller holds frameLock. Starting a newer copy already waited for the previous one. */
+static bool read_metal_slot(RBVK *vk, const MetalSlot *slot, uint8_t *rgba, size_t capacity) {
+    if (!slot) return false;
+    const size_t stride = (size_t)slot->width * 4;
+    const size_t length = stride * slot->height;
+    if (capacity < length || (slot == vk->latestMetal && !finish_copy(vk, FenceWaitSharedReadback))) return false;
+    IOSurfaceRef surface = slot->lease->surface;
+    if (vk->lockSurface(surface, kIOSurfaceLockReadOnly, NULL)) return false;
+    const uint8_t *pixels = vk->surfaceAddress(surface);
+    const size_t sourceStride = vk->surfaceStride(surface);
+    if (pixels) {
+        for (unsigned row = 0; row < slot->height; ++row) {
+            const unsigned sourceRow = slot->bottomLeftOrigin ? slot->height - 1 - row : row;
+            memcpy(rgba + (size_t)row * stride, pixels + (size_t)sourceRow * sourceStride, stride);
+        }
+        if (slot->format == VK_FORMAT_B8G8R8A8_UNORM) {
+            for (size_t index = 0; index < length; index += 4) {
+                const uint8_t blue = rgba[index];
+                rgba[index] = rgba[index + 2];
+                rgba[index + 2] = blue;
+            }
+        }
+    }
+    (void)vk->unlockSurface(surface, kIOSurfaceLockReadOnly, NULL);
+    return pixels != NULL;
+}
+
+bool rb_vk_read_metal_frame(RBVK *vk, uint8_t *rgba, size_t capacity) {
+    if (!vk || !rgba) return false;
+    lock_frame(vk, FrameLockReadLatest);
+    const bool success = read_metal_slot(vk, vk->latestMetal, rgba, capacity);
+    pthread_mutex_unlock(&vk->frameLock);
+    return success;
+}
+
+bool rb_vk_read_retained_metal_frame(RBVK *vk, const void *lease, uint8_t *rgba, size_t capacity) {
+    if (!vk || !lease || !rgba) return false;
+    bool success = false;
+    lock_frame(vk, FrameLockReadRetained);
+    for (unsigned index = 0; index < metalSlotCount; ++index) {
+        const MetalSlot *slot = &vk->metalSlots[index];
+        if (slot->lease != lease) continue;
+        /* The ring owns one reference. The caller must still own another. */
+        if (atomic_load_explicit(&slot->lease->references, memory_order_acquire) > 1) {
+            success = read_metal_slot(vk, slot, rgba, capacity);
+        }
+        break;
+    }
+    pthread_mutex_unlock(&vk->frameLock);
+    return success;
+}
+
 void rb_vk_destroy(RBVK *vk) {
     if (!vk) return;
     VkDevice device = vk->device.device;
     if (device && vk->deviceProc) {
         lock_queue(vk);
-        (void)DEVICE(vk, vkDeviceWaitIdle)(device);
+        PFN_vkDeviceWaitIdle wait = DEVICE(vk, vkDeviceWaitIdle);
+        const bool measure = vk->reportWaitMetrics;
+        const uint64_t start = measure ? clock_gettime_nsec_np(CLOCK_UPTIME_RAW) : 0;
+        const VkResult result = wait(device);
+        if (measure) record_vulkan_wait(&vk->deviceIdleWait, start, result);
         unlock_queue(vk);
+        for (unsigned index = 0; index < metalSlotCount; ++index) release_metal_slot(vk, &vk->metalSlots[index]);
         release_staging(vk);
         if (vk->fence) DEVICE(vk, vkDestroyFence)(device, vk->fence, NULL);
         if (vk->pool) DEVICE(vk, vkDestroyCommandPool)(device, vk->pool, NULL);
@@ -590,8 +1068,10 @@ void rb_vk_destroy(RBVK *vk) {
     if (vk->notifyCoreOnDestroy && vk->negotiation.destroy_device) vk->negotiation.destroy_device();
     if (device && vk->deviceProc) DEVICE(vk, vkDestroyDevice)(device, NULL);
     if (vk->instance) INSTANCE(vk, vkDestroyInstance)(vk->instance, NULL);
+    if (vk->reportWaitMetrics) report_wait_metrics(vk);
     pthread_mutex_destroy(&vk->frameLock);
     pthread_mutex_destroy(&vk->queueLock);
+    if (vk->surfaceLibrary) dlclose(vk->surfaceLibrary);
     dlclose(vk->library);
     free(vk);
 }

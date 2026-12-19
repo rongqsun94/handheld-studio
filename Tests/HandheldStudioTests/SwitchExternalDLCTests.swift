@@ -1,6 +1,24 @@
 import Foundation
 import Testing
+@testable import HandheldStudio
 @testable import ROMCatalog
+
+@Test
+func switchDLCErrorsKeepTheirOriginalDiagnosticsAtTheAppBoundary() {
+    let messages: [(Error, String)] = [
+        (SwitchDLCArchive.Issue.missingHeaderKey, "请先在所选模拟器的系统资料中配置可读取的 NCA 头部密钥。"),
+        (SwitchDLCArchive.Issue.unreadableHeader, "无法读取包内的 NCA 头部。请检查文件和所选模拟器的系统资料。"),
+        (SwitchDLCArchive.Issue.noMatchingContent, "此包没有与这个本体 Title ID 匹配的 DLC。"),
+        (SwitchDLCArchive.Issue.mixedContent, "请选择单独的 DLC 包。这个文件还包含其他游戏内容。"),
+        (SwitchDLCArchive.ExternalDLCIssue.sourceChanged, "读取期间 Switch 附加内容包发生变化。请重新启动游戏。"),
+        (SwitchDLCArchive.ExternalDLCIssue.destinationExists, "Switch 附加内容临时文件已存在。请重新启动游戏。"),
+        (SwitchDLCArchive.ExternalDLCIssue.exceedsLimit, "Switch 附加内容超出可用存储空间或文件大小限制。")
+    ]
+    for (error, message) in messages {
+        #expect(!(error is LocalizedError))
+        #expect(RuntimeAlerts.message(for: error) == message)
+    }
+}
 
 @Test(arguments: [false, true])
 func switchPrepareExternalDLCExtractsOnlyCompleteAddOnsAndTheirTickets(card: Bool) throws {

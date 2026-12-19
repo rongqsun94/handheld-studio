@@ -3,85 +3,90 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 root="$PWD"
+source "$root/Scripts/patched-git-source.sh"
 arch="$(uname -m)"
 revision=f394adbacb5722ee97c1b37c8064da9a25818310
 engine_revision=16f127dbb587a73371827ce79689c5d237c4b59b
-patch="$root/Scripts/patches/melonds-slot2-sram.patch"
-clock_patch="$root/Scripts/patches/melonds-host-clock.patch"
-secure_area_patch="$root/Scripts/patches/melonds-secure-area.patch"
-secure_area_engine_patch="$root/Scripts/patches/melonds-secure-area-engine.patch"
-slot2_flash_engine_patch="$root/Scripts/patches/melonds-slot2-flash-engine.patch"
+patch_dir="$root/Scripts/patches"
 
 mode=""
-if [[ "${1:-}" == --clock || "${1:-}" == --opengl ]]; then
-    mode="$1"
-    shift
-fi
+case "${1:-}" in
+    --slot2|--clock|--opengl|--unified)
+        mode="$1"
+        shift
+        ;;
+esac
 output_dir="$root/Cores/$arch"
 if [[ $# -eq 2 && "$1" == --stage && -n "$2" ]]; then
     output_dir="$2"
     shift 2
 fi
 if [[ $# -ne 0 ]]; then
-    printf 'Usage: %s [--clock|--opengl] [--stage DIRECTORY]\n' "$0" >&2
+    printf 'Usage: %s [--slot2|--clock|--opengl|--unified] [--stage DIRECTORY]\n' "$0" >&2
     exit 2
 fi
 enable_jit=OFF
+license_output=""
+build_jobs="${HANDHELD_BUILD_JOBS:-6}"
 case "$mode" in
-    "")
+    ""|--slot2)
+        variant=slot2
         source_dir="$root/.build/melonds-source"
         build_dir="$root/.build/melonds-build"
-        output=melondsds_slot2_libretro.dylib
         enable_opengl=OFF
         ;;
     --opengl)
+        variant=opengl
         source_dir="$root/.build/melonds-opengl-source"
         build_dir="$root/.build/melonds-opengl-build"
-        output=melondsds_opengl_libretro.dylib
         enable_opengl=ON
+        license_output=melondsds-opengl-LICENSE.txt
         ;;
     --clock)
+        variant=clock
         source_dir="$root/.build/melonds-clock-source"
         build_dir="$root/.build/melonds-clock-build"
-        output=melondsds_clock_libretro.dylib
         enable_opengl=ON
         enable_jit=ON
         ;;
+    --unified)
+        variant=unified
+        source_dir="$root/.build/melonds-unified-source"
+        build_dir="$root/.build/melonds-unified-build"
+        enable_opengl=ON
+        enable_jit=ON
+        license_output=melondsds-unified-LICENSE.txt
+        build_jobs="${HANDHELD_BUILD_JOBS:-2}"
+        ;;
 esac
+core="melondsds_${variant}"
+output="${core}_libretro.dylib"
 
 if [[ ! -d "$source_dir/.git" ]]; then
     git clone --depth 1 --branch v1.4.0 https://github.com/JesseTG/melonds-ds.git "$source_dir"
 fi
-if [[ "$(git -C "$source_dir" rev-parse HEAD)" != "$revision" ]]; then
-    printf 'Unexpected melonDS DS revision in %s\n' "$source_dir" >&2
-    exit 1
-fi
-apply_slot2_patch() {
-    if ! git -C "$source_dir" apply --reverse --check "$patch" 2>/dev/null; then
-        git -C "$source_dir" apply "$patch"
-    fi
+apply_melonds_patch() {
+    # For the unified core a manifest replaces the historical version markers.
+    case "$2" in
+        */melonds-link-polling.patch) git -C "$1" apply "${@:3}" --exclude=CMakeLists.txt "$2" ;;
+        */melonds-ds-menu.patch) git -C "$1" apply "${@:3}" --exclude=src/libretro/libretro.cpp "$2" ;;
+        *) apply_git_source_patch "$@" ;;
+    esac
 }
 
-if [[ "$mode" == --opengl ]]; then
-    opengl_patch="$root/Scripts/patches/melonds-opengl.patch"
-    restore_patch="$root/Scripts/patches/melonds-opengl-restore.patch"
-    # Later patches extend the previous version marker, so check newest first.
-    if ! git -C "$source_dir" apply --reverse --check "$restore_patch" 2>/dev/null; then
-        if ! git -C "$source_dir" apply --reverse --check "$opengl_patch" 2>/dev/null; then
-            apply_slot2_patch
-            git -C "$source_dir" apply "$opengl_patch"
-        fi
-        git -C "$source_dir" apply "$restore_patch"
-    fi
-elif [[ "$mode" != --clock ]]; then
-    apply_slot2_patch
+frontend_patches=()
+if [[ "$mode" != --clock ]]; then
+    frontend_patches+=("$patch_dir/melonds-slot2-sram.patch")
 fi
-if ! git -C "$source_dir" apply --reverse --check "$clock_patch" 2>/dev/null; then
-    git -C "$source_dir" apply "$clock_patch"
+if [[ "$mode" == --opengl || "$mode" == --unified ]]; then
+    frontend_patches+=("$patch_dir/melonds-opengl.patch" "$patch_dir/melonds-opengl-restore.patch")
 fi
-if ! git -C "$source_dir" apply --reverse --check "$secure_area_patch" 2>/dev/null; then
-    git -C "$source_dir" apply "$secure_area_patch"
+frontend_patches+=("$patch_dir/melonds-host-clock.patch" "$patch_dir/melonds-secure-area.patch"
+                   "$patch_dir/melonds-native-manifest.patch")
+if [[ "$mode" == --unified ]]; then
+    frontend_patches+=("$patch_dir/melonds-link-polling.patch" "$patch_dir/melonds-ds-menu.patch")
 fi
+prepare_patched_git_source "$source_dir" "$revision" apply_melonds_patch "${frontend_patches[@]}"
 
 engine_dir="$build_dir/_deps/melonds-src"
 if [[ ! -d "$engine_dir/.git" ]]; then
@@ -91,48 +96,33 @@ if ! git -C "$engine_dir" rev-parse --verify HEAD >/dev/null 2>&1; then
     git -C "$engine_dir" fetch --depth 1 https://github.com/JesseTG/melonDS.git "$engine_revision"
     git -C "$engine_dir" checkout --quiet --detach FETCH_HEAD
 fi
-if [[ "$(git -C "$engine_dir" rev-parse HEAD)" != "$engine_revision" ]]; then
-    printf 'Unexpected melonDS engine revision in %s\n' "$engine_dir" >&2
-    exit 1
+engine_patches=("$patch_dir/melonds-secure-area-engine.patch" "$patch_dir/melonds-slot2-flash-engine.patch")
+if [[ "$mode" == --unified ]]; then
+    engine_patches+=("$patch_dir/melonds-gpu-brightness-reset.patch" "$patch_dir/melonds-infrared.patch")
 fi
-if ! git -C "$engine_dir" apply --reverse --check "$secure_area_engine_patch" 2>/dev/null; then
-    git -C "$engine_dir" apply "$secure_area_engine_patch"
-fi
-if ! git -C "$engine_dir" apply --reverse --check "$slot2_flash_engine_patch" 2>/dev/null; then
-    git -C "$engine_dir" apply "$slot2_flash_engine_patch"
-fi
+prepare_patched_git_source "$engine_dir" "$engine_revision" apply_git_source_patch "${engine_patches[@]}"
 
-cmake -S "$source_dir" -B "$build_dir" \
-    -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="$arch" -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0 \
-    -DFETCHCONTENT_SOURCE_DIR_MELONDS="$engine_dir" -DMELONDS_REPOSITORY_TAG="$engine_revision" \
-    -DENABLE_OPENGL="$enable_opengl" -DENABLE_COMPUTE_RENDERER=OFF \
+python3 "$root/Scripts/core-provenance.py" pin-melonds-support "$build_dir/_deps"
+
+cmake_arguments=(
+    -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="$arch" -DCMAKE_OSX_DEPLOYMENT_TARGET=14.0
+    -DFETCHCONTENT_FULLY_DISCONNECTED=ON -DFETCHCONTENT_SOURCE_DIR_MELONDS="$engine_dir" -DMELONDS_REPOSITORY_TAG="$engine_revision"
+    -DENABLE_OPENGL="$enable_opengl" -DENABLE_COMPUTE_RENDERER=OFF
     -DENABLE_JIT="$enable_jit" -DBUILD_AS_SHARED_LIBRARY=ON
-cmake --build "$build_dir" --parallel "${HANDHELD_BUILD_JOBS:-6}" --target melondsds_libretro
+    "-DHANDHELD_STUDIO_CORE_MANIFEST_SOURCE=$root/Scripts/native-core-manifests/melonds-$variant.c"
+)
+cmake -S "$source_dir" -B "$build_dir" "${cmake_arguments[@]}"
+cmake --build "$build_dir" --parallel "$build_jobs" --target melondsds_libretro
 binary="$(find "$build_dir" -name melondsds_libretro.dylib -type f -print -quit)"
 if [[ -z "$binary" ]]; then
     printf 'The melonDS DS build did not yield a library.\n' >&2
     exit 1
 fi
-if [[ "$mode" == --opengl ]] && ! strings "$binary" | grep -F '+opengl1+restore1' >/dev/null; then
-    printf 'The melonDS DS build lacks the patched OpenGL renderer.\n' >&2
-    exit 1
-fi
-if ! nm -gU "$binary" | grep -E ' _retro_melonds_set_host_clock$' >/dev/null; then
-    printf 'The melonDS DS build lacks the host clock switch.\n' >&2
-    exit 1
-fi
-if ! strings "$binary" | grep -F 'The Nintendo DS cartridge secure area could not be decoded.' >/dev/null; then
-    printf 'The melonDS DS build lacks secure area validation.\n' >&2
-    exit 1
-fi
-if ! strings "$binary" | grep -F 'GBA Slot-2 Flash ignored invalid bank selection' >/dev/null; then
-    printf 'The melonDS DS build lacks the Slot-2 Flash fixes.\n' >&2
-    exit 1
-fi
 lipo -verify_arch "$arch" "$binary"
+python3 "$root/Scripts/core-provenance.py" verify-native-manifests --core "$core" --library "$binary"
 mkdir -p "$output_dir"
 install -m 755 "$binary" "$output_dir/$output"
-if [[ "$mode" == --opengl ]]; then
-    install -m 644 "$build_dir/melondsds-LICENSE.txt" "$output_dir/melondsds-opengl-LICENSE.txt"
+if [[ -n "$license_output" ]]; then
+    install -m 644 "$build_dir/melondsds-LICENSE.txt" "$output_dir/$license_output"
 fi
 printf '%s\n' "$output_dir/$output"

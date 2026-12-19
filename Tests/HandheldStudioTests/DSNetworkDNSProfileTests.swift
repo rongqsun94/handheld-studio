@@ -105,6 +105,44 @@ func dsNetworkProfileCopiesLegacyBuiltInWiFiWithoutCreatingOrdinaryProfile() thr
     #expect(try Data(contentsOf: legacyWifi) == wifi)
 }
 
+@Test
+func dsNetworkProfilesReuseTheMatchingFirmwareLanguageWithoutMixingPlayerProfiles() throws {
+    let files = FileManager.default
+    let folder = try dsNetworkTestFolder()
+    defer { try? files.removeItem(at: folder) }
+    let profile = DSSystemProfile(system: folder)
+    let original = dsNetworkTestFirmware(0x11)
+    let defaultFirmware = dsNetworkTestFirmware(0x22)
+    let japaneseFirmware = dsNetworkTestFirmware(0x33)
+    let wifiPath = "melonDS DS/wfcsettings.bin"
+    let defaultWiFi = Data(repeating: 0x44, count: 2304)
+    let japaneseWiFi = Data(repeating: 0x55, count: 2304)
+    let source = folder.appending(path: "firmware.bin")
+    try original.write(to: source)
+
+    let ordinary = try profile.workingDirectory()
+    try defaultFirmware.write(to: ordinary.appending(path: "firmware.bin"))
+    try files.createDirectory(at: ordinary.appending(path: "melonDS DS"), withIntermediateDirectories: true)
+    try defaultWiFi.write(to: ordinary.appending(path: wifiPath))
+    let japanese = try profile.workingDirectory(language: .japanese)
+    #expect(japanese.lastPathComponent.hasSuffix("-Language-ja"))
+    #expect(try Data(contentsOf: japanese.appending(path: "firmware.bin")) == defaultFirmware)
+    #expect(try Data(contentsOf: japanese.appending(path: wifiPath)) == defaultWiFi)
+    try japaneseFirmware.write(to: japanese.appending(path: "firmware.bin"))
+    try japaneseWiFi.write(to: japanese.appending(path: wifiPath))
+
+    let dns = try #require(DSNetworkDNS("10.64.0.1"))
+    let network = try profile.networkWorkingDirectory(for: dns, language: .japanese)
+    #expect(network.lastPathComponent.hasSuffix("-DNS-10.64.0.1-Language-ja"))
+    #expect(try Data(contentsOf: network.appending(path: "firmware.bin")) == japaneseFirmware)
+    #expect(try Data(contentsOf: network.appending(path: wifiPath)) == japaneseWiFi)
+    let seat = try profile.workingDirectory(in: folder.appending(path: "Player 2/System"), language: .japanese)
+    #expect(try Data(contentsOf: seat.appending(path: "firmware.bin")) == original)
+    #expect(!files.fileExists(atPath: seat.appending(path: wifiPath).path))
+    #expect(try Data(contentsOf: ordinary.appending(path: "firmware.bin")) == defaultFirmware)
+    #expect(try Data(contentsOf: source) == original)
+}
+
 private func dsNetworkTestFolder() throws -> URL {
     let files = FileManager.default
     let folder = files.temporaryDirectory.appending(path: "DSNetworkTest-\(UUID())", directoryHint: .isDirectory)

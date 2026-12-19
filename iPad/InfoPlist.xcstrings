@@ -1,0 +1,23 @@
+{
+  "sourceLanguage": "zh-Hans",
+  "strings": {
+    "NSLocalNetworkUsageDescription": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When local uploads are on, allow browsers on the same network to send game files to Handheld Studio."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在你开启局域网上传时，允许同一网络上的浏览器把游戏文件传到 Handheld Studio。"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

@@ -23,9 +23,9 @@ molten="$app/Frameworks/libMoltenVK.dylib"
 profile="$(mktemp -d "$work/replay.XXXXXX")"
 mkdir -p "$profile/software/system" "$profile/software/saves" \
          "$profile/vulkan/system" "$profile/vulkan/saves"
-xcrun clang -O2 -std=c11 -Wall -Wextra -Werror \
-  -DHANDHELD_NATIVE_OPENGL -DHANDHELD_NATIVE_VULKAN -I Sources/RetroBridge/include \
-  Sources/RetroBridge/RetroBridge.c Sources/RetroBridge/RetroGL.c \
+Scripts/clang-retro-bridge.sh -O2 -std=c11 -Wall -Wextra -Werror \
+  -DHANDHELD_NATIVE_OPENGL -DHANDHELD_NATIVE_VULKAN \
+  Sources/RetroBridge/RetroGL.c \
   Sources/RetroBridge/RetroVK.c Tests/azahar-cheats-behavior.c -framework OpenGL -o "$work/check"
 "$work/check" "$cores/azahar_states_libretro.dylib" "$work/diagnostic.cxi" \
   "$profile/software/system" "$profile/software/saves" "$work/diagnostic.addresses" 1 "$molten" cheats

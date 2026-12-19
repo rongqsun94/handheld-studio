@@ -5,10 +5,11 @@ import UniformTypeIdentifiers
 struct EReaderLinkSheet: View {
     let game: Game
     let readers: [Game]
-    let launch: (Game) throws -> Void
+    let launch: (Game) async throws -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var selected: Game.ID?
     @State private var errorMessage: String?
+    @State private var launching = false
 
     var body: some View {
         let readers = readers.filter { EReaderCartridge.canLink($0, to: game) }
@@ -32,14 +33,22 @@ struct EReaderLinkSheet: View {
             }
             if let errorMessage { Text(errorMessage).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
             HStack {
+                if launching { ProgressView().controlSize(.small) }
                 Spacer()
                 Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("连接并启动") {
-                    guard let reader else { return }
-                    do {
-                        try launch(reader)
-                        dismiss()
-                    } catch { errorMessage = error.localizedDescription }
+                    guard !launching, let reader else { return }
+                    launching = true
+                    errorMessage = nil
+                    Task {
+                        defer { launching = false }
+                        do {
+                            try await launch(reader)
+                            dismiss()
+                        } catch is CancellationError {
+                            return
+                        } catch { errorMessage = RuntimeAlerts.message(for: error) }
+                    }
                 }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
@@ -49,6 +58,8 @@ struct EReaderLinkSheet: View {
         .font(.callout)
         .padding(24)
         .frame(width: 430)
+        .disabled(launching)
+        .interactiveDismissDisabled(launching)
     }
 }
 
@@ -56,19 +67,39 @@ struct EReaderLinkSheet: View {
 struct EReaderScanSheet: View {
     @ObservedObject var runtime: Runtime
     @Environment(\.dismiss) private var dismiss
+    @State private var sessionID: UUID?
     @State private var selectedPlayer: Int?
     @State private var cards: [EReaderCard] = []
     @State private var importing = false
+    @State private var readingFiles = false
+    @State private var queuing = false
     @State private var errorMessage: String?
 
-    private var player: Int? { selectedPlayer ?? runtime.eReaderPlayers.first }
+    init(runtime: Runtime) {
+        self.runtime = runtime
+        _sessionID = State(initialValue: runtime.snapshotSessionIdentity)
+    }
+
+    private var isCurrentSession: Bool {
+        guard let sessionID else { return false }
+        return runtime.snapshotSessionIdentity == sessionID
+    }
+
+    private var players: [Int] { isCurrentSession ? runtime.eReaderPlayers : [] }
+
+    private var player: Int? {
+        if let selectedPlayer { return players.contains(selectedPlayer) ? selectedPlayer : nil }
+        return players.first
+    }
+
+    private var isBusy: Bool { readingFiles || queuing }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("添加 e-Reader 点码").font(.title2.weight(.semibold))
-            if runtime.eReaderPlayers.count > 1 {
+            if players.count > 1 {
                 Picker("读卡器", selection: Binding(get: { player }, set: { selectedPlayer = $0 })) {
-                    ForEach(runtime.eReaderPlayers, id: \.self) { port in
+                    ForEach(players, id: \.self) { port in
                         Text("玩家 \(port + 1)").tag(Optional(port))
                     }
                 }
@@ -99,15 +130,25 @@ struct EReaderScanSheet: View {
             }
             if let errorMessage { Text(errorMessage).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
             HStack {
-                Button("添加文件…") { importing = true }.disabled(cards.count >= EReaderCard.capacity)
+                Button("添加文件…") { importing = true }
+                    .disabled(cards.count >= EReaderCard.capacity || !isCurrentSession)
+                if isBusy { ProgressView().controlSize(.small) }
                 Spacer()
                 Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("按此顺序排队") {
-                    guard let player else { return }
-                    do {
-                        try runtime.queueEReaderCards(cards, player: player)
-                        dismiss()
-                    } catch { errorMessage = error.localizedDescription }
+                    guard !isBusy, let sessionID, let player else { return }
+                    let batch = cards
+                    queuing = true
+                    errorMessage = nil
+                    Task {
+                        defer { queuing = false }
+                        do {
+                            try await runtime.queueEReaderCards(batch, player: player, sessionID: sessionID)
+                            dismiss()
+                        } catch is CancellationError {
+                            return
+                        } catch { errorMessage = error.localizedDescription }
+                    }
                 }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
@@ -117,15 +158,38 @@ struct EReaderScanSheet: View {
         .font(.callout)
         .padding(24)
         .frame(width: 455)
+        .disabled(isBusy)
+        .interactiveDismissDisabled(isBusy)
         .fileImporter(isPresented: $importing, allowedContentTypes: [.data], allowsMultipleSelection: true) { result in
-            do {
-                let files = try result.get().sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
-                guard files.count <= EReaderCard.capacity - cards.count else {
-                    throw StudioError("一次最多排入 \(EReaderCard.capacity) 条点码。")
+            importCards(result)
+        }
+    }
+
+    private func importCards(_ result: Result<[URL], Error>) {
+        guard !isBusy, isCurrentSession else { return }
+        do {
+            let files = try result.get()
+            guard files.count <= EReaderCard.capacity - cards.count else {
+                throw StudioError("一次最多排入 \(EReaderCard.capacity) 条点码。")
+            }
+            readingFiles = true
+            errorMessage = nil
+            Task {
+                defer { readingFiles = false }
+                do {
+                    let loaded = try await Task.detached(priority: .userInitiated) {
+                        let ordered = files.sorted {
+                            $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending
+                        }
+                        return try ordered.map(EReaderCard.init(file:))
+                    }.value
+                    if isCurrentSession { cards += loaded }
+                } catch {
+                    if isCurrentSession { errorMessage = error.localizedDescription }
                 }
-                cards += try files.map(EReaderCard.init(file:))
-                errorMessage = nil
-            } catch { errorMessage = error.localizedDescription }
+            }
+        } catch {
+            errorMessage = error.localizedDescription
         }
     }
 }

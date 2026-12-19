@@ -8,6 +8,48 @@ import UniformTypeIdentifiers
 @MainActor
 struct GameplayGIFRecorderTests {
     @Test
+    func capturePublishesBeforeNotifyingAllWaitingCallers() async throws {
+        let folder = try makeGIFTestFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let destination = folder.appending(path: "capture.gif")
+        let image = try testGIFCanvas(width: 32, height: 24, upperIsRed: true)
+        let capture = GameplayCaptureController()
+        var order: [String] = []
+        capture.didSave = { format, url in
+            #expect(format == .gif)
+            #expect(url == destination)
+            #expect(capture.state == .idle)
+            #expect(FileManager.default.fileExists(atPath: url.path))
+            order.append("saved")
+        }
+        defer { capture.didSave = nil }
+        let prepared = try await GameplayCaptureController.prepare(.gif, to: destination, image: image,
+            framesPerSecond: 60, sampleRate: 0)
+        #expect(capture.state == .idle)
+        order.append("prepared")
+        try capture.start(prepared)
+        #expect(capture.state == .recording)
+        #expect(capture.needsSoftwareFrames)
+        for _ in 0..<6 {
+            capture.append(frame: image) {
+                Issue.record("GIF capture should not read audio.")
+                return []
+            }
+        }
+        await withCheckedContinuation { continuation in
+            capture.stop { order.append("first waiter") }
+            #expect(capture.state == .finishing)
+            #expect(!capture.needsSoftwareFrames)
+            capture.stop {
+                order.append("second waiter")
+                continuation.resume()
+            }
+        }
+        #expect(order == ["prepared", "saved", "first waiter", "second waiter"])
+        #expect(capture.errorMessage == nil)
+    }
+
+    @Test
     func fitsBothScreensAndPreservesAnimationAtTheGuestFrameRate() async throws {
         let folder = try makeGIFTestFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
@@ -68,7 +110,13 @@ struct GameplayGIFRecorderTests {
                                                framesPerSecond: 60)
         let frame = try testGIFCanvas(width: 16, height: 12, upperIsRed: true)
         for _ in 0..<6 { #expect(recorder.append(frame: frame)) }
-        await #expect(throws: (any Error).self) { try await finishGIF(recorder) }
+        do {
+            _ = try await finishGIF(recorder)
+            Issue.record("GIF publication replaced an existing directory")
+        } catch GameplayCaptureIssue.publicationFailed(.gif, let target, let cause) {
+            #expect(target == destination)
+            #expect(cause is POSIXError)
+        }
         #expect(try Data(contentsOf: sentinel) == previous)
         #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == [destination.lastPathComponent])
     }
@@ -103,6 +151,77 @@ struct GameplayGIFRecorderTests {
 }
 
 extension RuntimeTests {
+    @Test(arguments: [false, true]) @MainActor
+    func gifStopFinishesAfterTheInFlightCoreFrameWithoutBlockingMainRunLoop(stepping: Bool) async throws {
+        let fixture = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+            .appending(path: ".build/fixtures/varooom-3d.gba")
+        let folder = try makeGIFTestFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let paths = StudioPaths(data: folder)
+        let library = Library(paths: paths)
+        let game = try #require(try library.insert([fixture]))
+        let runtime = Runtime(paths: paths)
+        runtime.muted = true
+        defer { runtime.terminate() }
+        try await runtime.openInBackground(game)
+        runtime.togglePause()
+        #expect(runtime.paused)
+        runtime.advanceOneFrame()
+        try #require(runtime.video.frame != nil)
+
+        // Starting while paused means the blocked job will be the recording's only input frame.
+        let destination = folder.appending(path: "one-frame.gif")
+        let sessionID = try #require(runtime.snapshotSessionIdentity)
+        try await runtime.startGIFRecording(to: destination, sessionID: sessionID)
+        #expect(!runtime.hasPendingCaptureFrame)
+        let gate = MacCoreWorkerGate()
+        defer { gate.release() }
+        try await gate.waitUntilHeld()
+        let before = runtime.completedCoreFrames
+        if stepping { try #require(runtime.requestFrameStep()) }
+        else { runtime.togglePause() }
+        try await waitForMacCoreTestCondition("The production capture did not queue a GBA frame behind the gate") {
+            gate.isHoldingWorker && runtime.hasPendingCaptureFrame
+        }
+        #expect(runtime.completedCoreFrames == before)
+
+        if !stepping { runtime.togglePause() }
+        try #require(gate.isHoldingWorker, "Pausing GIF capture blocked the main actor on the queued core frame")
+        #expect(runtime.paused)
+        let pausedImage = try #require(runtime.video.frame?.full)
+        var finished = false
+        runtime.stopRecording { finished = true }
+        try #require(gate.isHoldingWorker, "Stopping GIF capture blocked the main actor on the queued core frame")
+        #expect(runtime.recordingState == .finishing)
+        #expect(!finished)
+        #expect(!FileManager.default.fileExists(atPath: destination.path))
+
+        let probe = MainRunLoopProbe()
+        defer { probe.stop() }
+        try await waitForMacCoreTestCondition("The main run loop stopped ticking during GIF finalization", timeout: .milliseconds(500)) {
+            gate.isHoldingWorker && probe.ticks >= 4
+        }
+        #expect(runtime.hasPendingCaptureFrame)
+        #expect(runtime.completedCoreFrames == before)
+        #expect(!finished)
+        gate.release()
+
+        try await waitForMacCoreTestCondition("The GIF did not finish after delivering the accepted frame") { finished }
+        #expect(runtime.recordingState == .idle)
+        #expect(!runtime.hasPendingCaptureFrame)
+        #expect(runtime.recordingError == nil)
+        if stepping {
+            #expect(!runtime.frameStepInProgress)
+            #expect(runtime.video.frame?.full !== pausedImage)
+        } else {
+            #expect(runtime.video.frame?.full === pausedImage)
+        }
+        let clip = try GIFClip(destination)
+        #expect(clip.frameCount == 1)
+        let image = try clip.image(at: 0)
+        #expect(image.width == 240 && image.height == 160)
+    }
+
     @Test @MainActor
     func recordsGIFsAcrossFiveBuiltInPlatforms() async throws {
         let fixtures = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
@@ -113,7 +232,7 @@ extension RuntimeTests {
         let library = Library(paths: paths)
         let runtime = Runtime(paths: paths)
         runtime.muted = true
-        defer { try? runtime.close() }
+        defer { runtime.terminate() }
 
         for (file, width, height) in [
             ("dmg-acid2.gb", 160, 144),
@@ -123,17 +242,21 @@ extension RuntimeTests {
             ("2048-3ds.3dsx", 400, 480)
         ] {
             let game = try #require(try library.insert([fixtures.appending(path: file)]))
-            try runtime.open(game)
+            try await runtime.openInBackground(game)
             try await Task.sleep(for: .milliseconds(650))
             let destination = folder.appending(path: "\(game.platform.rawValue).gif")
-            try runtime.startGIFRecording(to: destination)
+            let sessionID = try #require(runtime.snapshotSessionIdentity)
+            try await runtime.startGIFRecording(to: destination, sessionID: sessionID)
             #expect(runtime.recordingFormat == .gif)
             #expect(runtime.recordingState == .recording)
-            #expect(throws: StudioError.self) {
-                try runtime.startRecording(to: folder.appending(path: "unexpected.mp4"))
+            do {
+                try await runtime.startRecording(to: folder.appending(path: "unexpected.mp4"), sessionID: sessionID)
+                Issue.record("MP4 recording started while a GIF recording was active")
+            } catch GameplayCaptureIssue.recordingInProgress {
+                #expect(runtime.recordingFormat == .gif && runtime.recordingState == .recording)
             }
             try await Task.sleep(for: .milliseconds(550))
-            try runtime.close()
+            try await runtime.closeInBackground()
             await withCheckedContinuation { continuation in
                 runtime.stopRecording { continuation.resume() }
             }

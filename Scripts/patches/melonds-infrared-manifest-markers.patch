@@ -1,0 +1,23 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -115,6 +115,6 @@ else ()
+     set(MELONDSDS_VERSION "v${CMAKE_PROJECT_VERSION}-nogit-${CMAKE_BUILD_TYPE}-upstream-${MELONDS_REPOSITORY_TAG}")
+ endif()
+ 
+-string(APPEND MELONDSDS_VERSION " +ds-link1")
++# Local multiplayer is declared by the Handheld Studio core manifest.
+ message(STATUS "${MELONDSDS_NAME} version string: '${MELONDSDS_VERSION}'")
+ configure_file("${CMAKE_SOURCE_DIR}/melondsds_libretro.info.in" "${CMAKE_CURRENT_BINARY_DIR}/melondsds_libretro.info")
+diff --git a/src/libretro/libretro.cpp b/src/libretro/libretro.cpp
+--- a/src/libretro/libretro.cpp
++++ b/src/libretro/libretro.cpp
+@@ -176,7 +176,7 @@
+ PUBLIC_SYMBOL void retro_get_system_info(struct retro_system_info *info) {
+     info->library_name = MELONDSDS_NAME;
+     info->block_extract = false;
+-    info->library_version = MELONDSDS_VERSION "+ds-menu1";
++    info->library_version = MELONDSDS_VERSION;
+     info->need_fullpath = false;
+     info->valid_extensions = "nds|ids|dsi";
+ }

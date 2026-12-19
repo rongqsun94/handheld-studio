@@ -2,6 +2,11 @@ import CryptoKit
 import Foundation
 
 struct CartridgePatchChecksum: Codable, Hashable, Sendable {
+    enum Issue: Error, Equatable, Sendable {
+        case invalidHex
+        case mismatch(algorithm: Algorithm, actual: String)
+    }
+
     enum Algorithm: String, Codable, CaseIterable, Sendable {
         case crc32, md5, sha1, sha256
 
@@ -58,7 +63,7 @@ struct CartridgePatchChecksum: Codable, Hashable, Sendable {
         guard let algorithm = Algorithm.allCases.first(where: { $0.digits == value.utf8.count }),
               !hasHexPrefix || algorithm == .crc32,
               value.utf8.allSatisfy({ (48...57).contains($0) || (65...70).contains($0) || (97...102).contains($0) }) else {
-            throw StudioError("请输入十六进制的 CRC32、MD5、SHA-1 或 SHA-256 校验值。")
+            throw Issue.invalidHex
         }
         return Self(algorithm: algorithm, value: value.uppercased())
     }
@@ -66,7 +71,7 @@ struct CartridgePatchChecksum: Codable, Hashable, Sendable {
     func verify(sha256: String, read: ((Data) throws -> Void) throws -> Void) throws {
         let actual = try algorithm == .sha256 ? sha256 : algorithm.digest(read: read)
         guard actual == value else {
-            throw StudioError("原版文件的 \(algorithm.label) 与指定值不符。\n读到的校验值为 \(actual)。")
+            throw Issue.mismatch(algorithm: algorithm, actual: actual)
         }
     }
 

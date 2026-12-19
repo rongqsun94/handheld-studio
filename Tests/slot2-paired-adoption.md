@@ -12,7 +12,8 @@
 
 ```sh
 cores="$PWD/dist/Handheld Studio.app/Contents/Resources/Cores/$(uname -m)"
-HANDHELD_CORES="$cores" python3 Tests/slot2-behavior.py --opengl "$cores/melondsds_opengl_libretro.dylib"
+HANDHELD_CORES="$cores" python3 Tests/slot2-behavior.py \
+  --stock "$PWD/Cores/$(uname -m)/melondsds_libretro.dylib" --opengl "$cores/melondsds_unified_libretro.dylib"
 ```
 
 在项目根目录运行以下命令。Flash 诊断需要 Xcode 命令行工具。Swift 测试会覆盖原子采用、成对恢复、单边变化、新的单人进度、占用锁以及提交失败清理。
@@ -22,5 +23,6 @@ python3 Scripts/fetch-fixtures.py
 ./Scripts/build-app.sh
 swift test --filter 'slot2PairedAdoption'
 cores="$PWD/dist/Handheld Studio.app/Contents/Resources/Cores/$(uname -m)"
-HANDHELD_CORES="$cores" python3 Tests/slot2-behavior.py --opengl "$cores/melondsds_opengl_libretro.dylib"
+HANDHELD_CORES="$cores" python3 Tests/slot2-behavior.py \
+  --stock "$PWD/Cores/$(uname -m)/melondsds_libretro.dylib" --opengl "$cores/melondsds_unified_libretro.dylib"
 ```

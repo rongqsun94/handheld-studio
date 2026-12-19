@@ -28,8 +28,8 @@ struct CableLinkSheet: View {
     let first: Game
     let games: [Game]
     let paths: StudioPaths
-    let launch: (CableLinkRequest) throws -> Void
-    let adopt: (Game, Game, [CableSaveSide]) throws -> Void
+    let launch: (Game, CableLinkRequest) async throws -> Void
+    let adopt: (Game, Game, [CableSaveSide]) async throws -> Void
     let select: (CableSaveSelection, Game, Game) throws -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var opponent: Game.ID?
@@ -40,6 +40,7 @@ struct CableLinkSheet: View {
     @State private var errorMessage: String?
     @State private var saveMessage: String?
     @State private var adoptionTarget: AdoptionTarget?
+    @State private var busy = false
 
     private var host: Game { games.first { $0.id == first.id } ?? first }
 
@@ -53,7 +54,7 @@ struct CableLinkSheet: View {
         VStack(alignment: .leading, spacing: 16) {
             Text(cable == .gameBoyAdvance ? "GBA 双人联机" : cable.title)
                 .font(.title2.weight(.semibold))
-            LabeledContent("玩家 1", value: first.title)
+            LabeledContent("玩家 1", value: host.title)
             Picker("玩家 2", selection: Binding(
                 get: { second?.id },
                 set: {
@@ -106,16 +107,26 @@ struct CableLinkSheet: View {
                 Text(saveMessage).font(.callout).foregroundStyle(.secondary)
             }
             HStack {
+                if busy { ProgressView().controlSize(.small) }
                 Spacer()
                 Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
                 Button("开始联机") {
-                    guard let second else { return }
-                    do {
-                        try launch(CableLinkRequest(opponent: second, firstSave: firstSave, secondSave: secondSave,
-                                                    infraredOnly: supportsInfrared && infraredOnly,
-                                                    wirelessAdapter: cable == .gameBoyAdvance && wirelessAdapter))
-                        dismiss()
-                    } catch { errorMessage = error.localizedDescription }
+                    guard !busy, let second else { return }
+                    let first = host
+                    let request = CableLinkRequest(opponent: second, firstSave: firstSave, secondSave: secondSave,
+                                                   infraredOnly: supportsInfrared && infraredOnly,
+                                                   wirelessAdapter: cable == .gameBoyAdvance && wirelessAdapter)
+                    busy = true
+                    errorMessage = nil
+                    Task {
+                        defer { busy = false }
+                        do {
+                            try await launch(first, request)
+                            dismiss()
+                        } catch is CancellationError {
+                            return
+                        } catch { errorMessage = RuntimeAlerts.message(for: error) }
+                    }
                 }
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
@@ -125,6 +136,8 @@ struct CableLinkSheet: View {
         .padding(24)
         .frame(width: 455)
         .tint(StudioTheme.orange)
+        .disabled(busy)
+        .interactiveDismissDisabled(busy)
     }
 
     @ViewBuilder
@@ -159,27 +172,38 @@ struct CableLinkSheet: View {
                     }
                     Button("采用联机存档") {
                         guard let target = chosen.wrappedValue else { return }
-                        updateSaves("已采用联机存档。") { try adopt(host, second, target.sides) }
+                        let first = host
+                        updateSaves("已采用联机存档。", for: second.id) { try await adopt(first, second, target.sides) }
                     }
                     .disabled(chosen.wrappedValue == nil)
                 }
             }
             if let current {
                 Button(current == .adopted ? "恢复采用前的进度" : "切回联机进度") {
+                    let first = host
                     let message = current == .adopted ? "已恢复采用前的进度。" : "已切回联机进度。"
-                    updateSaves(message) { try select(current == .adopted ? .previous : .adopted, host, second) }
+                    updateSaves(message, for: second.id) { try select(current == .adopted ? .previous : .adopted, first, second) }
                 }
             }
         }
     }
 
-    private func updateSaves(_ message: String, perform: () throws -> Void) {
+    private func updateSaves(_ message: String, for opponentID: Game.ID, perform: @escaping @MainActor () async throws -> Void) {
+        guard !busy else { return }
+        busy = true
         errorMessage = nil
         saveMessage = nil
-        do {
-            try perform()
-            saveMessage = message
-        } catch { errorMessage = error.localizedDescription }
+        Task {
+            defer { busy = false }
+            do {
+                try await perform()
+                if second?.id == opponentID { saveMessage = message }
+            } catch is CancellationError {
+                return
+            } catch {
+                if second?.id == opponentID { errorMessage = RuntimeAlerts.message(for: error) }
+            }
+        }
     }
 
     private func saveRow(_ title: String, selection: Binding<URL?>) -> some View {

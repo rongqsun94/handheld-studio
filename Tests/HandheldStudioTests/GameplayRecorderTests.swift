@@ -52,7 +52,7 @@ struct GameplayRecorderTests {
         let lower = try color(image, x: 80, y: 110)
         #expect(upper[0] > 180 && upper[2] < 55)
         #expect(lower[2] > 180 && lower[0] < 55)
-        #expect(try decodeAudio(asset: asset, track: audio) > 1000)
+        #expect(try Self.decodeAudio(asset: asset, track: audio) > 1000)
         let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
         #expect(names == ["clip.mp4"])
     }
@@ -71,6 +71,70 @@ struct GameplayRecorderTests {
         #expect(try Data(contentsOf: destination) == existing)
         let names = try FileManager.default.contentsOfDirectory(atPath: folder.path)
         #expect(names == ["clip.mp4"])
+    }
+
+    @Test(arguments: [RecordingFormat.mp4, .gif])
+    func abandonedPreparedCaptureKeepsExistingOutputAndRemovesStaging(format: RecordingFormat) async throws {
+        let folder = try testFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let destination = folder.appending(path: format == .mp4 ? "clip.mp4" : "clip.gif")
+        let existing = Data("previous".utf8)
+        try existing.write(to: destination)
+        let image = try makeFrame(width: 160, height: 144)
+        let prepared = try await GameplayCaptureController.prepare(format, to: destination, image: image,
+            framesPerSecond: 60, sampleRate: 0)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).count == 2)
+        await prepared.discard()
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path) == [destination.lastPathComponent])
+        #expect(try Data(contentsOf: destination) == existing)
+    }
+
+    @Test(arguments: [RecordingFormat.mp4, .gif])
+    func captureStartupKeepsTheDestinationAndUnderlyingStagingFailure(format: RecordingFormat) async throws {
+        let folder = try testFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let output: GameplayCaptureIssue.Output = format == .mp4 ? .mp4 : .gif
+        let image = try makeFrame(width: 160, height: 144)
+        let directory = URL(fileURLWithPath: folder.path, isDirectory: true)
+        do {
+            _ = try await GameplayCaptureController.prepare(format, to: directory, image: image, framesPerSecond: 60, sampleRate: 0)
+            Issue.record("A directory was accepted as the recording output")
+        } catch GameplayCaptureIssue.invalidDestination(let rejectedFormat, let target) {
+            #expect(rejectedFormat == output)
+            #expect(target == directory)
+        }
+
+        let unavailable = folder.appending(path: "Missing/clip.\(output.rawValue.lowercased())")
+        do {
+            _ = try await GameplayCaptureController.prepare(format, to: unavailable, image: image, framesPerSecond: 60, sampleRate: 0)
+            Issue.record("The encoder started with no staging parent")
+        } catch GameplayCaptureIssue.stagingFailed(let stagedFormat, let target, let cause) {
+            #expect(stagedFormat == output)
+            #expect(target == unavailable)
+            #expect((cause as NSError).domain == NSCocoaErrorDomain)
+            let message = RuntimeAlerts.message(for: GameplayCaptureIssue.stagingFailed(stagedFormat, destination: target, cause: cause))
+            #expect(message.contains(target.lastPathComponent))
+            #expect(message.contains(cause.localizedDescription))
+        }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
+    }
+
+    @Test
+    func captureAlertsKeepTheOriginalDiagnosticAndDistinguishEncoderAndFinalizationFailures() {
+        let cause = NSError(domain: "TestCapture", code: 4, userInfo: [
+            NSLocalizedDescriptionKey: "The original diagnostic.",
+            NSLocalizedFailureReasonErrorKey: "The codec stopped returning frames."
+        ])
+        let encodingIssue: any Error = GameplayCaptureIssue.encodingFailed(.mp4, cause: cause)
+        let finalizationIssue: any Error = GameplayCaptureIssue.finalizationFailed(.mp4, cause: cause)
+        let encoding = RuntimeAlerts.message(for: encodingIssue)
+        let finalization = RuntimeAlerts.message(for: finalizationIssue)
+        #expect(encoding != finalization)
+        for message in [encoding, finalization] {
+            #expect(message.contains("MP4"))
+            #expect(message.contains(cause.localizedDescription))
+            #expect(message.contains(cause.localizedFailureReason ?? "missing failure reason"))
+        }
     }
 
     @Test
@@ -129,7 +193,7 @@ struct GameplayRecorderTests {
         return pixel
     }
 
-    private func decodeAudio(asset: AVURLAsset, track: AVAssetTrack) throws -> Int {
+    fileprivate static func decodeAudio(asset: AVURLAsset, track: AVAssetTrack) throws -> Int {
         let reader = try AVAssetReader(asset: asset)
         let samples = AVAssetReaderTrackOutput(track: track, outputSettings: [
             AVFormatIDKey: kAudioFormatLinearPCM,
@@ -158,6 +222,82 @@ struct GameplayRecorderTests {
 
 extension RuntimeTests {
     @Test @MainActor
+    func captureStartupYieldsCancelsAndRejectsRetiredSession() async throws {
+        let fixture = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
+            .appending(path: ".build/fixtures/varooom-3d.gba")
+        let folder = FileManager.default.temporaryDirectory.appending(path: "handheld-capture-startup-\(UUID())")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let paths = StudioPaths(data: folder)
+        let library = Library(paths: paths)
+        let runtime = Runtime(paths: paths)
+        runtime.muted = true
+        defer { runtime.terminate() }
+        let game = try #require(try library.insert([fixture]))
+        try await runtime.openInBackground(game)
+        runtime.togglePause()
+        try await waitForMacCoreTestCondition("The GBA did not settle before recording startup") {
+            runtime.paused && !runtime.hasContinuousFrameInFlight && runtime.video.frame != nil
+        }
+        let pausedFrame = try #require(runtime.video.frame)
+        let sessionID = try #require(runtime.snapshotSessionIdentity)
+        let output = folder.appending(path: "cancelled.mp4")
+
+        let gate = MacCoreWorkerGate()
+        defer { gate.release() }
+        try await gate.waitUntilHeld()
+        let runLoop = MainRunLoopProbe()
+        defer { runLoop.stop() }
+        let starting = Task { @MainActor in try await runtime.startRecording(to: output, sessionID: sessionID) }
+        do {
+            try await waitForMacCoreTestCondition("Starting a recording blocked MainActor behind an accepted core job") {
+                gate.isHoldingWorker && runtime.isGameTransitionInProgress && runLoop.ticks >= 4
+            }
+            #expect(runtime.recordingState == .idle)
+            #expect(runtime.video.frame === pausedFrame)
+            #expect(!FileManager.default.fileExists(atPath: output.path))
+        } catch {
+            starting.cancel()
+            gate.release()
+            _ = await starting.result
+            throw error
+        }
+        starting.cancel()
+        gate.release()
+        await #expect(throws: CancellationError.self) { try await starting.value }
+        #expect(runtime.paused && !runtime.isGameTransitionInProgress && runtime.recordingState == .idle)
+        #expect(runtime.video.frame === pausedFrame)
+        #expect(!FileManager.default.fileExists(atPath: output.path))
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).allSatisfy {
+            !$0.hasPrefix(".handheld-recording-")
+        })
+
+        try await runtime.closeInBackground()
+        try await runtime.openInBackground(game)
+        #expect(runtime.snapshotSessionIdentity != sessionID)
+        let screenshot = folder.appending(path: "stale.png")
+        await #expect(throws: CancellationError.self) {
+            try await runtime.screenshot(to: screenshot, sessionID: sessionID)
+        }
+        await #expect(throws: CancellationError.self) {
+            try await runtime.startRecording(to: output, sessionID: sessionID)
+        }
+        #expect(runtime.recordingState == .idle)
+        #expect(!FileManager.default.fileExists(atPath: screenshot.path))
+        #expect(!FileManager.default.fileExists(atPath: output.path))
+
+        try await waitForMacCoreTestCondition("The reopened GBA did not produce a frame to export") { runtime.video.frame != nil }
+        let current = try #require(runtime.snapshotSessionIdentity)
+        let blocked = folder.appending(path: "Missing/blocked.png")
+        do {
+            try await runtime.screenshot(to: blocked, sessionID: current)
+            Issue.record("A screenshot was written without a destination parent")
+        } catch GameplayCaptureIssue.publicationFailed(.png, let destination, let cause) {
+            #expect(destination == blocked)
+            #expect((cause as NSError).domain == NSCocoaErrorDomain)
+        }
+    }
+
+    @Test @MainActor
     func recordsPublicHomebrewAcrossFiveBuiltInPlatforms() async throws {
         let fixtures = URL(fileURLWithPath: FileManager.default.currentDirectoryPath, isDirectory: true)
             .appending(path: ".build/fixtures", directoryHint: .isDirectory)
@@ -167,7 +307,7 @@ extension RuntimeTests {
         let library = Library(paths: paths)
         let runtime = Runtime(paths: paths)
         runtime.muted = true
-        defer { try? runtime.close() }
+        defer { runtime.terminate() }
 
         let recordings = [
             ("dmg-acid2.gb", 160, 144),
@@ -178,13 +318,15 @@ extension RuntimeTests {
         ]
         for (file, width, height) in recordings {
             let game = try #require(try library.insert([fixtures.appending(path: file)]))
-            try runtime.open(game)
+            try await runtime.openInBackground(game)
             try await Task.sleep(for: .milliseconds(650))
             let clip = scratch.appending(path: "\(game.platform.rawValue).mp4")
-            try runtime.startRecording(to: clip)
+            let sessionID = try #require(runtime.snapshotSessionIdentity)
+            try await runtime.startRecording(to: clip, sessionID: sessionID)
+            #expect(runtime.muted)
             try await Task.sleep(for: .milliseconds(550))
             // Closing a game must still publish the recording from the just-closed session.
-            try runtime.close()
+            try await runtime.closeInBackground()
             await withCheckedContinuation { continuation in
                 runtime.stopRecording { continuation.resume() }
             }
@@ -194,7 +336,13 @@ extension RuntimeTests {
             #expect(try await track.load(.naturalSize) == CGSize(width: width, height: height))
             #expect(try await asset.load(.duration).seconds >= 0.18)
             if game.platform != .threeDS {
-                #expect(try await asset.loadTracks(withMediaType: .audio).count == 1)
+                let audioTracks = try await asset.loadTracks(withMediaType: .audio)
+                #expect(audioTracks.count == 1)
+                if file == "quina.nds" {
+                    let audio = try #require(audioTracks.first)
+                    #expect(try GameplayRecorderTests.decodeAudio(asset: asset, track: audio) > 100,
+                            "Muted playback must still record Quina's game audio")
+                }
             }
         }
     }

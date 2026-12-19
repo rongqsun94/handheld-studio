@@ -1,8 +1,10 @@
 import Foundation
+import StudioCoreSupport
 
-struct GameBoyBatteryImport {
-    struct RecoveryRequired: LocalizedError {
-        var errorDescription: String? { "无法恢复导入前的卡带存档和时钟。请保留导入前的备份文件。" }
+struct GameBoyBatteryImport: Sendable {
+    struct RecoveryRequired: Error {
+        let cause: (any Error)?
+        let rollbackError: any Error
     }
 
     let battery: URL
@@ -31,29 +33,46 @@ struct GameBoyBatteryImport {
         }
     }
 
-    func replace(battery newBattery: Data, clock newClock: Data?, reopen: () throws -> Void) throws {
-        try recoverInterruptedImport()
+    func replace<Prepared: Sendable>(battery newBattery: Data, clock newClock: Data?,
+                                      reopen: @MainActor () async throws -> Prepared) async throws -> Prepared {
+        let journal = try await Task.detached(priority: .userInitiated) {
+            try stage(battery: newBattery, clock: newClock)
+        }.value
+        do { return try await reopen() }
+        catch {
+            let cause = error
+            try await Task.detached(priority: .userInitiated) { try rollBack(after: cause, committedJournal: journal) }.value
+            throw cause
+        }
+    }
+
+    private func stage(battery newBattery: Data, clock newClock: Data?) throws -> Data {
+        do { try recoverInterruptedImport() }
+        catch { throw RecoveryRequired(cause: nil, rollbackError: error) }
         let saved = SavedFiles(battery: try Self.read(battery), clock: try Self.read(clock),
                                backup: try Self.read(backup), clockBackup: try Self.read(clockBackup))
         let journal = try JSONEncoder().encode(saved)
         try journal.write(to: pending, options: .atomic)
-        var committed = false
         do {
             try Self.update(saved.battery, at: backup)
             try Self.update(saved.clock, at: clockBackup)
             try Self.update(newBattery, at: battery)
             try Self.update(newClock ?? saved.clock, at: clock)
             try FileManager.default.removeItem(at: pending)
-            committed = true
-            try reopen()
+            return journal
         } catch {
-            do {
-                if committed { try journal.write(to: pending, options: .atomic) }
-                try recoverInterruptedImport()
-            } catch {
-                throw RecoveryRequired()
-            }
-            throw error
+            let cause = error
+            try rollBack(after: cause)
+            throw cause
+        }
+    }
+
+    private func rollBack(after cause: any Error, committedJournal: Data? = nil) throws {
+        do {
+            if let committedJournal { try committedJournal.write(to: pending, options: .atomic) }
+            try recoverInterruptedImport()
+        } catch {
+            throw RecoveryRequired(cause: cause, rollbackError: error)
         }
     }
 
@@ -70,17 +89,11 @@ struct GameBoyBatteryImport {
     }
 
     private static func read(_ path: URL, maximum: Int = 1024 * 1024) throws -> Data? {
-        do {
-            let attributes = try path.resourceValues(forKeys: [.isRegularFileKey, .isSymbolicLinkKey, .fileSizeKey])
-            guard attributes.isRegularFile == true, attributes.isSymbolicLink != true,
-                  let size = attributes.fileSize, (0...maximum).contains(size) else {
-                throw StudioError("无法读取存档「\(path.lastPathComponent)」。")
-            }
-            let data = try Data(contentsOf: path)
-            guard data.count == size else { throw StudioError("存档在导入期间发生变化。") }
-            return data
-        } catch CocoaError.fileReadNoSuchFile {
-            return nil
+        do { return try CartridgeSaveFile.readIfPresent(path, allowedByteCount: { $0 <= maximum }) }
+        catch CartridgeSaveFile.Issue.invalidFile, CartridgeSaveFile.Issue.invalidLength {
+            throw MacCartridgeSaveError.unreadableSavedFile(name: path.lastPathComponent)
+        } catch CartridgeSaveFile.Issue.changed {
+            throw MacCartridgeSaveError.savedFileChanged
         }
     }
 

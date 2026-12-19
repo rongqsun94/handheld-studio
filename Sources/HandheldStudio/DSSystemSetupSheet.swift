@@ -90,7 +90,7 @@ struct DSSystemSetupSheet: View {
             try profile.setUseBuiltIn(enabled)
             refresh()
             result = "下次启动 DS 游戏时应用。"
-        } catch { result = error.localizedDescription }
+        } catch { result = RuntimeAlerts.message(for: error) }
     }
 
     private func saveDNS() {
@@ -130,6 +130,6 @@ struct DSSystemSetupSheet: View {
             refresh()
             importedImages = true
             result = "已导入。重新打开 DS 游戏时会使用这套资料。"
-        } catch { result = error.localizedDescription }
+        } catch { result = RuntimeAlerts.message(for: error) }
     }
 }

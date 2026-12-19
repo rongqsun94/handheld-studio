@@ -1,34 +1,49 @@
 import AppKit
 import ROMCatalog
+import StudioCoreSupport
 import SwiftUI
 import UniformTypeIdentifiers
 
 enum ScreenLayout: String, CaseIterable, Identifiable {
+    // These values are stored in dsScreenLayout preferences.
     case stacked = "上下"
     case horizontal = "左右"
     case largeTop = "主屏放大"
     var id: Self { self }
-}
 
-enum DisplayFilter: String, CaseIterable, Identifiable {
-    case sharp = "原像素"
-    case smooth = "平滑"
-    case lcd = "LCD"
-    var id: Self { self }
+    static var pickerTitle: LocalizedStringResource {
+        .init("player.screenLayout.title", defaultValue: "双屏", table: "RuntimeAlerts", bundle: .main)
+    }
+
+    var title: LocalizedStringResource {
+        switch self {
+        case .stacked: .init("player.screenLayout.stacked", defaultValue: "上下", table: "RuntimeAlerts", bundle: .main)
+        case .horizontal: .init("player.screenLayout.horizontal", defaultValue: "左右", table: "RuntimeAlerts", bundle: .main)
+        case .largeTop: .init("player.screenLayout.largeTop", defaultValue: "主屏放大", table: "RuntimeAlerts", bundle: .main)
+        }
+    }
 }
 
 @MainActor
 struct PlayerView: View {
+    private struct CheatPresentation: Identifiable {
+        let id: UUID
+        let platform: Platform
+        let entries: [GameCheat]
+    }
+
     @ObservedObject var runtime: Runtime
     let game: Game
     let onClose: () -> Void
+    /// Presents a failed cartridge import in the library after its player has closed.
+    var onImportFailureWithoutSession: (@MainActor (any Error) -> Void)? = nil
     @AppStorage("dsScreenLayout") private var layout = ScreenLayout.stacked
     @AppStorage("displayFilter") private var filter = DisplayFilter.sharp
     @AppStorage("showFrameRate") private var showFrameRate = false
     @State private var showVolume = false
     @State private var showShortcuts = false
     @State private var showSnapshots = false
-    @State private var showCheats = false
+    @State private var cheatPresentation: CheatPresentation?
     @State private var showPrinter = false
     @State private var showEReader = false
     @State private var showThreeDSCamera = false
@@ -37,15 +52,26 @@ struct PlayerView: View {
     private static let replayType = UTType(filenameExtension: "hhreplay", conformingTo: .data) ?? .data
 
     private var inputReplayActive: Bool { runtime.inputReplayMode != .idle }
+    private var snapshotsUnavailable: Bool { inputReplayActive || runtime.isSnapshotOperationInProgress }
     private var isRecordingGIF: Bool { runtime.recordingFormat == .gif }
 
     var body: some View {
+        let sessionIdentity = runtime.snapshotSessionIdentity
         VStack(spacing: 0) {
             header
             Divider().overlay(StudioTheme.line)
-            ScreenView(video: runtime.video, layout: layout, filter: filter, linkTitles: linkTitles) { point, size in
+            ScreenView(video: runtime.video, layout: layout, filter: filter, linkTitles: linkTitles,
+                       platform: game.platform, preferMetal: runtime.directMetalEnabled,
+                       onMetalFailure: {
+                guard runtime.snapshotSessionIdentity == sessionIdentity else { return }
+                runtime.disableDirectMetalPresentation()
+            }, onSoftwareMetalFailure: {
+                guard runtime.snapshotSessionIdentity == sessionIdentity else { return }
+                runtime.disableSoftwareMetalPresentation()
+            }) { point, size in
                 runtime.setTouch(point, size: size)
             }
+            .id(sessionIdentity)
             .padding(14)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .background(Color(red: 0.039, green: 0.042, blue: 0.05))
@@ -79,23 +105,30 @@ struct PlayerView: View {
             controls
         }
         .onDisappear { runtime.setTouch(nil, size: .zero) }
-        .sheet(isPresented: $showCheats) {
-            CheatEditor(platform: game.platform, entries: runtime.cheats, apply: runtime.saveCheats)
-                .onAppear { runtime.suspendInput(true) }
-                .onDisappear { runtime.suspendInput(false) }
+        .onChange(of: game.id) { _, _ in showSnapshots = false }
+        .sheet(item: $cheatPresentation) { presentation in
+            CheatEditor(platform: presentation.platform, entries: presentation.entries) { entries in
+                try await runtime.saveCheats(entries, sessionID: presentation.id)
+            }
+            .disabled(runtime.isSnapshotOperationInProgress)
+            .onAppear { runtime.suspendInput(true) }
+            .onDisappear { runtime.suspendInput(false) }
         }
         .sheet(isPresented: $showPrinter) {
             GameBoyPrinterView(runtime: runtime)
+                .disabled(runtime.isSnapshotOperationInProgress)
                 .onAppear { runtime.suspendInput(true) }
                 .onDisappear { runtime.suspendInput(false) }
         }
         .sheet(isPresented: $showEReader) {
             EReaderScanSheet(runtime: runtime)
+                .disabled(runtime.isSnapshotOperationInProgress)
                 .onAppear { runtime.suspendInput(true) }
                 .onDisappear { runtime.suspendInput(false) }
         }
         .sheet(isPresented: $showThreeDSCamera) {
             ThreeDSCameraSheet(runtime: runtime)
+                .disabled(runtime.isSnapshotOperationInProgress)
                 .onAppear { runtime.suspendInput(true) }
                 .onDisappear { runtime.suspendInput(false) }
         }
@@ -120,6 +153,7 @@ struct PlayerView: View {
             }
             .help(runtime.dsLinkRole == nil ? "回到游戏库" : "结束 DS 联机")
             .accessibilityLabel(runtime.dsLinkRole == nil ? "回到游戏库" : "结束 DS 联机")
+            .disabled(runtime.isSnapshotOperationInProgress)
 
             VStack(alignment: .leading, spacing: 3) {
                 Text(headerTitle)
@@ -134,29 +168,35 @@ struct PlayerView: View {
             Spacer()
             if runtime.supportsThreeDSStereo {
                 Button { showThreeDSStereo = true } label: {
-                    Label("立体 3D", systemImage: "eyeglasses")
-                        .foregroundStyle(runtime.threeDSStereo.mode == .off ? Color.primary : StudioTheme.orange)
+                    Label {
+                        Text(ThreeDSStereoMode.controlTitle)
+                    } icon: {
+                        Image(systemName: "eyeglasses")
+                    }
+                    .foregroundStyle(runtime.threeDSStereo.mode == .off ? Color.primary : StudioTheme.orange)
                 }
                 .fixedSize()
                 .popover(isPresented: $showThreeDSStereo) {
                     ThreeDSStereoView(runtime: runtime)
+                        .disabled(runtime.isSnapshotOperationInProgress)
                         .onAppear { runtime.suspendInput(true) }
                         .onDisappear { runtime.suspendInput(false) }
                 }
-                .help("切换立体显示 · \(runtime.threeDSStereo.mode.rawValue)")
+                .help(Text(runtime.threeDSStereo.mode.tooltip))
+                .disabled(runtime.isSnapshotOperationInProgress)
             }
             if game.platform == .ds || game.platform == .threeDS {
-                Picker("双屏", selection: $layout) {
-                    ForEach(ScreenLayout.allCases) { Text($0.rawValue).tag($0) }
+                Picker(selection: $layout) {
+                    ForEach(ScreenLayout.allCases) { Text($0.title).tag($0) }
+                } label: {
+                    Text(ScreenLayout.pickerTitle)
                 }
                 .pickerStyle(.menu)
                 .fixedSize()
             }
-            Picker("画面", selection: $filter) {
-                ForEach(DisplayFilter.allCases) { Text($0.rawValue).tag($0) }
-            }
-            .pickerStyle(.menu)
-            .fixedSize()
+            DisplayFilterPicker(selection: $filter)
+                .pickerStyle(.menu)
+                .fixedSize()
             Button {
                 NSApplication.shared.keyWindow?.toggleFullScreen(nil)
             } label: { Image(systemName: "arrow.up.left.and.arrow.down.right") }
@@ -190,14 +230,15 @@ struct PlayerView: View {
                 .buttonStyle(.borderedProminent)
                 .tint(StudioTheme.orange)
                 .foregroundStyle(StudioTheme.background)
-                .disabled(!runtime.canPause || runtime.inputReplayMode == .finished)
+                .disabled(!runtime.canPause || runtime.inputReplayMode == .finished || runtime.isSnapshotOperationInProgress)
 
                 if runtime.supportsInputReplay && runtime.paused && runtime.inputReplayMode != .finished {
-                    Button { runtime.advanceOneFrame() } label: {
+                    Button { runtime.requestFrameStep() } label: {
                         Image(systemName: "forward.frame")
                     }
                     .accessibilityLabel("前进一帧")
                     .help("前进一帧 · ⌘ →")
+                    .disabled(!runtime.canAdvanceOneFrame)
                 }
 
                 if runtime.canChangeSpeed {
@@ -215,70 +256,96 @@ struct PlayerView: View {
                     }
                     .fixedSize()
                     .help("按住 Tab 或手柄右扳机可临时加速")
-                    .disabled(inputReplayActive)
+                    .disabled(inputReplayActive || runtime.isSnapshotOperationInProgress)
                 }
 
                 if runtime.supportsSnapshots {
                     Button {
                         showSnapshots.toggle()
                     } label: {
-                        Label("即时存档", systemImage: "clock.arrow.circlepath")
+                        if runtime.isSnapshotOperationInProgress {
+                            Label {
+                                Text("即时存档")
+                            } icon: {
+                                ProgressView().controlSize(.small).accessibilityHidden(true)
+                            }
+                        } else {
+                            Label("即时存档", systemImage: "clock.arrow.circlepath")
+                        }
                     }
+                    .accessibilityValue(runtime.isSnapshotOperationInProgress ? "正在处理" : "")
                     .popover(isPresented: $showSnapshots, arrowEdge: .top) { snapshots }
                     .disabled(inputReplayActive)
                 }
 
                 if runtime.supportsRewind {
-                    Button { runtime.rewindOneCheckpoint() } label: { Image(systemName: "backward.end") }
+                    Button { runtime.requestRewindCheckpoint() } label: { Image(systemName: "backward.end") }
                         .accessibilityLabel("回溯一步")
                         .help("回溯一步，按住 Delete 或左扳机可连续回溯")
-                    .disabled(!runtime.historyAvailable || inputReplayActive)
+                        .disabled(!runtime.historyAvailable || inputReplayActive || runtime.isSnapshotOperationInProgress ||
+                                  runtime.rewinding || runtime.rewindStepInProgress || runtime.frameStepInProgress)
                 }
 
                 Menu {
                     if let other = runtime.linkedGame {
-                        Button("导出玩家 1 存档…") {
-                            export(.data, name: "\(game.title)-P1.sav") { try runtime.exportSave(to: $0) }
+                        Button(String(localized: "runtime.cartridgeSave.exportPlayerOne",
+                                      defaultValue: "导出玩家 1 存档…", table: "RuntimeAlerts")) {
+                            exportCartridgeSave(name: "\(game.title)-P1.sav")
                         }
-                        Button("导出玩家 2 存档…") {
-                            export(.data, name: "\(other.title)-P2.sav") { try runtime.exportSave(to: $0, secondPlayer: true) }
+                        Button(String(localized: "runtime.cartridgeSave.exportPlayerTwo",
+                                      defaultValue: "导出玩家 2 存档…", table: "RuntimeAlerts")) {
+                            exportCartridgeSave(name: "\(other.title)-P2.sav", secondPlayer: true)
                         }
                     } else if game.platform != .threeDS {
                         if runtime.canChangeSpeed {
-                            Button("导入游戏内存档…") { importSave() }
-                                .disabled(inputReplayActive)
+                            Button(String(localized: "runtime.cartridgeSave.importMenu",
+                                          defaultValue: "导入游戏内存档…", table: "RuntimeAlerts")) { importSave() }
+                            .disabled(inputReplayActive)
                         }
-                        Button("导出游戏内存档…") {
-                            export(.data, name: "\(game.title).sav") { try runtime.exportSave(to: $0) }
+                        Button(String(localized: "runtime.cartridgeSave.exportMenu",
+                                      defaultValue: "导出游戏内存档…", table: "RuntimeAlerts")) {
+                            exportCartridgeSave(name: "\(game.title).sav")
                         }
                         .disabled(runtime.inputReplayMode.isPlayback)
                         if runtime.supportsMBC3BatteryExchange {
-                            Button("导出游戏内存档和时钟…") {
-                                export(.data, name: "\(game.title).sav") { try runtime.exportSave(to: $0, includingGameBoyClock: true) }
+                            Button(String(localized: "runtime.cartridgeSave.exportWithClockMenu",
+                                          defaultValue: "导出游戏内存档和时钟…", table: "RuntimeAlerts")) {
+                                exportCartridgeSave(name: "\(game.title).sav", includingGameBoyClock: true)
                             }
                             .disabled(runtime.inputReplayMode.isPlayback)
                         }
                     }
-                    Button("保存截图…") { export(.png, name: "\(game.title).png", handler: runtime.screenshot(to:)) }
-                    if runtime.supportsGameBoyPrinter {
-                        Button(runtime.gameBoyPrinterConnected ? "断开 GB 打印机" : "连接 GB 打印机") {
-                            perform { try runtime.setGameBoyPrinterConnected(!runtime.gameBoyPrinterConnected) }
+                    Button("保存截图…") {
+                        exportCapture(.png, name: "\(game.title).png", handler: runtime.screenshot(to:sessionID:))
+                    }
+                    .disabled(runtime.isGameTransitionInProgress || runtime.isSnapshotOperationInProgress)
+                    if runtime.supportsGameBoyPrinter, let sessionID = runtime.snapshotSessionIdentity {
+                        let connected = runtime.gameBoyPrinterConnected
+                        Button(connected ? "断开 GB 打印机" : "连接 GB 打印机") {
+                            performCoreAction {
+                                try await runtime.setGameBoyPrinterConnectedInBackground(!connected, sessionID: sessionID)
+                            }
                         }
-                        .disabled(inputReplayActive)
+                        .disabled(inputReplayActive || runtime.isGameTransitionInProgress || runtime.isSnapshotOperationInProgress)
                         Button("查看打印内容…") { showPrinter = true }
                     }
                     if runtime.supportsCheats {
-                        Button("作弊码…") { showCheats = true }
-                            .disabled(inputReplayActive)
+                        Button("作弊码…") {
+                            guard let id = runtime.snapshotSessionIdentity else { return }
+                            cheatPresentation = CheatPresentation(id: id, platform: game.platform, entries: runtime.cheats)
+                        }
+                        .disabled(inputReplayActive || runtime.isGameTransitionInProgress)
                     }
-                    Button("录制游戏…") { export(.mpeg4Movie, name: "\(game.title).mp4", handler: runtime.startRecording(to:)) }
-                        .disabled(runtime.recordingState != .idle || inputReplayActive)
+                    Button("录制游戏…") {
+                        exportCapture(.mpeg4Movie, name: "\(game.title).mp4", handler: runtime.startRecording(to:sessionID:))
+                    }
+                    .disabled(runtime.recordingState != .idle || inputReplayActive || runtime.isGameTransitionInProgress)
                     Button("录制 GIF…") {
-                        export(.gif, name: "\(game.title).gif",
-                               message: "GIF 最长 \(Int(GameplayGIFRecorder.maximumDuration)) 秒，仅录制游戏画面。",
-                               handler: runtime.startGIFRecording(to:))
+                        exportCapture(.gif, name: "\(game.title).gif",
+                                      message: "GIF 最长 \(Int(GameplayGIFRecorder.maximumDuration)) 秒，仅录制游戏画面。",
+                                      handler: runtime.startGIFRecording(to:sessionID:))
                     }
-                    .disabled(runtime.recordingState != .idle || inputReplayActive)
+                    .disabled(runtime.recordingState != .idle || inputReplayActive || runtime.isGameTransitionInProgress)
                     Toggle("显示帧率", isOn: $showFrameRate)
                     Button("在 Finder 打开存档目录") {
                         var folder = runtime.currentSaveDirectory
@@ -290,11 +357,12 @@ struct PlayerView: View {
                     }
                     if runtime.canChangeSpeed {
                         Divider()
-                        Button("重启游戏") { runtime.reset() }
+                        Button("重启游戏") { performCoreAction { try await runtime.reset() } }
                             .disabled(inputReplayActive)
                     }
                 } label: { Label("更多", systemImage: "ellipsis.circle") }
                 .fixedSize()
+                .disabled(runtime.isSnapshotOperationInProgress)
 
                 if runtime.supportsInputReplay && !inputReplayActive {
                     Menu {
@@ -304,7 +372,7 @@ struct PlayerView: View {
                         Label("输入回放", systemImage: "gamecontroller")
                     }
                     .fixedSize()
-                    .disabled(runtime.recordingState != .idle)
+                    .disabled(runtime.recordingState != .idle || runtime.isSnapshotOperationInProgress)
                 }
 
                 if runtime.supportsGameBoyPrinter && !runtime.gameBoyPrints.isEmpty {
@@ -314,6 +382,7 @@ struct PlayerView: View {
                     .accessibilityLabel("打印内容")
                     .accessibilityValue("\(runtime.gameBoyPrints.count) 张")
                     .help("查看打印内容")
+                    .disabled(runtime.isSnapshotOperationInProgress)
                 }
 
                 if !runtime.eReaderPlayers.isEmpty {
@@ -321,6 +390,7 @@ struct PlayerView: View {
                         Label("添加点码", systemImage: "barcode.viewfinder")
                     }
                     .accessibilityLabel("添加 e-Reader 点码")
+                    .disabled(runtime.isSnapshotOperationInProgress)
                 }
 
                 if runtime.supportsThreeDSCamera {
@@ -331,6 +401,7 @@ struct PlayerView: View {
                     .accessibilityLabel("设置 3DS 相机")
                     .accessibilityValue(runtime.threeDSLiveCameraActive ? "Mac 相机已开启" : "")
                     .help(runtime.threeDSLiveCameraActive ? "Mac 相机已开启" : runtime.threeDSCameraImage?.name ?? "设置 3DS 相机")
+                    .disabled(runtime.isSnapshotOperationInProgress)
                 }
 
                 if runtime.supportsThreeDSMotion {
@@ -340,8 +411,10 @@ struct PlayerView: View {
                     }
                     .popover(isPresented: $showThreeDSMotion, arrowEdge: .top) {
                         ThreeDSMotionView(runtime: runtime)
+                            .disabled(runtime.isSnapshotOperationInProgress)
                     }
                     .help(runtime.threeDSInverted ? "主机已倒置" : "模拟瞄准和主机倒置")
+                    .disabled(runtime.isSnapshotOperationInProgress)
                 }
 
                 if runtime.supportsMicrophone {
@@ -354,10 +427,7 @@ struct PlayerView: View {
                         Button("选择音频文件…") { chooseMicrophoneClip() }
                         if runtime.microphoneClipName != nil {
                             Button("恢复模拟吹气") {
-                                perform {
-                                    try runtime.useMicrophoneClip(nil)
-                                    runtime.status = "麦克风已恢复模拟吹气。"
-                                }
+                                applyMicrophoneClip(nil)
                             }
                         }
                         Divider()
@@ -375,13 +445,18 @@ struct PlayerView: View {
                             .disabled(runtime.paused || runtime.rewinding)
                         }
                     } label: {
-                        Image(systemName: runtime.microphoneActive || runtime.dsLiveMicrophoneActive ? "mic.fill" : "mic")
+                        if runtime.microphoneClipLoading {
+                            ProgressView().controlSize(.small)
+                        } else {
+                            Image(systemName: runtime.microphoneActive || runtime.dsLiveMicrophoneActive ? "mic.fill" : "mic")
+                        }
                     }
                     .fixedSize()
                     .accessibilityLabel("DS 麦克风")
                     .help(runtime.dsLiveMicrophoneActive ? "DS 正在使用 Mac 麦克风"
                           : runtime.microphoneClipName ?? "DS 麦克风 · 按住 M 或左摇杆输入")
-                    .disabled(inputReplayActive)
+                    .disabled(inputReplayActive || runtime.isSnapshotOperationInProgress ||
+                              runtime.isGameTransitionInProgress || runtime.microphoneClipLoading)
                 }
 
                 if runtime.recordingState == .recording {
@@ -466,7 +541,7 @@ struct PlayerView: View {
                 Text("\(runtime.inputReplayFrame) 帧")
                     .monospacedDigit().foregroundStyle(StudioTheme.secondary)
                 Spacer()
-                Button("停止并保存回放") { perform { try runtime.stopInputRecording() } }
+                Button("停止并保存回放") { performCoreAction { try await runtime.stopInputRecordingInBackground() } }
             }
             .font(.callout)
         case .playing, .finished:
@@ -483,7 +558,7 @@ struct PlayerView: View {
                 }
                 Spacer()
                 Button(runtime.inputReplayMode == .finished ? "返回原进度" : "结束回放") {
-                    perform { try runtime.stopInputReplay() }
+                    performCoreAction { try await runtime.stopInputReplayInBackground() }
                 }
                 .help("回到打开回放前的游戏进度")
             }
@@ -512,15 +587,18 @@ struct PlayerView: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     .frame(minWidth: 110, alignment: .leading)
-                    Button("保存") { perform { try runtime.saveSnapshot(index) } }
-                        .disabled(inputReplayActive)
+                    Button("保存") {
+                        runtime.performSnapshotAction(for: game.id) { try await runtime.saveSnapshot(index) }
+                    }
+                    .disabled(snapshotsUnavailable)
                     Button("读取") {
-                        perform {
-                            try runtime.loadSnapshot(index)
+                        runtime.performSnapshotAction(for: game.id) {
+                            try await runtime.loadSnapshot(index)
+                        } onSuccess: {
                             showSnapshots = false
                         }
                     }
-                    .disabled(slot == nil || inputReplayActive)
+                    .disabled(slot == nil || snapshotsUnavailable)
                 }
             }
             if !runtime.alternateThreeDSSlots.isEmpty {
@@ -533,12 +611,13 @@ struct PlayerView: View {
                             .font(.caption).foregroundStyle(.secondary)
                         Spacer()
                         Button("读取另一格式的栏位 \(slot.id)") {
-                            perform {
-                                try runtime.loadSnapshot(slot.id, alternateThreeDSBackup: true)
+                            runtime.performSnapshotAction(for: game.id) {
+                                try await runtime.loadSnapshot(slot.id, alternateThreeDSBackup: true)
+                            } onSuccess: {
                                 showSnapshots = false
                             }
                         }
-                        .disabled(inputReplayActive)
+                        .disabled(snapshotsUnavailable)
                     }
                 }
             }
@@ -587,26 +666,56 @@ struct PlayerView: View {
 
     private func importSave() {
         let panel = NSOpenPanel()
-        panel.title = "导入游戏内存档"
+        panel.title = String(localized: "runtime.cartridgeSave.importPanelTitle",
+                             defaultValue: "导入游戏内存档", table: "RuntimeAlerts")
         if game.platform == .ds {
-            panel.message = "请选择这款游戏的原始 .sav、DeSmuME .dsv 或 NO$GBA .sav 存档。"
+            panel.message = String(localized: "runtime.cartridgeSave.dsImportHint",
+                                   defaultValue: "请选择这款游戏的原始 .sav、DeSmuME .dsv 或 NO$GBA .sav 存档。",
+                                   table: "RuntimeAlerts")
         } else if runtime.supportsMBC3BatteryExchange {
-            panel.message = "请选择这款游戏的原始 .sav 存档。MBC3 卡带也支持带时钟的 .sav。"
+            panel.message = String(localized: "runtime.cartridgeSave.gameBoyClockImportHint",
+                                   defaultValue: "请选择这款游戏的原始 .sav 存档。MBC3 卡带也支持带时钟的 .sav。",
+                                   table: "RuntimeAlerts")
         }
-        choosePausedFile(panel) { try runtime.importSave(from: $0) }
+        chooseTransitionFile(panel) { url, paused in
+            do {
+                try await runtime.importSave(from: url, pausedAfterTransition: paused)
+            } catch {
+                guard !(error is CancellationError), runtime.game == nil, let onImportFailureWithoutSession else {
+                    throw error
+                }
+                onImportFailureWithoutSession(error)
+            }
+        }
+    }
+
+    private func exportCartridgeSave(name: String, secondPlayer: Bool = false, includingGameBoyClock: Bool = false) {
+        let session = runtime.snapshotSessionIdentity
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = name
+        guard panel.runModal() == .OK, let url = panel.url, runtime.snapshotSessionIdentity == session else { return }
+        performCoreAction {
+            try await runtime.exportSave(to: url, secondPlayer: secondPlayer,
+                                                     includingGameBoyClock: includingGameBoyClock)
+        }
     }
 
     private func chooseMicrophoneClip() {
+        let session = runtime.snapshotSessionIdentity
         runtime.suspendInput(true)
         defer { runtime.suspendInput(false) }
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.audio]
         panel.message = "将音频的前 \(MicrophoneClip.maximumSeconds) 秒输入 DS 麦克风。"
-        if panel.runModal() == .OK, let url = panel.url {
-            perform {
-                try runtime.useMicrophoneClip(url)
-                runtime.status = "麦克风音频已选定。\(url.lastPathComponent)"
-            }
+        guard panel.runModal() == .OK, let url = panel.url, runtime.snapshotSessionIdentity == session else { return }
+        applyMicrophoneClip(url)
+    }
+
+    private func applyMicrophoneClip(_ url: URL?) {
+        guard let session = runtime.snapshotSessionIdentity else { return }
+        performCoreAction {
+            try await runtime.useMicrophoneClipInBackground(url, sessionID: session)
+            runtime.status = url.map { "麦克风音频已选定。\($0.lastPathComponent)" } ?? "麦克风已恢复模拟吹气。"
         }
     }
 
@@ -616,7 +725,9 @@ struct PlayerView: View {
         panel.prompt = "开始录制"
         panel.allowedContentTypes = [Self.replayType]
         panel.nameFieldStringValue = "\(game.title).hhreplay"
-        choosePausedFile(panel) { try runtime.startInputRecording(to: $0) }
+        chooseTransitionFile(panel) { url, paused in
+            try await runtime.startInputRecordingInBackground(to: url, pausedAfterTransition: paused)
+        }
     }
 
     private func openInputReplay() {
@@ -624,58 +735,143 @@ struct PlayerView: View {
         panel.title = "打开输入回放"
         panel.prompt = "播放"
         panel.allowedContentTypes = [Self.replayType]
-        choosePausedFile(panel) { try runtime.playInputReplay(from: $0) }
+        chooseTransitionFile(panel) { url, paused in
+            try await runtime.playInputReplayInBackground(from: url, pausedAfterTransition: paused)
+        }
     }
 
-    private func choosePausedFile(_ panel: NSSavePanel, action: (URL) throws -> Void) {
+    private func chooseTransitionFile(_ panel: NSSavePanel, action: @escaping @MainActor (URL, Bool) async throws -> Void) {
+        let session = runtime.snapshotSessionIdentity
         let wasPaused = runtime.paused
         if !wasPaused { runtime.togglePause() }
         runtime.suspendInput(true)
         let response = panel.runModal()
         runtime.suspendInput(false)
-        if !wasPaused { runtime.togglePause() }
-        if response == .OK, let url = panel.url { perform { try action(url) } }
+        guard runtime.snapshotSessionIdentity == session else { return }
+        guard response == .OK, let url = panel.url else {
+            if !wasPaused { runtime.togglePause() }
+            return
+        }
+        performCoreAction {
+            do {
+                try await action(url, wasPaused)
+            } catch {
+                if !wasPaused, runtime.game?.id == game.id, runtime.paused { runtime.togglePause() }
+                throw error
+            }
+        }
     }
 
-    private func export(_ type: UTType, name: String, message: String? = nil, handler: (URL) throws -> Void) {
+    private func performCoreAction(_ action: @escaping @MainActor () async throws -> Void) {
+        let session = runtime.snapshotSessionIdentity
+        Task { @MainActor in
+            guard runtime.snapshotSessionIdentity == session, runtime.game?.id == game.id else { return }
+            do { try await action() }
+            catch is CancellationError { return }
+            catch { runtime.status = RuntimeAlerts.message(for: error) }
+        }
+    }
+
+    private func exportCapture(_ type: UTType, name: String, message: String? = nil,
+                               handler: @escaping @MainActor (URL, UUID) async throws -> Void) {
+        guard let sessionID = runtime.snapshotSessionIdentity else { return }
         let panel = NSSavePanel()
-        if type != .data { panel.allowedContentTypes = [type] }
+        panel.allowedContentTypes = [type]
         panel.nameFieldStringValue = name
         if let message { panel.message = message }
-        if panel.runModal() == .OK, let url = panel.url { perform { try handler(url) } }
+        guard panel.runModal() == .OK, let url = panel.url, runtime.snapshotSessionIdentity == sessionID else { return }
+        performCoreAction { try await handler(url, sessionID) }
     }
 }
 
 @MainActor
 private struct ScreenView: View {
-    @ObservedObject var video: VideoFeed
+    private enum Picture {
+        case linked(CGImage, CGImage, titles: (String, String))
+        case dual(DualPicture)
+        case software(SoftwareDisplayRaster)
+        case raster(CGImage)
+    }
+
+    private struct DualPicture {
+        enum MetalSource {
+            case native(MetalGameDisplay.Source)
+            case software(SoftwareDisplayRaster)
+        }
+
+        let top: CGImage?
+        let touch: CGImage?
+        let topSource: CGRect
+        let touchSource: CGRect
+        let anaglyphRightSource: CGRect?
+        let metalSource: MetalSource?
+    }
+
+    @ObservedObject var video: MacVideoPresentation
     let layout: ScreenLayout
     let filter: DisplayFilter
     let linkTitles: (String, String)?
+    let platform: Platform
+    let preferMetal: Bool
+    let onMetalFailure: () -> Void
+    let onSoftwareMetalFailure: @MainActor () -> Void
     let touch: (CGPoint?, CGSize) -> Void
     private let gap: CGFloat = 7
 
+    private var picture: Picture? {
+        let frame = video.frame
+        if let linkTitles, let first = frame?.top, let second = frame?.touch {
+            return .linked(first, second, titles: linkTitles)
+        }
+        if preferMetal, let metal = video.metalFrame,
+           let screens = metal.screenBounds {
+            return .dual(DualPicture(top: nil, touch: nil, topSource: screens.top, touchSource: screens.touch,
+                                     anaglyphRightSource: nil, metalSource: .native(.shared(metal))))
+        }
+        guard let frame else { return nil }
+        if let raster = frame.softwareRaster {
+            if let screens = frame.softwareScreens {
+                return .dual(DualPicture(top: nil, touch: nil, topSource: raster.anaglyph?.left ?? screens.top,
+                                         touchSource: raster.anaglyph?.touch ?? screens.touch,
+                                         anaglyphRightSource: raster.anaglyph?.right, metalSource: .software(raster)))
+            }
+            return .software(raster)
+        }
+        guard let full = frame.full else { return nil }
+        if let dual = rasterPicture(frame, full: full) { return .dual(dual) }
+        return .raster(full)
+    }
+
+    private func rasterPicture(_ frame: VideoFrame, full: CGImage) -> DualPicture? {
+        guard let top = frame.top, let touch = frame.touch else { return nil }
+        let topSource = CGRect(x: 0, y: 0, width: top.width, height: top.height)
+        let touchSource = CGRect(x: (full.width - touch.width) / 2, y: top.height,
+                                 width: touch.width, height: touch.height)
+        // Decoded snapshot previews do not carry the core's packed RGBA pixels.
+        let metalSource: DualPicture.MetalSource? = preferMetal && platform == .threeDS
+            ? frame.pixels.map { .native(.raster(full, $0)) } : nil
+        return DualPicture(top: top, touch: touch, topSource: topSource, touchSource: touchSource,
+                           anaglyphRightSource: nil, metalSource: metalSource)
+    }
+
     var body: some View {
         GeometryReader { geometry in
-            if let frame = video.frame {
-                Group {
-                    if let top = frame.top, let bottom = frame.touch {
-                        if let linkTitles {
-                            linked(top, bottom, titles: linkTitles, available: geometry.size)
-                        } else {
-                            dual(top: top, bottom: bottom, available: geometry.size)
-                        }
-                    } else {
-                        surface(frame.full, size: fitted(
-                            CGSize(width: frame.full.width, height: frame.full.height),
-                            in: geometry.size
-                        ), acceptsTouch: false)
-                    }
+            Group {
+                switch picture {
+                case .linked(let first, let second, let titles):
+                    linked(first, second, titles: titles, available: geometry.size)
+                case .dual(let picture):
+                    dual(picture, available: geometry.size)
+                case .software(let raster):
+                    singleSoftware(raster, available: geometry.size)
+                case .raster(let image):
+                    surface(image, size: fitted(CGSize(width: image.width, height: image.height), in: geometry.size),
+                            acceptsTouch: false)
+                case nil:
+                    ProgressView()
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
         .accessibilityLabel("模拟器画面")
     }
@@ -698,29 +894,70 @@ private struct ScreenView: View {
         }
     }
 
-    private func dual(top: CGImage, bottom: CGImage, available: CGSize) -> some View {
-        let native = CGSize(width: top.width, height: top.height)
-        let lower = CGSize(width: bottom.width, height: bottom.height)
-        return Group {
-            switch layout {
-            case .stacked:
-                let combined = fitted(CGSize(width: max(native.width, lower.width), height: native.height + lower.height),
-                                      in: CGSize(width: available.width, height: max(1, available.height - gap)))
-                let scale = combined.height / (native.height + lower.height)
-                VStack(spacing: gap) {
-                    surface(top, size: CGSize(width: native.width * scale, height: native.height * scale), acceptsTouch: false)
-                    surface(bottom, size: CGSize(width: lower.width * scale, height: lower.height * scale), acceptsTouch: true)
-                }
-            case .horizontal, .largeTop:
-                let proportion: CGFloat = layout == .largeTop ? 1.65 : 1
-                let combined = fitted(CGSize(width: native.width * proportion + lower.width, height: native.height * proportion),
-                                      in: CGSize(width: max(1, available.width - gap), height: available.height))
-                let scale = combined.height / (native.height * proportion)
-                HStack(alignment: .bottom, spacing: gap) {
-                    surface(top, size: CGSize(width: native.width * scale * proportion, height: combined.height), acceptsTouch: false)
-                    surface(bottom, size: CGSize(width: lower.width * scale, height: lower.height * scale), acceptsTouch: true)
-                }
+    private func singleSoftware(_ raster: SoftwareDisplayRaster, available: CGSize) -> some View {
+        let pixels = CGRect(x: 0, y: 0, width: raster.width, height: raster.height)
+        let size = fitted(pixels.size, in: available)
+        let screen = MetalGameScreen(source: pixels, destination: CGRect(origin: .zero, size: size))
+        return ZStack {
+            softwareDisplay(raster, screens: [screen], size: size)
+            surface(nil, size: size, acceptsTouch: false)
+        }
+    }
+
+    private func softwareDisplay(_ raster: SoftwareDisplayRaster, screens: [MetalGameScreen], size: CGSize) -> some View {
+        SoftwareMetalDisplay(raster: raster, screens: screens, size: size, filter: filter,
+                             performance: video.performance, onFailure: onSoftwareMetalFailure)
+            .frame(width: size.width, height: size.height)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    private func dual(_ picture: DualPicture, available: CGSize) -> some View {
+        let placement = dualPlacement(native: picture.topSource.size, lower: picture.touchSource.size, available: available)
+        let screens = [MetalGameScreen(source: picture.topSource, destination: placement.top,
+                                       anaglyphRightSource: picture.anaglyphRightSource),
+                       MetalGameScreen(source: picture.touchSource, destination: placement.bottom)]
+        return ZStack(alignment: .topLeading) {
+            switch picture.metalSource {
+            case .native(let source):
+                MetalGameDisplay(source: source, screens: screens, size: placement.size, filter: filter,
+                                 onFailure: onMetalFailure)
+                    .frame(width: placement.size.width, height: placement.size.height)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            case .software(let raster):
+                softwareDisplay(raster, screens: screens, size: placement.size)
+            case nil:
+                EmptyView()
             }
+            surface(picture.top, size: placement.top.size, acceptsTouch: false, drawsImage: picture.metalSource == nil)
+                .offset(x: placement.top.minX, y: placement.top.minY)
+            surface(picture.touch, size: placement.bottom.size, acceptsTouch: true, drawsImage: picture.metalSource == nil)
+                .offset(x: placement.bottom.minX, y: placement.bottom.minY)
+        }
+        .frame(width: placement.size.width, height: placement.size.height, alignment: .topLeading)
+    }
+
+    private func dualPlacement(native: CGSize, lower: CGSize, available: CGSize) -> (top: CGRect, bottom: CGRect, size: CGSize) {
+        switch layout {
+        case .stacked:
+            let combined = fitted(CGSize(width: max(native.width, lower.width), height: native.height + lower.height),
+                                  in: CGSize(width: available.width, height: max(1, available.height - gap)))
+            let scale = combined.height / (native.height + lower.height)
+            let upper = CGRect(x: (combined.width - native.width * scale) / 2, y: 0,
+                               width: native.width * scale, height: native.height * scale)
+            let bottom = CGRect(x: (combined.width - lower.width * scale) / 2, y: upper.maxY + gap,
+                                width: lower.width * scale, height: lower.height * scale)
+            return (upper, bottom, CGSize(width: combined.width, height: combined.height + gap))
+        case .horizontal, .largeTop:
+            let proportion: CGFloat = layout == .largeTop ? 1.65 : 1
+            let combined = fitted(CGSize(width: native.width * proportion + lower.width, height: native.height * proportion),
+                                  in: CGSize(width: max(1, available.width - gap), height: available.height))
+            let scale = combined.height / (native.height * proportion)
+            let upper = CGRect(x: 0, y: 0, width: native.width * scale * proportion, height: combined.height)
+            let bottom = CGRect(x: upper.maxX + gap, y: combined.height - lower.height * scale,
+                                width: lower.width * scale, height: lower.height * scale)
+            return (upper, bottom, CGSize(width: combined.width + gap, height: combined.height))
         }
     }
 
@@ -729,25 +966,15 @@ private struct ScreenView: View {
         return CGSize(width: native.width * scale, height: native.height * scale)
     }
 
-    private func surface(_ image: CGImage, size: CGSize, acceptsTouch: Bool) -> some View {
-        Image(decorative: image, scale: 1)
-            .interpolation(filter == .smooth ? .high : .none)
-            .resizable()
-            .frame(width: size.width, height: size.height)
-            .overlay {
-                if filter == .lcd {
-                    Canvas { context, bounds in
-                        let step = bounds.height / CGFloat(image.height)
-                        guard step >= 2 else { return }
-                        var scan = Path()
-                        for line in 0..<image.height {
-                            scan.addRect(CGRect(x: 0, y: CGFloat(line) * step, width: bounds.width, height: 0.65))
-                        }
-                        context.fill(scan, with: .color(.black.opacity(0.26)))
-                    }
-                    .allowsHitTesting(false)
-                }
+    private func surface(_ image: CGImage?, size: CGSize, acceptsTouch: Bool, drawsImage: Bool = true) -> some View {
+        Group {
+            if drawsImage, let image {
+                FilteredGameImage(image, filter: filter)
+            } else {
+                Color.clear.allowsHitTesting(false)
             }
+        }
+            .frame(width: size.width, height: size.height)
             .clipShape(RoundedRectangle(cornerRadius: 3))
             .overlay { RoundedRectangle(cornerRadius: 3).strokeBorder(.white.opacity(0.12)).allowsHitTesting(false) }
             .overlay {

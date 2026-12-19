@@ -203,14 +203,7 @@ public struct EdenMotionSettings: Sendable {
     }
 }
 
-enum EdenMotionConfigurationIssue: LocalizedError {
+public enum EdenMotionConfigurationIssue: Error, Equatable, Sendable {
     case invalidPort
     case portableProfile
-
-    var errorDescription: String? {
-        switch self {
-        case .invalidPort: "无法为 Eden 启动虚拟体感服务。"
-        case .portableProfile: "当前 Eden 正在使用便携资料目录。请用常规版 Eden 启动虚拟体感。"
-        }
-    }
 }

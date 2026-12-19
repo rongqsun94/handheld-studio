@@ -66,9 +66,9 @@ printf '%s\n' "$work/camera.3dsx"
 if [[ $# -eq 1 ]]; then
     pictures="$root/.build/camera-reference"
     python3 Tests/build-camera-qr-fixtures.py --output "$pictures"
-    core="${HANDHELD_AZAHAR_CAMERA_CORE:-$root/dist/Handheld Studio.app/Contents/Resources/Cores/$(uname -m)/azahar_states_libretro.dylib}"
-    xcrun clang -std=c11 -Wall -Wextra -Werror -O2 -ISources/RetroBridge/include \
-        Sources/RetroBridge/RetroBridge.c Tests/azahar-camera-behavior.c -o "$scratch/check"
+    core="${HANDHELD_AZAHAR_CAMERA_CORE:-$root/dist/Handheld Studio.app/Contents/Resources/Cores/$(uname -m)/azahar_vulkan_libretro.dylib}"
+    "$root/Scripts/clang-retro-bridge.sh" -std=c11 -Wall -Wextra -Werror -O2 \
+        Tests/azahar-camera-behavior.c -o "$scratch/check"
     mkdir -p "$scratch/system" "$scratch/saves" "$work/frames"
     "$scratch/check" "$core" "$work/camera.3dsx" "$scratch/system" "$scratch/saves" \
         "$pictures/Camera-QR-A.ppm" "$pictures/Camera-QR-B.ppm" "$work/frames"

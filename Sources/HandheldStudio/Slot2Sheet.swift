@@ -7,12 +7,13 @@ struct Slot2Sheet: View {
     let game: Game
     let gbaGames: [Game]
     let dataPaths: StudioPaths
-    let attach: (URL, URL?, Game?) throws -> Void
+    let attach: (URL, URL?, Game?) async throws -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var rom: URL?
     @State private var save: URL?
     @State private var managedSource: Game?
     @State private var errorMessage: String?
+    @State private var busy = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 17) {
@@ -57,14 +58,9 @@ struct Slot2Sheet: View {
             }
             HStack {
                 Spacer()
+                if busy { ProgressView().controlSize(.small) }
                 Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("插入") {
-                    guard let rom else { return }
-                    do {
-                        try attach(rom, save, managedSource)
-                        dismiss()
-                    } catch { errorMessage = error.localizedDescription }
-                }
+                Button("插入", action: insert)
                 .buttonStyle(.borderedProminent)
                 .keyboardShortcut(.defaultAction)
                 .disabled(rom == nil)
@@ -73,6 +69,27 @@ struct Slot2Sheet: View {
         .padding(24)
         .frame(width: 455)
         .tint(StudioTheme.orange)
+        .disabled(busy)
+        .interactiveDismissDisabled(busy)
+    }
+
+    private func insert() {
+        guard let rom, !busy else { return }
+        let save = save
+        let source = managedSource
+        errorMessage = nil
+        busy = true
+        Task { @MainActor in
+            defer { busy = false }
+            do {
+                try await attach(rom, save, source)
+                dismiss()
+            } catch is CancellationError {
+                return
+            } catch {
+                errorMessage = RuntimeAlerts.message(for: error)
+            }
+        }
     }
 
     private func pick(_ extensions: [String], prompt: String) -> URL? {

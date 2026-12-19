@@ -100,8 +100,8 @@ private func expectSameSwitchContents(original: URL, restored: URL) throws {
 func zipImportKeepsGameIdentityAndSaveWhenReimportingRenamedContents() async throws {
     let fixture = try ZIPImportFixture()
     defer { try? FileManager.default.removeItem(at: fixture.root) }
-    let originalData = try Data(contentsOf: publicROMFixture("conways-conquerors.gbc"))
-    let original = try fixture.deflatedZIP("Original.zip", path: "Nested/康威征服者.gbc", bytes: originalData)
+    let originalData = Data(repeating: 0x39, count: 32 * 1024)
+    let original = try fixture.deflatedZIP("Original.zip", path: "Nested/测试卡带.gbc", bytes: originalData)
     let rawZIP = try Data(contentsOf: original)
     #expect(rawZIP[8] == 8)
 
@@ -111,7 +111,7 @@ func zipImportKeepsGameIdentityAndSaveWhenReimportingRenamedContents() async thr
     let game = try #require(initial.first)
     #expect(initial.count == 1)
     #expect(game.platform == .gbc)
-    #expect(game.url.lastPathComponent == "康威征服者.gbc")
+    #expect(game.url.lastPathComponent == "测试卡带.gbc")
     #expect(try Data(contentsOf: game.url) == originalData)
 
     let save = paths.gameDirectory(game).appending(path: "Game.sav")
@@ -121,7 +121,7 @@ func zipImportKeepsGameIdentityAndSaveWhenReimportingRenamedContents() async thr
     try FileManager.default.removeItem(at: original)
 
     let renamed = try fixture.storedZIP("Relocated.zip", entries: [
-        .init(name: "Different Folder/Conway Alias.GBC", payload: originalData)
+        .init(name: "Different Folder/Renamed game.GBC", payload: originalData)
     ])
     let reopened = Library(paths: paths)
     #expect(reopened.games.map(\.id) == [game.id])
@@ -131,6 +131,24 @@ func zipImportKeepsGameIdentityAndSaveWhenReimportingRenamedContents() async thr
     #expect(repeated.map(\.url) == [game.url])
     #expect(reopened.games.count == 1)
     #expect(try Data(contentsOf: save) == progress)
+}
+
+@Test @MainActor
+func zipImportUsesTheGBColorFlagForLooseAndArchivedBackups() async throws {
+    let fixture = try ZIPImportFixture()
+    defer { try? FileManager.default.removeItem(at: fixture.root) }
+    let loose = fixture.root.appending(path: "Loose.GB")
+    var payload = Data(repeating: 0, count: 0x150)
+    payload[0x143] = 0x80
+    try payload.write(to: loose)
+    payload[0x143] = 0xc0
+    let archive = try fixture.storedZIP("Color backups.zip", entries: [.init(name: "Shelf/Archived.gb", payload: payload)])
+
+    let library = Library(paths: StudioPaths(data: fixture.libraryDirectory))
+    let games = try await library.importFiles([loose, archive])
+    #expect(Set(games.map(\.url.lastPathComponent)) == ["Loose.GB", "Archived.gb"])
+    #expect(games.map(\.platform) == [.gbc, .gbc])
+    #expect(games.allSatisfy { ROMInspection.inspect($0.url)?.header == .invalid })
 }
 
 @Test @MainActor
@@ -204,7 +222,7 @@ func zipImportsThreeDSApplicationsAndDemosWithoutAddingPatches() async throws {
 func concurrentZIPImportsOfRenamedROMsShareOneLibraryEntry() async throws {
     let fixture = try ZIPImportFixture()
     defer { try? FileManager.default.removeItem(at: fixture.root) }
-    let payload = try Data(contentsOf: publicROMFixture("conways-conquerors.gbc"))
+    let payload = Data(repeating: 0x4A, count: 32 * 1024)
     let firstZIP = try fixture.storedZIP("First.zip", entries: [
         .init(name: "First folder/First copy.gbc", payload: payload)
     ])
@@ -275,6 +293,42 @@ func zipImportSkipsUnsafeNamesLinksAndUnrelatedMembers() async throws {
     #expect(try Data(contentsOf: game.url) == payload)
     #expect(!FileManager.default.fileExists(atPath: outside.path))
     #expect(!FileManager.default.fileExists(atPath: fixture.root.appending(path: "Escape.gba").path))
+}
+
+@Test @MainActor
+func archiveImportPreservesTypedContainerFailuresForLooseAndZippedBackups() async throws {
+    let fixture = try ZIPImportFixture()
+    let files = FileManager.default
+    defer { try? files.removeItem(at: fixture.root) }
+    let badHeader = Data(repeating: 0, count: 16)
+    let loose = fixture.root.appending(path: "测试 100%.nsz")
+    try badHeader.write(to: loose)
+    let zipped = try fixture.storedZIP("测试包 100%.zip", entries: [
+        .init(name: "Game/Bad.nsz", payload: badHeader)
+    ])
+    let paths = StudioPaths(data: fixture.libraryDirectory)
+    let library = Library(paths: paths)
+    let scenarios = [(loose, "Switch 压缩备份"), (zipped, "ZIP 压缩包")]
+    for (source, label) in scenarios {
+        do {
+            _ = try await library.importFiles([source])
+            Issue.record("The invalid container was accepted")
+        } catch let issue as ROMArchiveImport.Issue {
+            guard case .archive(_, let filename, let underlying) = issue else {
+                Issue.record("The archive context was lost")
+                continue
+            }
+            #expect(filename == source.lastPathComponent)
+            #expect((underlying as? SwitchContainerInspection.Issue) == .invalidHeader)
+            #expect(RuntimeAlerts.message(for: issue) ==
+                "无法导入\(label)「\(filename)」。Switch 游戏包或卡带备份的文件头无效。")
+        } catch {
+            Issue.record("Unexpected error: \(error)")
+        }
+    }
+    #expect(library.games.isEmpty)
+    #expect(!files.fileExists(atPath: paths.library.path))
+    #expect(try files.contentsOfDirectory(atPath: paths.importedGamesDirectory.path).isEmpty)
 }
 
 @Test @MainActor

@@ -60,12 +60,21 @@ __attribute__((noreturn)) void probe(void) {
     *(volatile uint16_t *)0x04000304 = 0x820F;
     *(volatile uint8_t *)0x04000240 = 0x80;
     *(volatile uint32_t *)0x04000000 = 0x00020000;
+    volatile uint16_t *const brightness_a = (volatile uint16_t *)0x0400006C;
+    volatile uint16_t *const brightness_b = (volatile uint16_t *)0x0400106C;
+    volatile uint32_t *const brightness_report = (volatile uint32_t *)0x023F0090;
+    volatile const uint16_t *const keys = (volatile const uint16_t *)0x04000130;
     volatile uint16_t *screen = (volatile uint16_t *)0x06800000;
     unsigned previous = 0;
     for (;;) {
         unsigned now = SEQUENCE;
         if (MARKER != 0x31435452 || now == previous) continue;
         previous = now;
+        if ((*keys & 1) == 0) {
+            *brightness_a = 0x800C;
+            *brightness_b = 0x4008;
+        }
+        *brightness_report = (uint32_t)*brightness_b << 16 | *brightness_a;
         for (unsigned band = 0; band < 8; ++band) {
             unsigned byte = REPORT[band];
             // Each band encodes a raw BCD byte, or the raw status in the final band.

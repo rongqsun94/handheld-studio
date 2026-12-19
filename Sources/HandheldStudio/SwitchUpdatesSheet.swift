@@ -205,7 +205,7 @@ struct SwitchUpdatesSheet: View {
         guard supportedFile, let id = normalizedID else { return }
         guard let profile = systemProfile(for: engine) else {
             hasError = true
-            message = "请先在侧栏选择 \(engine.name) 应用。"
+            message = RuntimeAlerts.chooseSwitchApplication(engine)
             return
         }
         do {
@@ -221,7 +221,7 @@ struct SwitchUpdatesSheet: View {
             supportedProfile = true
         } catch {
             hasError = true
-            message = error.localizedDescription
+            message = RuntimeAlerts.message(for: error)
         }
     }
 
@@ -258,7 +258,7 @@ struct SwitchUpdatesSheet: View {
                 message = "已取消导入。"
             } catch {
                 hasError = true
-                message = error.localizedDescription
+                message = RuntimeAlerts.message(for: error)
             }
         }
     }
@@ -300,7 +300,7 @@ struct SwitchUpdatesSheet: View {
                 message = result.flatMap(Self.inspectionNotice).map { "已保存。\($0)" } ?? "已保存。下次启动游戏时生效。"
             } catch {
                 hasError = true
-                message = error.localizedDescription
+                message = RuntimeAlerts.message(for: error)
             }
         }
     }
@@ -318,7 +318,7 @@ struct SwitchUpdatesSheet: View {
         Task {
             defer { busy = false }
             do { try await ModernLauncher.openSwitchSettings(for: .eden, using: application(.eden)) }
-            catch { hasError = true; message = error.localizedDescription }
+            catch { hasError = true; message = RuntimeAlerts.message(for: error) }
         }
     }
 }

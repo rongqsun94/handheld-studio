@@ -1,18 +1,9 @@
 import Foundation
 import ROMCatalog
 
-enum RyubingGameGraphics {
-    enum Issue: LocalizedError, Equatable {
+public enum RyubingGameGraphics {
+    public enum Issue: Error, Equatable, Sendable {
         case missingProfileConfiguration, invalidProfileConfiguration, bundleConfiguration, unresolvedThreadingConfiguration
-
-        var errorDescription: String? {
-            switch self {
-            case .missingProfileConfiguration: "请先打开一次 Ryubing，让它建立设置文件，再选择游戏渲染倍率。"
-            case .invalidProfileConfiguration: "无法读取 Ryubing 设置文件。请在 Ryubing 中检查并保存设置。"
-            case .bundleConfiguration: "这个 Ryubing 应用包内的 Config.json 会优先加载。请选择使用数据目录中设置文件的 Ryubing 应用。"
-            case .unresolvedThreadingConfiguration: "无法识别这个游戏的 Title ID。Ryubing 存在与全局设置不同的游戏线程配置，本次无法安全应用所选分辨率。"
-            }
-        }
     }
 
     // The windowed frontend prioritizes a Config.json next to its executable, then loads

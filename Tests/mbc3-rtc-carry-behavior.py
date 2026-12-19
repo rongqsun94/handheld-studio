@@ -113,9 +113,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix="handheld-mbc3-carry-") as directory:
         work = Path(directory)
         library = work / "RetroBridge.dylib"
-        source = ROOT / "Sources/RetroBridge"
-        subprocess.run(["xcrun", "clang", "-dynamiclib", "-O2", "-I", source / "include",
-                        source / "RetroBridge.c", "-o", library], check=True)
+        subprocess.run([ROOT / "Scripts/clang-retro-bridge.sh", "-dynamiclib", "-O2",
+                        "-o", library], check=True)
         bridge = BRIDGE(library, work)
         for rom in build_guest(work):
             failures.extend(verify_elapsed(bridge, core, rom))

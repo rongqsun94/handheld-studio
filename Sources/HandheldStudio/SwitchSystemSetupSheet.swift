@@ -87,7 +87,7 @@ struct SwitchSystemSetupSheet: View {
         Task {
             defer { opening = false; refresh() }
             do { try await ModernLauncher.openSwitchSettings(for: selected, using: application) }
-            catch { self.error = error.localizedDescription }
+            catch { self.error = RuntimeAlerts.message(for: error) }
         }
     }
 }

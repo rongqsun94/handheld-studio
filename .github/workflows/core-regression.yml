@@ -1,0 +1,246 @@
+name: Core and iPad regression
+
+on:
+  schedule:
+    - cron: '33 8 * * *'
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      verify_release:
+        description: Build and validate the macOS release archive
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  stereo-fixture:
+    name: Build the 3DS stereo guest
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - name: Compile the guest with pinned devkitARM
+        run: |
+          set -euo pipefail
+          image="$(./Tests/build-azahar-stereo-fixture.sh --toolchain-image)"
+          docker run --rm --network none --user "$(id -u):$(id -g)" \
+            --mount "type=bind,src=$PWD,dst=/work" --workdir /work "$image" \
+            ./Tests/build-azahar-stereo-fixture.sh
+          shasum -a 256 Tests/azahar-stereo-guest.c .build/azahar-stereo-fixture/stereo.3dsx \
+            | tee .build/azahar-stereo-fixture/stereo.sha256
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: azahar-stereo-fixture
+          path: |
+            .build/azahar-stereo-fixture/stereo.3dsx
+            .build/azahar-stereo-fixture/stereo.sha256
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 7
+
+  azahar-atlas:
+    name: macOS Azahar software stereo regression
+    needs: stereo-fixture
+    runs-on: macos-26
+    timeout-minutes: 65
+    env:
+      AZAHAR_BUILD_JOBS: '3'
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        with:
+          name: azahar-stereo-fixture
+          path: .build/azahar-stereo-fixture
+      - name: Verify software stereo on current and prior signed cores
+        run: |
+          set -euo pipefail
+          mkdir -p .build/ci/reports
+          {
+            shasum -a 256 -c .build/azahar-stereo-fixture/stereo.sha256
+            python3 Scripts/core-provenance.py ensure-variants --core azahar_vulkan
+            ./Scripts/check-azahar-anaglyph.sh Cores/arm64/azahar_vulkan_libretro.dylib \
+              .build/azahar-stereo-fixture/stereo.3dsx
+            python3 Scripts/check-release-ci-storage.py --project . \
+              --report .build/ci/reports/azahar-storage.json --phase after-build
+          } 2>&1 | tee .build/ci/reports/azahar-atlas.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || inputs.verify_release
+        with:
+          name: azahar-release-core
+          path: |
+            Cores/arm64/azahar_vulkan_libretro.dylib
+            Cores/arm64/.provenance/azahar_vulkan.json
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: azahar-stereo-regression
+          path: |
+            .build/ci/reports/azahar-atlas.log
+            .build/ci/reports/azahar-storage.json
+          include-hidden-files: true
+          retention-days: 7
+
+  native:
+    name: macOS core and guest regression
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - run: ./Scripts/ci.sh native
+      - name: Verify compatibility with the signed v0.86.3 release
+        run: ./Scripts/ci.sh native-history
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: native-regression-logs
+          path: |
+            .build/ci/reports/*.log
+            .build/ci/reports/native-history-storage.json
+            .build/ci/reports/performance/
+          include-hidden-files: true
+          retention-days: 7
+
+  ipad:
+    name: iPad simulator regression
+    runs-on: macos-15
+    timeout-minutes: 50
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+      HANDHELD_CI_IPAD_RUNTIME_ID: com.apple.CoreSimulator.SimRuntime.iOS-18-5
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - run: ./Scripts/ci.sh ipad
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: ipad-regression-results
+          path: |
+            .build/ci/reports/ipad.*/
+            .build/ci/reports/toolchain.log
+          include-hidden-files: true
+          retention-days: 7
+
+  macos-release:
+    name: Build macOS arm64 release candidate
+    if: (github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) || inputs.verify_release
+    needs: [native, ipad, azahar-atlas]
+    runs-on: macos-26
+    timeout-minutes: 120
+    env:
+      HANDHELD_BUILD_JOBS: '3'
+      AZAHAR_BUILD_JOBS: '3'
+      HANDHELD_CI_RELEASE_STORAGE_REPORT: .build/ci/reports/release-storage.json
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        with:
+          name: azahar-release-core
+          path: Cores/arm64
+      - name: Build release dependencies and app
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = arm64
+          mkdir -p .build/ci/reports
+          {
+            xcodebuild -version
+            cmake --version
+            sw_vers
+            ./Scripts/build-app.sh release-candidate
+            python3 Scripts/check-release-ci-storage.py --project . \
+              --report "$HANDHELD_CI_RELEASE_STORAGE_REPORT" --phase after-build
+          } 2>&1 | tee .build/ci/reports/release-build.log
+      - name: Package and verify the extracted archive
+        run: |
+          set -euo pipefail
+          {
+            ./Scripts/package-macos-release.sh dist/Release '.build/release-candidate/Handheld Studio.app'
+            ./Scripts/verify-macos-release.sh dist/Release/Handheld-Studio-macOS-arm64.zip \
+              .build/ci/reports/release-boots.json
+          } 2>&1 | tee .build/ci/reports/release-verification.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: macos-arm64-release-candidate
+          path: |
+            dist/Release/Handheld-Studio-macOS-arm64.zip
+            dist/Release/Handheld-Studio-macOS-arm64.zip.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: macos-release-candidate-verification
+          path: |
+            .build/ci/reports/release-*.log
+            .build/ci/reports/release-boots.json
+            .build/ci/reports/release-storage.json
+          include-hidden-files: true
+          retention-days: 7
+
+  macos-release-vulkan:
+    name: Validate Vulkan in the macOS arm64 release ZIP
+    needs: [macos-release, stereo-fixture]
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      HANDHELD_VERIFY_RELEASE_VULKAN: '1'
+      HANDHELD_VERIFY_RELEASE_AZAHAR_ATLAS_FIXTURE: .build/azahar-stereo-fixture/stereo.3dsx
+      HANDHELD_CI_RELEASE_STORAGE_REPORT: .build/ci/reports/release-vulkan-storage.json
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        with:
+          name: macos-arm64-release-candidate
+          path: dist/Release
+      - uses: actions/download-artifact@018cc2cf5baa6db3ef3c5f8a56943fffe632ef53 # v6.0.0
+        with:
+          name: azahar-stereo-fixture
+          path: .build/azahar-stereo-fixture
+      - name: Render the signed archive with its packaged Vulkan driver
+        run: |
+          set -euo pipefail
+          mkdir -p .build/ci/reports
+          {
+            test "$(uname -m)" = arm64
+            sw_vers
+            xcrun swift -e 'import Metal; import Darwin; guard let device = MTLCreateSystemDefaultDevice(), device.makeCommandQueue() != nil else { print("Metal command queue unavailable"); exit(EXIT_FAILURE) }; print(device.name)'
+            shasum -a 256 -c .build/azahar-stereo-fixture/stereo.sha256
+            ./Scripts/verify-macos-release.sh dist/Release/Handheld-Studio-macOS-arm64.zip \
+              .build/ci/reports/release-vulkan-boots.json
+          } 2>&1 | tee .build/ci/reports/release-vulkan.log
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: Handheld-Studio-macOS-arm64
+          path: |
+            dist/Release/Handheld-Studio-macOS-arm64.zip
+            dist/Release/Handheld-Studio-macOS-arm64.zip.sha256
+          if-no-files-found: error
+          compression-level: 0
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: macos-release-vulkan-verification
+          path: |
+            .build/ci/reports/release-vulkan.log
+            .build/ci/reports/release-vulkan-boots.json
+            .build/ci/reports/release-vulkan-storage.json
+          include-hidden-files: true
+          retention-days: 7

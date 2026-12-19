@@ -77,20 +77,24 @@ func switchModsCanBeInstalledDisabledAndRestoredWithoutOverwriting() throws {
     #expect(installed.name == "Character Colors")
     #expect(try Data(contentsOf: installed.url.appending(path: relativeFile)) == texture)
     #expect(!files.fileExists(atPath: installed.url.appending(path: "Readme.txt").path))
-    #expect(throws: StudioError.self) { try shelf.install(from: existing.deletingLastPathComponent()) }
+    #expect(throws: SwitchModShelf.Issue.nameInUse("CHARACTER COLORS")) {
+        try shelf.install(from: existing.deletingLastPathComponent())
+    }
 
     try shelf.setInstalled(false, for: installed)
     let disabled = try #require(try shelf.mods().first)
     #expect(!disabled.installed)
     #expect(!files.fileExists(atPath: installed.url.path))
     #expect(try Data(contentsOf: disabled.url.appending(path: relativeFile)) == texture)
-    #expect(throws: StudioError.self) { try shelf.install(from: source) }
+    #expect(throws: SwitchModShelf.Issue.nameInUse("Character Colors")) { try shelf.install(from: source) }
 
     let conflict = installed.url.appending(path: "romfs/textures", directoryHint: .isDirectory)
     let conflictingData = Data([99])
     try files.createDirectory(at: conflict, withIntermediateDirectories: true)
     try conflictingData.write(to: conflict.appending(path: "banner.bin"))
-    #expect(throws: StudioError.self) { try shelf.setInstalled(true, for: disabled) }
+    #expect(throws: SwitchModShelf.Issue.nameInUse("Character Colors")) {
+        try shelf.setInstalled(true, for: disabled)
+    }
     #expect(try Data(contentsOf: conflict.appending(path: "banner.bin")) == conflictingData)
     #expect(try Data(contentsOf: disabled.url.appending(path: relativeFile)) == texture)
 
@@ -118,10 +122,21 @@ func switchModImportRejectsASymbolicLinkInALayer() throws {
 
     let shelf = try SwitchModShelf(modRoot: workspace.appending(path: "mods/contents"), engine: .ryubing,
                                    titleID: "0100000012ab1000")
-    #expect(throws: StudioError.self) { try shelf.install(from: source) }
+    #expect(throws: SwitchModShelf.Issue.unsupportedFile) { try shelf.install(from: source) }
     #expect(try shelf.mods().isEmpty)
     #expect(!files.fileExists(atPath: shelf.installedFolder.path))
     #expect(try Data(contentsOf: externalFile) == contents)
+}
+
+@Test
+func switchModAlertsPreserveNamesAndSystemDiagnostics() {
+    let name = "Palette 100% %@"
+    let issue: any Error = SwitchModShelf.Issue.nameInUse(name)
+    let duplicateLayer: any Error = SwitchModShelf.Issue.duplicateContentFolder("romfs")
+    let systemError = POSIXError(.EACCES)
+    #expect(RuntimeAlerts.message(for: issue) == "已存在同名模组「\(name)」。请为新模组换一个文件夹名。")
+    #expect(RuntimeAlerts.message(for: duplicateLayer) == "模组中有多个同名的 romfs 子目录。")
+    #expect(RuntimeAlerts.message(for: systemError) == systemError.localizedDescription)
 }
 
 @Test @MainActor

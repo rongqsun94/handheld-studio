@@ -138,9 +138,9 @@ for format in 3dsx cxi cci; do mv "$scratch/counter.$format" "$work/counter.$for
 shasum -a 256 "$work/counter.cxi" "$work/counter.cci"
 
 if [[ "${1:-}" == --verify ]]; then
-    core="$root/dist/Handheld Studio.app/Contents/Resources/Cores/$(uname -m)/azahar_states_libretro.dylib"
-    xcrun clang -std=c11 -Wall -Wextra -Werror -O2 -ISources/RetroBridge/include \
-        Sources/RetroBridge/RetroBridge.c Tests/azahar-save-behavior.c -o "$scratch/check"
+    core="$root/dist/Handheld Studio.app/Contents/Resources/Cores/$(uname -m)/azahar_vulkan_libretro.dylib"
+    "$root/Scripts/clang-retro-bridge.sh" -std=c11 -Wall -Wextra -Werror -O2 \
+        Tests/azahar-save-behavior.c -o "$scratch/check"
     for profile in a b; do mkdir -p "$scratch/$profile/system" "$scratch/$profile/saves"; done
     "$scratch/check" --isolation "$core" "$work/counter.cci" \
         "$scratch/a/system" "$scratch/a/saves" "$scratch/b/system" "$scratch/b/saves"

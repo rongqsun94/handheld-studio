@@ -42,10 +42,16 @@ struct ClassicBatteryTests {
         #expect(!ClassicBattery.isNativeGBALength(16384))
     }
 
-    @Test func suppliesOnlyFlashToTheCoreAndKeepsTheDesktopClockForExport() {
+    @Test func suppliesOnlyFlashToTheCoreAndKeepsTheDesktopClockForExport() throws {
         let flash = Data(repeating: 0x6d, count: ClassicBattery.gbaLinkSize)
         let clock = Data(0..<16)
         let save = flash + clock
+        let payload = try #require(ClassicBattery.payload(save, isGameBoyAdvance: true, expectedSize: flash.count))
+        #expect(payload.memory == flash)
+        #expect(payload.gbaClock == clock)
+        let native = try #require(ClassicBattery.payload(flash, isGameBoyAdvance: true, expectedSize: flash.count))
+        #expect(native.memory == flash)
+        #expect(native.gbaClock == nil)
         #expect(ClassicBattery.normalize(save, platform: .gba, expectedSize: flash.count) == flash)
         #expect(ClassicBattery.normalize(save, platform: .gbc, expectedSize: flash.count) == nil)
         #expect(ClassicBattery.normalize(save, platform: .gba, expectedSize: flash.count / 2) == nil)

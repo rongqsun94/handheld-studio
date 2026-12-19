@@ -19,33 +19,16 @@ public enum SwitchDLCArchive {
         }
     }
 
-    public enum Issue: LocalizedError {
+    public enum Issue: Error, Equatable, Sendable {
         case missingHeaderKey, unreadableHeader, noMatchingContent, mixedContent
-
-        public var errorDescription: String? {
-            switch self {
-            case .missingHeaderKey: "请先在所选模拟器的系统资料中配置可读取的 NCA 头部密钥。"
-            case .unreadableHeader: "无法读取包内的 NCA 头部。请检查文件和所选模拟器的系统资料。"
-            case .noMatchingContent: "此包没有与这个本体 Title ID 匹配的 DLC。"
-            case .mixedContent: "请选择单独的 DLC 包。这个文件还包含其他游戏内容。"
-            }
-        }
     }
 
     public enum ExternalDLC: Equatable {
         case none, standalone, extracted
     }
 
-    public enum ExternalDLCIssue: LocalizedError, Equatable {
+    public enum ExternalDLCIssue: Error, Equatable, Sendable {
         case sourceChanged, destinationExists, exceedsLimit
-
-        public var errorDescription: String? {
-            switch self {
-            case .sourceChanged: "读取期间 Switch 附加内容包发生变化。请重新启动游戏。"
-            case .destinationExists: "Switch 附加内容临时文件已存在。请重新启动游戏。"
-            case .exceedsLimit: "Switch 附加内容超出可用存储空间或文件大小限制。"
-            }
-        }
     }
 
     /// Builds an NSP from matching DLC records only when the original also contains other content.

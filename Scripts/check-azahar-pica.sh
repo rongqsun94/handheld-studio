@@ -78,11 +78,10 @@ for entry in json.loads(Path(sys.argv[1]).read_text())["files"]:
 PY
 fi
 
-state_core="$root/dist/Handheld Studio.app/Contents/Resources/Cores/$(uname -m)/azahar_states_libretro.dylib"
+state_core="$root/dist/Handheld Studio.app/Contents/Resources/Cores/$(uname -m)/azahar_vulkan_libretro.dylib"
 if [[ -r "$state_core" ]]; then
     state_work="$(mktemp -d "$work/state.XXXXXX")"
-    xcrun clang -std=c11 -Wall -Wextra -Werror -O2 \
-        -I "$root/Sources/RetroBridge/include" "$root/Sources/RetroBridge/RetroBridge.c" \
+    "$root/Scripts/clang-retro-bridge.sh" -std=c11 -Wall -Wextra -Werror -O2 \
         "$root/Tests/azahar-pica-state.c" -o "$state_work/check"
     for scene in textured_cube normal_mapping; do
         mkdir -p "$state_work/$scene/system" "$state_work/$scene/saves"

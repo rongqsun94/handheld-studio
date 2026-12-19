@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "tag": "v0.86.3",
+  "sourceCommit": "5d06cc81b12db92584ce24b01022dc60971887aa",
+  "architecture": "arm64",
+  "archive": {
+    "url": "https://github.com/rongqsun94/handheld-studio/releases/download/v0.86.3/Handheld-Studio-macOS-arm64.zip",
+    "sha256": "fd09e99cffabe9b55b91552495b0b4c38b1726852f615f6a91f20950ed78827f",
+    "coreDirectory": "Handheld Studio.app/Contents/Resources/Cores/arm64"
+  },
+  "cores": {
+    "mgba_cheats_libretro.dylib": "ee1b777ebfdad5cbde75415feba369f2e02441c33c9a09ae42366866e9625734",
+    "melondsds_clock_libretro.dylib": "d45370254f0c42b5c7a9044aa2af0303b141bc04028370b074c99359ca97952a",
+    "melondsds_opengl_libretro.dylib": "eb90145bf9d78f673f7b373ad2bd6e85bc727662bca0472fe830e107a807e652",
+    "azahar_vulkan_libretro.dylib": "6c8e098023aa30268a932ab23a9144d31f677c5e1745b183085297a9787d7843"
+  }
+}

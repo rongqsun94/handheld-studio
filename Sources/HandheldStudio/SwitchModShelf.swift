@@ -2,6 +2,21 @@ import Foundation
 import ModernPlatforms
 
 struct SwitchModShelf: Sendable {
+    enum Issue: Error, Equatable, Sendable {
+        case invalidTitleID
+        case ambiguousTitleFolder
+        case invalidFolderName
+        case missingContentFolders
+        case sourceInsideModFolder
+        case locationChanged
+        case linkedContentFolder
+        case duplicateContentFolder(String)
+        case unreadableFolder
+        case unsupportedFile
+        case nameInUse(String)
+        case expectedDirectory
+    }
+
     struct Mod: Identifiable, Sendable {
         let url: URL
         let installed: Bool
@@ -16,12 +31,12 @@ struct SwitchModShelf: Sendable {
     private let stagingFolder: URL
 
     init(modRoot: URL, engine: ModernEngine, titleID: String) throws {
-        guard let id = SwitchTitleID.normalize(titleID) else { throw StudioError("Title ID 应为 16 位十六进制。") }
+        guard let id = SwitchTitleID.normalize(titleID) else { throw Issue.invalidTitleID }
         let modRoot = modRoot.resolvingSymlinksInPath()
         let folderName = engine == .ryubing ? id.lowercased() : id
         if engine == .ryubing {
             let matches = try Self.children(in: modRoot).filter { $0.lastPathComponent.lowercased() == folderName }
-            guard matches.count < 2 else { throw StudioError("有多个大小写不同的同一 Title ID 目录。请在 Finder 中合并目录。") }
+            guard matches.count < 2 else { throw Issue.ambiguousTitleFolder }
             installedFolder = matches.first ?? modRoot.appending(path: folderName, directoryHint: .isDirectory)
         } else {
             installedFolder = modRoot.appending(path: folderName, directoryHint: .isDirectory)
@@ -47,10 +62,10 @@ struct SwitchModShelf: Sendable {
         let hasAccess = input.startAccessingSecurityScopedResource()
         defer { if hasAccess { input.stopAccessingSecurityScopedResource() } }
         let name = input.lastPathComponent
-        guard !name.isEmpty, !name.hasPrefix(".") else { throw StudioError("请选择有名称的模组文件夹。") }
+        guard !name.isEmpty, !name.hasPrefix(".") else { throw Issue.invalidFolderName }
         try validateArchive()
         let roots = try layers(in: input)
-        guard !roots.isEmpty else { throw StudioError("请选择直接包含 romfs、exefs 或 cheats 子目录的模组文件夹。") }
+        guard !roots.isEmpty else { throw Issue.missingContentFolders }
         let destination = installedFolder.appending(path: name, directoryHint: .isDirectory)
         try ensureUnused(destination)
         try ensureUnused(disabledFolder.appending(path: name, directoryHint: .isDirectory))
@@ -60,7 +75,7 @@ struct SwitchModShelf: Sendable {
         let stagingPath = staging.resolvingSymlinksInPath().path
         for root in roots.values {
             guard !stagingPath.hasPrefix(root.resolvingSymlinksInPath().path + "/") else {
-                throw StudioError("请选择位于模组资料目录之外的来源。")
+                throw Issue.sourceInsideModFolder
             }
             try verifyTree(root)
         }
@@ -81,7 +96,7 @@ struct SwitchModShelf: Sendable {
         let newFolder = installed ? installedFolder : disabledFolder
         guard mod.url.deletingLastPathComponent().resolvingSymlinksInPath().path == previousFolder.resolvingSymlinksInPath().path,
               try self.mod(at: mod.url, installed: mod.installed) != nil else {
-            throw StudioError("模组位置已变更，请重新打开模组列表。")
+            throw Issue.locationChanged
         }
         let destination = newFolder.appending(path: mod.name, directoryHint: .isDirectory)
         try ensureUnused(destination)
@@ -102,9 +117,9 @@ struct SwitchModShelf: Sendable {
             let layer = child.lastPathComponent.lowercased()
             guard ["romfs", "exefs", "cheats"].contains(layer) else { continue }
             let values = try child.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
-            guard values.isSymbolicLink != true else { throw StudioError("模组里有符号链接。请选择解压后的独立文件夹。") }
+            guard values.isSymbolicLink != true else { throw Issue.linkedContentFolder }
             guard values.isDirectory == true else { continue }
-            guard roots[layer] == nil else { throw StudioError("模组中有多个同名的 \(layer) 子目录。") }
+            guard roots[layer] == nil else { throw Issue.duplicateContentFolder(layer) }
             roots[layer] = child
         }
         return roots
@@ -116,11 +131,11 @@ struct SwitchModShelf: Sendable {
         guard let tree = manager.enumerator(at: root, includingPropertiesForKeys: keys, errorHandler: { _, error in
             readError = error
             return false
-        }) else { throw StudioError("无法读取模组文件夹。") }
+        }) else { throw Issue.unreadableFolder }
         for case let file as URL in tree {
             let values = try file.resourceValues(forKeys: Set(keys))
             guard values.isSymbolicLink != true, values.isRegularFile == true || values.isDirectory == true else {
-                throw StudioError("模组里有符号链接或特殊文件。请选择解压后的独立文件夹。")
+                throw Issue.unsupportedFile
             }
         }
         if let readError { throw readError }
@@ -129,7 +144,7 @@ struct SwitchModShelf: Sendable {
     private func ensureUnused(_ destination: URL) throws {
         let siblings = try Self.children(in: destination.deletingLastPathComponent())
         guard !siblings.contains(where: { $0.lastPathComponent.caseInsensitiveCompare(destination.lastPathComponent) == .orderedSame }) else {
-            throw StudioError("已存在同名模组「\(destination.lastPathComponent)」。请为新模组换一个文件夹名。")
+            throw Issue.nameInUse(destination.lastPathComponent)
         }
     }
 
@@ -155,7 +170,7 @@ struct SwitchModShelf: Sendable {
     private static func checkDirectory(_ url: URL) throws {
         do {
             let values = try url.resourceValues(forKeys: [.isSymbolicLinkKey, .isDirectoryKey])
-            guard values.isDirectory == true, values.isSymbolicLink != true else { throw StudioError("模组路径应为文件夹。") }
+            guard values.isDirectory == true, values.isSymbolicLink != true else { throw Issue.expectedDirectory }
         } catch let error as CocoaError where error.code == .fileNoSuchFile || error.code == .fileReadNoSuchFile { }
     }
 }

@@ -2,15 +2,20 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+image=docker.io/devkitpro/devkitarm@sha256:d532dbc32d4ed7412ecf2df2a9710070d0f11a01cc7334e28d102871746533cf
+if [[ $# -eq 1 && "$1" == --toolchain-image ]]; then
+    printf '%s\n' "$image"
+    exit 0
+fi
+
 if [[ $# -gt 1 || ( $# -eq 1 && "$1" != --public-example ) ]]; then
-    echo "Usage: $0 [--public-example]" >&2
+    echo "Usage: $0 [--public-example|--toolchain-image]" >&2
     exit 2
 fi
 
 root="$PWD"
 work="$root/.build/azahar-stereo-fixture"
 revision=be2001fee08cf8ec7d3366e095e83f6f75da8942
-image=docker.io/devkitpro/devkitarm@sha256:d532dbc32d4ed7412ecf2df2a9710070d0f11a01cc7334e28d102871746533cf
 example=graphics/gpu/stereoscopic_2d
 mkdir -p "$work"
 scratch="$(mktemp -d "$work/build.XXXXXX")"

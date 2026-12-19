@@ -2,18 +2,8 @@ import Foundation
 import ROMCatalog
 
 public enum SwitchUpdateValidation {
-    public enum Issue: LocalizedError, Equatable {
+    public enum Issue: Error, Equatable, Sendable {
         case wrongBaseTitle, baseGame, addOnOnly, wrongUpdateTitle, missingUpdate
-
-        public var errorDescription: String? {
-            switch self {
-            case .wrongBaseTitle: "填写的 Title ID 与游戏本体不符。请核对本体编号。"
-            case .baseGame: "此文件是游戏本体。请选择这个游戏的更新包。"
-            case .addOnOnly: "此文件只包含 DLC。请通过「管理 Switch DLC」导入。"
-            case .wrongUpdateTitle: "此更新包属于其他游戏。请选择与当前本体 Title ID 匹配的更新。"
-            case .missingUpdate: "此文件没有可识别的游戏更新。请选择这个游戏的更新包。"
-            }
-        }
     }
 
     public static func checkBaseTitle(_ titleID: UInt64, game: URL, keys: URL) throws {

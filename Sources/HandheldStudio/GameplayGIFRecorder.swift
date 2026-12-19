@@ -5,22 +5,8 @@ import ImageIO
 import UniformTypeIdentifiers
 
 /// Samples guest presentation frames and writes a silent, looping GIF.
-final class GameplayGIFRecorder {
-    private enum RecordingError: LocalizedError {
-        case invalidFormat, cannotStart, emptyRecording, writeFailed, encoderBusy, alreadyFinished
-
-        var errorDescription: String? {
-            switch self {
-            case .invalidFormat: "此游戏的画面格式无法录制为 GIF。"
-            case .cannotStart: "无法启动 GIF 录制。"
-            case .emptyRecording: "没有可保存的游戏画面。"
-            case .writeFailed: "无法编码游戏 GIF。"
-            case .encoderBusy: "GIF 编码器无法跟上游戏速度。"
-            case .alreadyFinished: "此 GIF 录制已结束。"
-            }
-        }
-    }
-
+/// Initialization completes before handoff. GIF writes run on the writer queue, with submissions guarded by the lock.
+final class GameplayGIFRecorder: @unchecked Sendable {
     static let maximumDuration: TimeInterval = 15
     private static let maximumFPS = 20.0
     private static let maximumSamples = Int(maximumDuration * maximumFPS)
@@ -52,10 +38,12 @@ final class GameplayGIFRecorder {
     private var lastSample: (image: GIFImage, centiseconds: Int)?
 
     init(destination: URL, width: Int, height: Int, framesPerSecond: Double) throws {
-        guard destination.isFileURL, !destination.hasDirectoryPath,
-              (1...4096).contains(width), (1...4096).contains(height),
+        guard destination.isFileURL, !destination.hasDirectoryPath else {
+            throw GameplayCaptureIssue.invalidDestination(.gif, destination)
+        }
+        guard (1...4096).contains(width), (1...4096).contains(height),
               (1...240).contains(framesPerSecond) else {
-            throw RecordingError.invalidFormat
+            throw GameplayCaptureIssue.invalidFormat(.gif)
         }
 
         let scale = min(1, Double(Self.maximumDimension) / Double(max(width, height)))
@@ -80,9 +68,6 @@ final class GameplayGIFRecorder {
                 if releaseAccess { destination.stopAccessingSecurityScopedResource() }
             }
         }
-        try FileManager.default.createDirectory(at: stagingFolder, withIntermediateDirectories: false,
-                                                attributes: [.posixPermissions: 0o700])
-        createdStage = true
         var prologue = Data("GIF89a".utf8)
         Self.appendGIFWord(self.width, to: &prologue)
         Self.appendGIFWord(self.height, to: &prologue)
@@ -90,9 +75,16 @@ final class GameplayGIFRecorder {
         prologue.append(contentsOf: [0x70, 0, 0, 0x21, 0xff, 11])
         prologue.append(contentsOf: "NETSCAPE2.0".utf8)
         prologue.append(contentsOf: [3, 1, 0, 0, 0]) // Loop indefinitely.
-        try prologue.write(to: staging, options: .withoutOverwriting)
-        writer = try FileHandle(forWritingTo: staging)
-        try writer.seekToEnd()
+        do {
+            try FileManager.default.createDirectory(at: stagingFolder, withIntermediateDirectories: false,
+                                                    attributes: [.posixPermissions: 0o700])
+            createdStage = true
+            try prologue.write(to: staging, options: .withoutOverwriting)
+            writer = try FileHandle(forWritingTo: staging)
+            try writer.seekToEnd()
+        } catch {
+            throw GameplayCaptureIssue.stagingFailed(.gif, destination: destination, cause: error)
+        }
         started = true
     }
 
@@ -114,7 +106,7 @@ final class GameplayGIFRecorder {
                 let (frameBytes, overflow) = frame.bytesPerRow.multipliedReportingOverflow(by: frame.height)
                 guard !overflow, frameBytes <= Self.pendingByteLimit - pendingBytes,
                       pendingImages < Self.pendingImageLimit else {
-                    failure = RecordingError.encoderBusy
+                    failure = GameplayCaptureIssue.encoderBusy(.gif)
                     return false
                 }
                 pendingImages += 1
@@ -138,7 +130,7 @@ final class GameplayGIFRecorder {
     func finish(_ completion: @escaping (Result<URL, Error>) -> Void) {
         lock.withLock {
             guard !finishing else {
-                DispatchQueue.main.async { completion(.failure(RecordingError.alreadyFinished)) }
+                DispatchQueue.main.async { completion(.failure(GameplayCaptureIssue.alreadyFinished(.gif))) }
                 return
             }
             finishing = true
@@ -155,12 +147,13 @@ final class GameplayGIFRecorder {
     private func record(_ image: CGImage, at centiseconds: Int) {
         guard lock.withLock({ failure == nil }) else { return }
         do {
-            guard let canvas = resized(image) else { throw RecordingError.writeFailed }
+            guard let canvas = resized(image) else { throw GameplayCaptureIssue.encodingFailed(.gif, cause: nil) }
             let encoded = try GIFImage(canvas)
             try writeLastSample(endingAt: centiseconds)
             lastSample = (encoded, centiseconds)
         } catch {
-            lock.withLock { failure = error }
+            let issue = (error as? GameplayCaptureIssue) ?? .encodingFailed(.gif, cause: error)
+            lock.withLock { failure = issue }
         }
     }
 
@@ -195,13 +188,18 @@ final class GameplayGIFRecorder {
 
     private func finalize(at centiseconds: Int) throws -> URL {
         if let failure = lock.withLock({ failure }) { throw failure }
-        guard lastSample != nil else { throw RecordingError.emptyRecording }
-        try writeLastSample(endingAt: centiseconds)
-        try writer.write(contentsOf: Data([0x3b]))
-        try writer.synchronize()
-        try writer.close()
+        guard lastSample != nil else { throw GameplayCaptureIssue.emptyRecording(.gif) }
+        do {
+            try writeLastSample(endingAt: centiseconds)
+            try writer.write(contentsOf: Data([0x3b]))
+            try writer.synchronize()
+            try writer.close()
+        } catch {
+            throw GameplayCaptureIssue.finalizationFailed(.gif, cause: error)
+        }
         guard Darwin.rename(staging.path, destination.path) == 0 else {
-            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            let cause = POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+            throw GameplayCaptureIssue.publicationFailed(.gif, destination: destination, cause: cause)
         }
         return destination
     }
@@ -221,13 +219,13 @@ final class GameplayGIFRecorder {
             let output = NSMutableData()
             guard let encoder = CGImageDestinationCreateWithData(output, UTType.gif.identifier as CFString,
                                                                  1, nil) else {
-                throw RecordingError.cannotStart
+                throw GameplayCaptureIssue.encodingFailed(.gif, cause: nil)
             }
             CGImageDestinationAddImage(encoder, image, nil)
-            guard CGImageDestinationFinalize(encoder) else { throw RecordingError.writeFailed }
+            guard CGImageDestinationFinalize(encoder) else { throw GameplayCaptureIssue.encodingFailed(.gif, cause: nil) }
             let bytes = output as Data
             guard bytes.count >= 13, bytes.prefix(3).elementsEqual("GIF".utf8), bytes.last == 0x3b else {
-                throw RecordingError.writeFailed
+                throw GameplayCaptureIssue.encodingFailed(.gif, cause: nil)
             }
 
             // GIF89a Logical Screen Descriptor, followed by an optional global color table.
@@ -245,18 +243,18 @@ final class GameplayGIFRecorder {
             }
 
             let descriptorEnd = cursor + 10
-            guard descriptorEnd < bytes.count, bytes[cursor] == 0x2c else { throw RecordingError.writeFailed }
+            guard descriptorEnd < bytes.count, bytes[cursor] == 0x2c else { throw GameplayCaptureIssue.encodingFailed(.gif, cause: nil) }
             let imageFlags = bytes[descriptorEnd - 1]
             let hasLocalTable = imageFlags & 0x80 != 0
             let dataOffset = descriptorEnd + (hasLocalTable ? Self.paletteBytes(imageFlags) : 0)
             guard dataOffset < bytes.count,
                   try Self.endOfSubBlocks(bytes, startingAt: dataOffset + 1) == bytes.count - 1 else {
-                throw RecordingError.writeFailed
+                throw GameplayCaptureIssue.encodingFailed(.gif, cause: nil)
             }
             if hasLocalTable {
                 block = Data(bytes[cursor..<bytes.count - 1])
             } else {
-                guard globalEntries > 0 else { throw RecordingError.writeFailed }
+                guard globalEntries > 0 else { throw GameplayCaptureIssue.encodingFailed(.gif, cause: nil) }
                 var localImage = Data(bytes[cursor..<descriptorEnd - 1])
                 localImage.append(0x80 | (imageFlags & 0x40) | (globalFlags & 0x07))
                 localImage.append(bytes[13..<globalEnd])
@@ -278,7 +276,7 @@ final class GameplayGIFRecorder {
                 if size == 0 { return cursor }
                 cursor += size
             }
-            throw RecordingError.writeFailed
+            throw GameplayCaptureIssue.encodingFailed(.gif, cause: nil)
         }
     }
 }

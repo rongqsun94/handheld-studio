@@ -1,6 +1,8 @@
 import AppKit
 import Darwin
+import RetroBridge
 import ROMCatalog
+import StudioCoreSupport
 import SwiftUI
 
 struct DSLinkPlayer: Codable {
@@ -35,9 +37,10 @@ struct DSLinkPlayer: Codable {
         guard !usesDownloadPlay, let identity = ROMInspection.inspect(game.url)?.identity,
               identity.kind == .cartCode,
               ["IPK", "IPG", "IRB", "IRA", "IRE", "IRD"].contains(String(identity.value.prefix(3))) else { return }
-        var metadata = stat()
         let socket = room.appending(path: "ir\(role).sock")
-        guard lstat(socket.path, &metadata) == 0, metadata.st_mode & S_IFMT == S_IFSOCK else {
+        var diagnostic = RBDSLaunchDiagnostic()
+        guard rb_check_ds_infrared_endpoint(socket.path, &diagnostic) else {
+            if let failure = DSNativeLaunchFailure(diagnostic, legacyDiagnostic: "") { throw failure }
             throw StudioError("无法开启 DS 卡带的红外通道。")
         }
     }
@@ -48,7 +51,7 @@ struct DSLinkPlayer: Codable {
     }
 }
 
-final class SaveProfileAccess {
+final class SaveProfileAccess: Sendable {
     private let descriptor: Int32
 
     init(_ directory: URL) throws {
@@ -69,7 +72,6 @@ final class SaveProfileAccess {
 
 @MainActor
 final class DSInfraredSession: ObservableObject {
-    static let coreName = "melondsds_infrared_libretro.dylib"
     @Published private(set) var active = false
     private var room: URL?
     private var clients: [Process] = []
@@ -81,7 +83,11 @@ final class DSInfraredSession: ObservableObject {
                linkStart: DSLinkSaveProfiles.Start = .resume,
                confirmSoloSelection: () throws -> Void = {}) async throws {
         guard !active else { throw StudioError("请先结束当前 DS 联机。") }
-        _ = try paths.core(Self.coreName)
+        _ = try await Task.detached(priority: .userInitiated) {
+            try DSAccessoryCores(paths: paths).require(downloadPlay ? .downloadPlay : .link)
+        }.value
+        try Task.checkCancellation()
+        guard !active else { throw StudioError("请先结束当前 DS 联机。") }
         guard [first, second].allSatisfy({ $0.platform == .ds && FileManager.default.isReadableFile(atPath: $0.url.path) }),
               let executable = Bundle.main.executableURL, Bundle.main.bundleURL.pathExtension == "app" else {
             throw StudioError("请在 Handheld Studio 中选择两份可读取的 DS 游戏。")
@@ -206,13 +212,14 @@ final class DSInfraredSession: ObservableObject {
 struct DSLinkPlayerView: View {
     @ObservedObject var runtime: Runtime
     let player: DSLinkPlayer
+    let onClose: () -> Void
     @State private var profileAccess: SaveProfileAccess?
     @State private var launchError: String?
 
     var body: some View {
-        Group {
+        ZStack {
             if let game = runtime.game {
-                PlayerView(runtime: runtime, game: game, onClose: quit)
+                PlayerView(runtime: runtime, game: game, onClose: onClose)
             } else if let launchError {
                 ContentUnavailableView(launchError, systemImage: "exclamationmark.triangle")
             } else {
@@ -221,22 +228,22 @@ struct DSLinkPlayerView: View {
         }
         .task {
             do {
-                guard !player.shouldExit else { quit(); return }
+                guard !player.shouldExit else { onClose(); return }
                 profileAccess = try SaveProfileAccess(player.saves)
-                try runtime.open(player.game, dsLink: player)
+                try await runtime.openInBackground(player.game, dsLink: player)
+                try Task.checkCancellation()
+                guard !player.shouldExit else { onClose(); return }
                 try player.checkInfrared()
                 try Data(String(runtime.dsLinkBatterySize).utf8).write(to: player.ready, options: .atomic)
+            } catch is CancellationError {
+                if player.shouldExit { onClose() }
+                return
             } catch {
-                launchError = error.localizedDescription
-                try? Data(error.localizedDescription.utf8).write(to: player.failure, options: .atomic)
+                let message = RuntimeAlerts.message(for: error)
+                launchError = message
+                try? Data(message.utf8).write(to: player.failure, options: .atomic)
             }
-            while !Task.isCancelled && !player.shouldExit {
-                try? await Task.sleep(for: .milliseconds(250))
-            }
-            if !Task.isCancelled { quit() }
         }
     }
-
-    private func quit() { NSApplication.shared.terminate(nil) }
 }
 

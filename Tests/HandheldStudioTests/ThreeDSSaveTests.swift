@@ -133,14 +133,15 @@ private let originalThreeDSSaveGuest = URL(fileURLWithPath: FileManager.default.
 
 extension RuntimeTests {
     @Test(.enabled(if: FileManager.default.fileExists(atPath: originalThreeDSSaveGuest.path))) @MainActor
-    func azaharStandaloneAndTwoManualEndpointsColdBootTheOriginalSaveGuest() throws {
+    func azaharStandaloneAndTwoManualEndpointsColdBootTheOriginalSaveGuest() async throws {
         let files = FileManager.default
         let root = files.temporaryDirectory.appending(path: "AzaharSaveGuestRouting-\(UUID())").resolvingSymlinksInPath()
         defer { try? files.removeItem(at: root) }
         let paths = StudioPaths(data: root.appending(path: "Studio"))
-        let game = Game(id: UUID(), url: originalThreeDSSaveGuest, platform: .threeDS)
+        let library = Library(paths: paths)
+        let game = try #require(try library.insert([originalThreeDSSaveGuest]))
         let save = try #require(ThreeDSSave(game: game))
-        let core = try paths.core("azahar_states_libretro.dylib")
+        let core = try #require(paths.enhancedCore(for: .threeDS))
         let builtInRoot = paths.gameDirectory(game)
         let standaloneRoot = root.appending(path: "Standalone Save Profile")
         let manualRoot = root.appending(path: "Manual Save Profile")
@@ -198,21 +199,43 @@ extension RuntimeTests {
 
         let linked = root.appending(path: "Alias to the standalone card")
         try files.createSymbolicLink(at: linked, withDestinationURL: standaloneCard)
-        let manualSource = try AzaharSDCard.validateSelection(linked)
-        let manualDestination = try AzaharSDCard.validateSelection(manualCard)
-        #expect(throws: StudioError.self) {
-            try save.copy(from: manualSource, to: native, backups: backups, savesDirectory: paths.gameSavesDirectory)
+        let coordinator = StudioCoordinator(library: library, runtime: Runtime(paths: paths),
+                                            switchMotion: SwitchMotionSession(), engineOverride: { _ in app })
+        let choices = try await coordinator.discoverThreeDSSaves(for: game)
+        #expect(choices.archive.titleID == save.titleID)
+        #expect(choices.backups.isEmpty)
+        await #expect(throws: StudioError.self) {
+            _ = try await coordinator.copyThreeDSSave(for: game, choices: choices, from: .manual, to: .manual,
+                                                       manualSource: linked, manualDestination: native)
         }
-        _ = try save.copy(from: manualSource, to: manualDestination, backups: backups, savesDirectory: paths.gameSavesDirectory)
+
+        _ = try await coordinator.copyThreeDSSave(for: game, choices: choices, from: .manual, to: .manual,
+                                                   manualSource: linked, manualDestination: manualCard)
         try coldBoot(manualRoot, expected: 2)
-        _ = try save.copy(from: manualDestination, to: builtIn, backups: backups, savesDirectory: paths.gameSavesDirectory)
+
+        do {
+            let lock = try SaveProfileAccess(builtInRoot)
+            defer { withExtendedLifetime(lock) {} }
+            await #expect(throws: StudioError.self) {
+                _ = try await coordinator.copyThreeDSSave(for: game, choices: choices, from: .manual, to: .builtIn,
+                                                           manualSource: manualCard, manualDestination: nil)
+            }
+            #expect(try Data(contentsOf: save.archiveDirectory(on: builtIn).appending(path: "profile/Counter.bin")) == counterOne)
+        }
+        let migrated = try await coordinator.copyThreeDSSave(for: game, choices: choices, from: .manual, to: .builtIn,
+                                                             manualSource: manualCard, manualDestination: nil)
         try coldBoot(builtInRoot, expected: 2)
 
-        let previous = try #require(save.backupCards(in: backups).first { previous in
+        let previous = try #require(migrated.backups.first { previous in
             let before = save.archiveDirectory(on: previous).appending(path: "profile/Counter.bin")
             return (try? Data(contentsOf: before)) == counterOne
         })
-        _ = try save.copy(from: previous, to: builtIn, backups: backups, savesDirectory: paths.gameSavesDirectory)
+        let createdBackup = try #require(migrated.backup).resolvingSymlinksInPath().standardizedFileURL
+        let gameBackups = builtInRoot.appending(path: "3DS Save Backups").resolvingSymlinksInPath().standardizedFileURL
+        #expect(createdBackup.deletingLastPathComponent().path == gameBackups.path)
+        #expect(createdBackup.path == previous.resolvingSymlinksInPath().standardizedFileURL.path)
+        _ = try await coordinator.copyThreeDSSave(for: game, choices: choices, from: .backup(previous), to: .builtIn,
+                                                   manualSource: nil, manualDestination: nil)
         try coldBoot(builtInRoot, expected: 1)
     }
 }

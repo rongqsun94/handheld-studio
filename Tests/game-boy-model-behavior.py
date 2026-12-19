@@ -120,8 +120,10 @@ def verify_clock(bridge, core):
     clock = struct.pack("<10IQ", 12, 34, 10, 0, 0, 12, 34, 10, 0, 0, int(time.time()))
     with bridge.boot(core, rom, GBC) as session:
         bridge.write(session, 1, clock)
-        bridge.frames(session, 180)
         assert bridge.read(session, 1) == clock
+        # rtc3test writes clock registers during its own tests. The carry guest
+        # in mbc3-rtc-carry-behavior.py verifies imported registers after boot.
+        bridge.frames(session, 180)
         bridge.key(session, A)
         deadline = time.monotonic() + 5
         while time.monotonic() < deadline:
@@ -153,12 +155,11 @@ def verify_rejections(bridge, core):
 def main():
     core = BUNDLED_CORES / "mgba_cheats_libretro.dylib"
     assert core.is_file(), "Build the Mac app before running this test."
-    source = PROJECT / "Sources" / "RetroBridge"
     with tempfile.TemporaryDirectory(prefix="handheld-game-boy-model-") as directory:
         temporary = Path(directory)
         library = temporary / "RetroBridge.dylib"
-        subprocess.run(["xcrun", "clang", "-std=c11", "-dynamiclib", "-O2", "-Wall", "-Wextra", "-Werror",
-                        "-I", source / "include", source / "RetroBridge.c", "-o", library], check=True)
+        subprocess.run([PROJECT / "Scripts/clang-retro-bridge.sh", "-std=c11", "-dynamiclib", "-O2", "-Wall", "-Wextra", "-Werror",
+                        "-o", library], check=True)
         bridge = ModelBridge(library, temporary)
         verify_rejections(bridge, core)
         verify_models(bridge, core)

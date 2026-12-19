@@ -4,6 +4,19 @@ import Darwin
 import Foundation
 import OSLog
 
+public struct WirelessContentSelection: Equatable, Sendable {
+    public enum Update: Equatable, Sendable {
+        case baseGame, disabled, package(String)
+    }
+
+    public enum DLC: Equatable, Sendable {
+        case disabled, packages(Int), entries(Int)
+    }
+
+    public let update: Update?
+    public let dlc: DLC?
+}
+
 @MainActor
 public final class LocalWirelessSession: ObservableObject {
     public enum Console: String, Identifiable, Sendable {
@@ -32,7 +45,8 @@ public final class LocalWirelessSession: ObservableObject {
         public let roomName: String
         public let port: UInt16
         public let password: String
-        public fileprivate(set) var updateLabels: [String?] = []
+        public fileprivate(set) var switchContentSelections: [WirelessContentSelection?] = []
+        public fileprivate(set) var threeDSUpdateSelections: [ThreeDSWirelessUpdates.Selection?] = []
         public var host: String { "127.0.0.1" }
         public var address: String { "\(host):\(port)" }
     }
@@ -114,18 +128,20 @@ public final class LocalWirelessSession: ObservableObject {
             let playerEnvironments = console == .switchRyubing ? [[:], [:]]
                 : try playerNames.map { try profileEnvironment(root: root, directory: $0) }
             var environments = playerEnvironments
-            let updateLabels: [String?]
+            var switchContentSelections: [WirelessContentSelection?] = []
+            var threeDSUpdateSelections: [ThreeDSWirelessUpdates.Selection?] = []
             if console == .threeDS {
                 let playerProfiles = playerNames.map { root.appending(path: $0, directoryHint: .isDirectory) }
                 if let threeDSUpdates {
-                    updateLabels = try await Task.detached {
+                    threeDSUpdateSelections = try await Task.detached {
                         try threeDSUpdates.prepare(firstProfile: playerProfiles[0], secondProfile: playerProfiles[1])
                     }.value
                     try Task.checkCancellation()
                     if cancelled { throw CancellationError() }
                 } else {
-                    for profile in playerProfiles { _ = try AzaharSDCard.wireless(profile: profile) }
-                    updateLabels = []
+                    for (player, profile) in zip(ThreeDSWirelessUpdates.Player.allCases, playerProfiles) {
+                        _ = try ThreeDSWirelessUpdates.wirelessCard(for: player, profile: profile)
+                    }
                 }
             } else if console == .switchConsole {
                 let selection = edenContent ?? EdenWirelessContent(first: nil, second: nil)
@@ -134,16 +150,15 @@ public final class LocalWirelessSession: ObservableObject {
                 }.value
                 edenContentSession = prepared
                 environments = prepared.environments
-                updateLabels = edenContent == nil ? [] : prepared.labels
+                switchContentSelections = edenContent == nil ? [] : prepared.selections
                 try Task.checkCancellation()
                 if cancelled { throw CancellationError() }
-            } else {
-                updateLabels = []
             }
             let roomEnvironment = console == .switchConsole
                 ? try profileEnvironment(root: root, directory: "Room") : environments[0]
             var details = try await startRoom(using: helper, engine: executable, in: root, with: roomEnvironment)
-            details.updateLabels = updateLabels
+            details.switchContentSelections = switchContentSelections
+            details.threeDSUpdateSelections = threeDSUpdateSelections
             let launchArguments: [[String]]
             let logs: [URL?]
             if console == .switchRyubing {
@@ -157,7 +172,7 @@ public final class LocalWirelessSession: ObservableObject {
                     return (profiles, content)
                 }.value
                 ryubingContentSession = preparedContent
-                details.updateLabels = preparedContent?.labels ?? []
+                details.switchContentSelections = preparedContent?.selections ?? []
                 launchArguments = zip(games, profiles).map { game, profile in
                     // The windowed Ryubing frontend supports LDN. Its headless frontend disables it.
                     ["--root-data-dir", profile.path, game.standardizedFileURL.path]
@@ -422,7 +437,7 @@ public final class LocalWirelessSession: ObservableObject {
             try ryubingContentSession?.restore()
         } catch {
             Logger(subsystem: "HandheldStudio", category: "RyubingWireless")
-                .error("Could not restore Ryubing player content settings: \(error.localizedDescription, privacy: .private)")
+                .error("Could not restore Ryubing player content settings: \(String(describing: error), privacy: .private)")
         }
         ryubingContentSession = nil
         clients.removeAll()
@@ -526,26 +541,11 @@ public final class LocalWirelessSession: ObservableObject {
         }
     }
 
-    private enum LinkError: LocalizedError {
+    public enum LinkError: Error, Equatable {
         case alreadyRunning, invalidProfiles, roomFailed, ryubingRelayFailed, invalidInstance, clientExited
         case helperMissing(Console)
         case engineMissing(Console)
         case portableProfiles(Console, URL)
-
-        var errorDescription: String? {
-            switch self {
-            case .alreadyRunning: "这份联机存档正在使用。请先关闭之前启动的模拟器窗口。"
-            case .helperMissing(let console): "此安装包缺少 \(console.name) 本机房间组件。"
-            case .engineMissing(let console): "\(console.name) 联机需要对应的模拟器。"
-            case .invalidProfiles: "无法为两位玩家建立独立的联机存档目录。"
-            case .roomFailed: "无法启动本机房间。"
-            case .ryubingRelayFailed: "无法在 127.0.0.1:30456 启动 Ryubing 房间。请检查该端口是否已被占用。"
-            case .invalidInstance: "模拟器没有启动独立的游戏窗口。"
-            case .clientExited: "模拟器启动后立即退出。请检查模拟器的提示。"
-            case .portableProfiles(let console, let url):
-                "\(console.engine.name) 会优先使用旁边的便携目录「\(url.path)」。请使用旁边没有 user 文件夹的应用副本，以便为两位玩家独立保存。"
-            }
-        }
     }
 
     private struct RoomProcess {

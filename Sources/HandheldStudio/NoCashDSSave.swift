@@ -12,11 +12,11 @@ enum NoCashDSSave {
 
     static func decode(_ bytes: Data, expectedSize: Int) throws -> Data {
         guard expectedSize > 0, expectedSize <= maximumSize, bytes.count >= rawStart,
-              recognizes(bytes) else { throw invalidSave() }
+              recognizes(bytes) else { throw MacCartridgeSaveError.noCashIncomplete }
 
         return try bytes.withUnsafeBytes { input in
             guard input[0x1F] == 0x1A,
-                  input[0x40..<0x44].elementsEqual("SRAM".utf8) else { throw invalidSave() }
+                  input[0x40..<0x44].elementsEqual("SRAM".utf8) else { throw MacCartridgeSaveError.noCashIncomplete }
             let method = littleEndianWord(input, at: 0x44)
             let length = littleEndianWord(input, at: 0x48)
             var output = Data(repeating: 0xFF, count: expectedSize)
@@ -24,22 +24,22 @@ enum NoCashDSSave {
             switch method {
             case 0:
                 guard length > 0, length <= maximumSize, length <= input.count - rawStart
-                else { throw invalidSave() }
+                else { throw MacCartridgeSaveError.noCashIncomplete }
                 let start = rawPayloadStart(input, length: length)
                 let copied = min(length, expectedSize)
                 guard input[(start + copied)..<(start + length)].allSatisfy({ $0 == 0xFF })
-                else { throw incompatibleSize() }
+                else { throw MacCartridgeSaveError.noCashExceedsCapacity }
                 output.replaceSubrange(0..<copied, with: input[start..<(start + copied)])
             case 1:
                 guard input.count >= compressedStart, length > 0, length <= input.count - compressedStart
-                else { throw invalidSave() }
+                else { throw MacCartridgeSaveError.noCashIncomplete }
                 let unpackedSize = littleEndianWord(input, at: rawStart)
                 guard unpackedSize > 0, unpackedSize <= maximumSize, length <= unpackedSize * 2 + 1
-                else { throw invalidSave() }
+                else { throw MacCartridgeSaveError.noCashIncomplete }
                 let stream = UnsafeRawBufferPointer(rebasing: input[compressedStart..<(compressedStart + length)])
                 try expand(stream, declaredSize: unpackedSize, into: &output)
             default:
-                throw StudioError("此 NO$GBA 存档的压缩方式暂不支持。请用原模拟器另存为 Raw 格式。")
+                throw MacCartridgeSaveError.noCashUnsupportedCompression
             }
             return output
         }
@@ -67,16 +67,16 @@ enum NoCashDSSave {
                 cursor += 1
                 if control == 0 {
                     guard written == declaredSize, stream[cursor...].allSatisfy({ $0 == 0 })
-                    else { throw invalidSave() }
+                    else { throw MacCartridgeSaveError.noCashIncomplete }
                     return
                 }
 
                 if control < 0x80 {
                     guard control <= stream.count - cursor, control <= declaredSize - written
-                    else { throw invalidSave() }
+                    else { throw MacCartridgeSaveError.noCashIncomplete }
                     let copied = min(control, max(0, destination.count - written))
                     guard stream[(cursor + copied)..<(cursor + control)].allSatisfy({ $0 == 0xFF })
-                    else { throw incompatibleSize() }
+                    else { throw MacCartridgeSaveError.noCashExceedsCapacity }
                     if copied > 0 {
                         let source = UnsafeRawBufferPointer(rebasing: stream[cursor..<(cursor + copied)])
                         UnsafeMutableRawBufferPointer(rebasing: destination[written..<(written + copied)])
@@ -86,14 +86,14 @@ enum NoCashDSSave {
                     written += control
                 } else {
                     let fieldSize = control == 0x80 ? 3 : 1
-                    guard fieldSize <= stream.count - cursor else { throw invalidSave() }
+                    guard fieldSize <= stream.count - cursor else { throw MacCartridgeSaveError.noCashIncomplete }
                     let count = control == 0x80
                         ? Int(stream[cursor + 1]) | (Int(stream[cursor + 2]) << 8)
                         : control - 0x80
-                    guard count > 0, count <= declaredSize - written else { throw invalidSave() }
+                    guard count > 0, count <= declaredSize - written else { throw MacCartridgeSaveError.noCashIncomplete }
                     let value = stream[cursor]
                     let copied = min(count, max(0, destination.count - written))
-                    guard copied == count || value == 0xFF else { throw incompatibleSize() }
+                    guard copied == count || value == 0xFF else { throw MacCartridgeSaveError.noCashExceedsCapacity }
                     if copied > 0, let start = destination.baseAddress {
                         memset(start.advanced(by: written), Int32(value), copied)
                     }
@@ -101,19 +101,11 @@ enum NoCashDSSave {
                     written += count
                 }
             }
-            throw invalidSave()
+            throw MacCartridgeSaveError.noCashIncomplete
         }
     }
 
     private static func littleEndianWord(_ input: UnsafeRawBufferPointer, at offset: Int) -> Int {
         Int(UInt32(littleEndian: input.loadUnaligned(fromByteOffset: offset, as: UInt32.self)))
-    }
-
-    private static func invalidSave() -> StudioError {
-        StudioError("NO$GBA 存档的文件头或数据不完整。")
-    }
-
-    private static func incompatibleSize() -> StudioError {
-        StudioError("NO$GBA 存档超出此卡带的存储容量，超出部分仍有数据。")
     }
 }

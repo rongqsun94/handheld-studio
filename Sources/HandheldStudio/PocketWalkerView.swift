@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 @MainActor
 struct PocketWalkerSetup: View {
     let images: PocketWalkerImages
-    let start: () async throws -> Void
+    let start: ((firmware: URL, eeprom: URL)?) async throws -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var firmware: URL?
     @State private var eeprom: URL?
@@ -34,15 +34,22 @@ struct PocketWalkerSetup: View {
                 Spacer()
                 Button("取消") { dismiss() }.keyboardShortcut(.cancelAction).disabled(starting)
                 Button("连接并启动") {
+                    guard !starting else { return }
+                    let backups: (firmware: URL, eeprom: URL)? = if let firmware, let eeprom {
+                        (firmware, eeprom)
+                    } else {
+                        nil
+                    }
                     starting = true
                     error = nil
                     Task {
                         defer { starting = false }
                         do {
-                            if !images.installed, let firmware, let eeprom { try images.install(firmware: firmware, eeprom: eeprom) }
-                            try await start()
+                            try await start(backups)
                             dismiss()
-                        } catch { self.error = error.localizedDescription }
+                        } catch is CancellationError {
+                            return
+                        } catch { self.error = RuntimeAlerts.message(for: error) }
                     }
                 }
                 .buttonStyle(.borderedProminent)
@@ -53,6 +60,7 @@ struct PocketWalkerSetup: View {
         .font(.callout)
         .padding(24)
         .frame(width: 435)
+        .interactiveDismissDisabled(starting)
         .fileImporter(isPresented: $showFilePicker, allowedContentTypes: [.data]) { result in
             do {
                 let file = try result.get()

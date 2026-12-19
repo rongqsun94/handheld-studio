@@ -227,7 +227,7 @@ def verify(bridge, single, link, roms, work, frames, bitmap=None):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     cores = ROOT / "Cores" / os.uname().machine
-    parser.add_argument("--core", type=Path, default=cores / "mgba_ereader_libretro.dylib")
+    parser.add_argument("--core", type=Path, default=cores / "mgba_cheats_libretro.dylib")
     parser.add_argument("--link-core", type=Path, default=cores / "mgba_splitscreen_libretro.dylib")
     parser.add_argument("--emit", type=Path, help="generate the original ROMs and raw strips without running")
     parser.add_argument("--screenshots", type=Path, help="write verified dual-screen frames as PPM")

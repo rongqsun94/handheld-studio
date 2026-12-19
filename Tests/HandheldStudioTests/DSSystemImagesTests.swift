@@ -1,6 +1,10 @@
+import CryptoKit
+import Darwin
 import Foundation
 import ROMCatalog
+import RetroBridge
 import Testing
+@testable import StudioCoreSupport
 
 @Test
 func dsBootIssueDistinguishesMissingImagesFromAnUnreadableSecureArea() {
@@ -9,6 +13,86 @@ func dsBootIssueDistinguishesMissingImagesFromAnUnreadableSecureArea() {
     #expect(DSBootIssue(coreDiagnostic: "The Nintendo DS cartridge secure area could not be decoded.")
             == .unreadableSecureArea)
     #expect(DSBootIssue(coreDiagnostic: "The NDS firmware could not be opened.") == nil)
+}
+
+@Test
+func softwareLaunchFailuresPreserveTypedDSBootDiagnostics() {
+    let cases: [(String, DSBootIssue)] = [
+        ("The loaded ROM is encrypted and needs native NDS BIOS files, but they're not loaded.", .missingSystemFiles),
+        ("The Nintendo DS cartridge secure area could not be decoded.", .unreadableSecureArea)
+    ]
+    for (diagnostic, expected) in cases {
+        guard case .dsBootFailed(let issue, let detail) = SoftwareEmulationError.launchFailure(
+            diagnostic: diagnostic, platform: .nds
+        ) else {
+            Issue.record("Expected a typed DS boot error")
+            continue
+        }
+        #expect(issue == expected)
+        #expect(detail == diagnostic)
+    }
+
+    let unclassified = "A BIOS file was not readable."
+    guard case .launchFailed(let dsDetail, needsDSSystemFiles: true) = SoftwareEmulationError.launchFailure(
+        diagnostic: unclassified, platform: .nds
+    ) else {
+        Issue.record("Expected the existing DS system file guidance")
+        return
+    }
+    #expect(dsDetail == unclassified)
+
+    guard case .launchFailed(let gbaDetail, needsDSSystemFiles: false) = SoftwareEmulationError.launchFailure(
+        diagnostic: unclassified, platform: .gba
+    ) else {
+        Issue.record("Unexpected DS guidance for a GBA launch error")
+        return
+    }
+    #expect(gbaDetail == unclassified)
+}
+
+@Test
+func nativeDSFailureUsesTheStructuredReasonAndPreservesDetails() throws {
+    let legacy = "The Nintendo DS cartridge secure area could not be decoded."
+    let socket = RBDSLaunchDiagnostic(reason: RB_DS_LAUNCH_WIFI_BIND_FAILED, systemError: EADDRINUSE, resolution: 1)
+    guard case .dsLaunchFailed(let failure) = SoftwareEmulationError.launchFailure(
+        diagnostic: legacy, platform: .nds, native: socket
+    ) else {
+        Issue.record("Expected the native wireless reason to win over the legacy diagnostic")
+        return
+    }
+    #expect(failure.reason == RB_DS_LAUNCH_WIFI_BIND_FAILED && failure.systemError == EADDRINUSE)
+    #expect(failure.legacyDiagnostic == legacy && failure.bootIssue == nil && failure.rendererScale == nil)
+
+    let secure = RBDSLaunchDiagnostic(reason: RB_DS_LAUNCH_SECURE_AREA_NEEDS_BIOS, systemError: 0, resolution: 3)
+    guard case .dsBootFailed(let issue, let detail) = SoftwareEmulationError.launchFailure(
+        diagnostic: "Native core diagnostic", platform: .nds, native: secure
+    ) else {
+        Issue.record("Expected DS system setup guidance from the native boot reason")
+        return
+    }
+    #expect(issue == .missingSystemFiles && detail == "Native core diagnostic")
+    let renderer = RBDSLaunchDiagnostic(reason: RB_DS_LAUNCH_OPENGL_INITIALIZATION_FAILED, systemError: 0, resolution: 4)
+    let rendererFailure = try #require(DSNativeLaunchFailure(renderer, legacyDiagnostic: "A driver rejected the surface."))
+    #expect(rendererFailure.rendererScale == 4 && rendererFailure.coreDetail == "A driver rejected the surface.")
+}
+
+@Test
+@MainActor
+func softwareWorkerReportsTypedDSCoreLoadFailure() async throws {
+    let directory = FileManager.default.temporaryDirectory.appending(path: "handheld-ds-load-\(UUID())")
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let core = directory.appending(path: "Missing DS core.dylib")
+    let configuration = SoftwareEmulationWorker.Configuration(id: UUID(), platform: .nds, core: core,
+        rom: directory.appending(path: "Game.nds"), saveFolder: directory.appending(path: "Saves"),
+        contentID: "test-ds", coreBuildID: "missing")
+    let worker = SoftwareEmulationWorker(audio: AudioOutput())
+    do {
+        _ = try await worker.open(configuration)
+        Issue.record("Opening a missing DS core unexpectedly succeeded")
+    } catch SoftwareEmulationError.dsLaunchFailed(let failure) {
+        #expect(failure.reason == RB_DS_LAUNCH_CORE_OPEN_FAILED)
+        #expect(failure.coreDetail?.contains(core.lastPathComponent) == true)
+    }
 }
 
 @Test
@@ -48,7 +132,7 @@ func dsSystemImagesFallsBackFromInvalidPreferredBIOSAndFindsRenamedFirmware() th
     #expect(try images.readAvailable() == [.bios7: bios7, .bios9: bios9, .firmware: ntr])
 
     try Data([9]).write(to: rootBIOS)
-    #expect(throws: (any Error).self) { try images.readAvailable() }
+    #expect(throws: DSSystemImages.Issue.changedImage(.bios7)) { try images.readAvailable() }
     #expect(DSSystemImages(folder: folder).status(.bios7) == .invalid)
     try files.removeItem(at: preferredBIOS)
     try files.removeItem(at: rootBIOS)
@@ -59,4 +143,83 @@ func dsSystemImagesFallsBackFromInvalidPreferredBIOSAndFindsRenamedFirmware() th
     try ntr.write(to: renamed)
     try files.removeItem(at: folder.appending(path: "firmware.bin"))
     #expect(DSSystemImages(folder: folder).status(.firmware) == .invalid)
+}
+
+@Test
+func dsSystemImagesKeepExistingFilesWhenWorkingCopiesCollide() throws {
+    let files = FileManager.default
+    let root = files.temporaryDirectory.appending(path: "DSWorkingCollision-\(UUID())")
+    try files.createDirectory(at: root, withIntermediateDirectories: true)
+    defer { try? files.removeItem(at: root) }
+    let images: [DSSystemImages.Kind: Data] = [.bios7: Data(repeating: 0x17, count: 16 * 1024)]
+    let previous = root.appending(path: "Previous", directoryHint: .isDirectory)
+    try DSWorkingImages.seed(images, at: previous, existingImages: .requireRegularFile)
+
+    let blocked = root.appending(path: "Blocked")
+    let marker = Data("Keep this file".utf8)
+    try marker.write(to: blocked)
+    #expect(throws: DSWorkingImages.Issue.invalidDirectory) {
+        try DSWorkingImages.seed(images, at: blocked, existingImages: .preserve, reusing: previous)
+    }
+    #expect(try Data(contentsOf: blocked) == marker)
+
+    let working = root.appending(path: "Working", directoryHint: .isDirectory)
+    let imageDirectory = working.appending(path: "bios7.bin", directoryHint: .isDirectory)
+    try files.createDirectory(at: imageDirectory, withIntermediateDirectories: true)
+    let existing = imageDirectory.appending(path: "Existing")
+    try marker.write(to: existing)
+    #expect(throws: DSWorkingImages.Issue.invalidImage(.bios7)) {
+        try DSWorkingImages.seed(images, at: working, existingImages: .requireRegularFile, reusing: previous)
+    }
+    try DSWorkingImages.seed(images, at: working, existingImages: .preserve)
+    #expect(try Data(contentsOf: existing) == marker)
+    #expect(try Data(contentsOf: previous.appending(path: "bios7.bin")) == images[.bios7])
+}
+
+@Test @MainActor
+func softwareDSWorkingImagesKeepTheirPerGameIdentityAndGuestChanges() async throws {
+    let files = FileManager.default
+    let root = files.temporaryDirectory.appending(path: "DSWorkingImages-\(UUID())", directoryHint: .isDirectory)
+    let source = root.appending(path: "Original Images", directoryHint: .isDirectory)
+    let saveFolder = root.appending(path: "One Game", directoryHint: .isDirectory)
+    try files.createDirectory(at: source, withIntermediateDirectories: true)
+    defer { try? files.removeItem(at: root) }
+
+    let bios7 = Data(repeating: 0x17, count: 16 * 1024)
+    let bios9 = Data(repeating: 0x19, count: 4 * 1024)
+    var firmware = Data(repeating: 0, count: 128 * 1024)
+    firmware.replaceSubrange(8..<12, with: "MAC0".utf8)
+    firmware.replaceSubrange(0x1d...0x21, with: [0x20, 0xff, 0xff, 0xc0, 0x3f])
+    let originalFirmware = source.appending(path: "Firmware Backup.bin")
+    try bios7.write(to: source.appending(path: "bios7.bin"))
+    try firmware.write(to: originalFirmware)
+
+    // Opening a missing core still exercises system setup without cartridge or core fixtures.
+    let configuration = SoftwareEmulationWorker.Configuration(
+        id: UUID(), platform: .nds, core: root.appending(path: "missing.dylib"),
+        rom: root.appending(path: "missing.nds"), saveFolder: saveFolder,
+        dsImagesFolder: source, contentID: "test", coreBuildID: "test"
+    )
+    let worker = SoftwareEmulationWorker(audio: AudioOutput(collectsPerformance: false))
+    await #expect(throws: SoftwareEmulationError.self) { try await worker.open(configuration) }
+    let builtIn = saveFolder.appending(path: "System/built-in", directoryHint: .isDirectory)
+    #expect(try files.contentsOfDirectory(atPath: builtIn.path).isEmpty)
+
+    try bios9.write(to: source.appending(path: "bios9.bin"))
+    let identity = SHA256.hash(data: bios7 + bios9 + firmware).map { String(format: "%02x", $0) }.joined()
+    let working = saveFolder.appending(path: "System/\(identity)", directoryHint: .isDirectory)
+    let workingFirmware = working.appending(path: "firmware.bin")
+    let workingBIOS = working.appending(path: "bios9.bin")
+    await #expect(throws: SoftwareEmulationError.self) { try await worker.open(configuration) }
+    #expect(try Data(contentsOf: workingFirmware) == firmware)
+    #expect(try Data(contentsOf: workingBIOS) == bios9)
+
+    var changed = firmware
+    changed[100] = 0x42
+    try changed.write(to: workingFirmware)
+    try files.removeItem(at: workingBIOS)
+    await #expect(throws: SoftwareEmulationError.self) { try await worker.open(configuration) }
+    #expect(try Data(contentsOf: workingFirmware) == changed)
+    #expect(try Data(contentsOf: originalFirmware) == firmware)
+    #expect(try Data(contentsOf: workingBIOS) == bios9)
 }

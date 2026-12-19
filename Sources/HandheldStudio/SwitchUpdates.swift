@@ -32,6 +32,13 @@ struct EdenUpdateChoices: Codable, Equatable, Hashable, Sendable {
 }
 
 struct RyubingUpdateStore: Sendable {
+    enum Issue: Error, Equatable, Sendable {
+        case configurationBusy
+        case configurationChanged
+        case configurationUnreadable
+        case selectedPackageUnreadable
+    }
+
     let folder: URL
     var document: URL { folder.appending(path: "updates.json") }
 
@@ -72,16 +79,16 @@ struct RyubingUpdateStore: Sendable {
         defer { close(lock) }
         var info = stat()
         guard fstat(lock, &info) == 0, info.st_mode & S_IFMT == S_IFREG, flock(lock, LOCK_EX | LOCK_NB) == 0 else {
-            throw StudioError("此游戏的更新配置正在保存。")
+            throw Issue.configurationBusy
         }
         var contents = try read()
         guard try choices(in: contents) == previous else {
-            throw StudioError("Ryubing 的配置已变化。请关闭窗口后重新打开。")
+            throw Issue.configurationChanged
         }
         let selected: String
         if case .package(let url) = update.selection {
             guard update.packages.contains(url), files.isReadableFile(atPath: url.path) else {
-                throw StudioError("所选更新包当前无法读取。")
+                throw Issue.selectedPackageUnreadable
             }
             selected = url.path
         } else {
@@ -97,11 +104,11 @@ struct RyubingUpdateStore: Sendable {
     private func choices(in contents: [String: Any]) throws -> SwitchUpdateChoices {
         let native = Dictionary(contents.map { ($0.key.lowercased(), $0.value) }, uniquingKeysWith: { first, _ in first })
         guard (native["paths"] == nil || native["paths"] is [String]),
-              (native["selected"] == nil || native["selected"] is String) else { throw Self.unreadable }
+              (native["selected"] == nil || native["selected"] is String) else { throw Issue.configurationUnreadable }
         let selected = native["selected"] as? String ?? ""
         let paths = native["paths"] as? [String] ?? []
         guard (selected.isEmpty || selected.hasPrefix("/")), paths.allSatisfy({ $0.hasPrefix("/") }) else {
-            throw Self.unreadable
+            throw Issue.configurationUnreadable
         }
         var seen: Set<URL> = []
         let urls = (paths + (selected.isEmpty ? [] : [selected])).map { URL(fileURLWithPath: $0) }.filter { seen.insert($0).inserted }
@@ -111,17 +118,19 @@ struct RyubingUpdateStore: Sendable {
     private func read() throws -> [String: Any] {
         try validateLocation()
         guard try Self.fileType(at: document) != nil else { return [:] }
-        guard try Self.fileType(at: document) == .typeRegular else { throw Self.unreadable }
+        guard try Self.fileType(at: document) == .typeRegular else { throw Issue.configurationUnreadable }
         let file = try FileHandle(forReadingFrom: document)
         defer { try? file.close() }
         guard let data = try file.read(upToCount: 1_048_577), data.count <= 1_048_576,
-              let result = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { throw Self.unreadable }
+              let result = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else {
+            throw Issue.configurationUnreadable
+        }
         return result
     }
 
     private func validateLocation() throws {
         for directory in [folder.deletingLastPathComponent(), folder] {
-            if let type = try Self.fileType(at: directory), type != .typeDirectory { throw Self.unreadable }
+            if let type = try Self.fileType(at: directory), type != .typeDirectory { throw Issue.configurationUnreadable }
         }
     }
 
@@ -129,6 +138,4 @@ struct RyubingUpdateStore: Sendable {
         do { return try FileManager.default.attributesOfItem(atPath: location.path)[.type] as? FileAttributeType }
         catch let error as CocoaError where error.code == .fileNoSuchFile || error.code == .fileReadNoSuchFile { return nil }
     }
-
-    private static var unreadable: StudioError { StudioError("Ryubing 的更新配置无法读取。请在模拟器里检查这个游戏的更新设置。") }
 }

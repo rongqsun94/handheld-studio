@@ -3,23 +3,16 @@ import CryptoKit
 import Foundation
 import ZstdDecoder
 
+extension SwitchCompressedArchive {
+    public enum NCZIssue: Error, Equatable {
+        case invalidHeader, invalidSections, unsupportedEncryption, invalidBlocks, invalidStream, truncated
+    }
+}
+
 /// A compressed Nintendo Content Archive inside an NSZ or XCZ container.
 /// The preserved NCA header and stored section counters reconstruct the original encrypted bytes.
 struct SwitchNCZ {
-    enum Issue: LocalizedError, Equatable {
-        case invalidHeader, invalidSections, unsupportedEncryption, invalidBlocks, invalidStream, truncated
-
-        var errorDescription: String? {
-            switch self {
-            case .invalidHeader: "Switch 压缩备份中的 NCZ 文件头无效。"
-            case .invalidSections: "NCZ 的数据区间重叠、缺失或超出范围。"
-            case .unsupportedEncryption: "NCZ 使用当前版本无法还原的加密类型。"
-            case .invalidBlocks: "NCZ 的压缩分块表无效。"
-            case .invalidStream: "NCZ 的压缩数据损坏或展开尺寸不符。"
-            case .truncated: "NCZ 的数据未完整写入。"
-            }
-        }
-    }
+    typealias Issue = SwitchCompressedArchive.NCZIssue
 
     private static let ncaHeaderSize: UInt64 = 0x4000
     private static let chunkSize = 256 * 1024

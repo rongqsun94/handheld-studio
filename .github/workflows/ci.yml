@@ -1,0 +1,39 @@
+name: Swift regression
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  swift:
+    name: Fixture-free Swift tests
+    runs-on: macos-15
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_16.4.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+      - run: ./Scripts/ci.sh fast
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: always()
+        with:
+          name: fast-swift-test-log
+          path: |
+            .build/ci/reports/fast-swift.log
+            .build/ci/reports/native-manifest-contract.log
+            .build/ci/reports/alert-catalogs.log
+            .build/ci/reports/patch-inventory.log
+            .build/ci/reports/toolchain.log
+          include-hidden-files: true
+          retention-days: 7

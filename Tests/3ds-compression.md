@@ -18,10 +18,10 @@ swift test --no-parallel --filter 'compressedThreeDSInspection|switchingThreeDSC
 
 ```sh
 fixture="$PWD/.build/azahar-romfs-state-fixture"
-core="$PWD/dist/Handheld Studio.app/Contents/Resources/Cores/arm64/azahar_states_libretro.dylib"
+core="$PWD/dist/Handheld Studio.app/Contents/Resources/Cores/arm64/azahar_vulkan_libretro.dylib"
 work="$(mktemp -d)"
 mkdir "$work/system" "$work/save"
-xcrun clang -std=c11 -O2 -ISources/RetroBridge/include Sources/RetroBridge/RetroBridge.c \
+Scripts/clang-retro-bridge.sh -std=c11 -O2 \
   Tests/azahar-save-behavior.c -o "$work/check"
 "$work/check" --cross-restore "$core" "$fixture/counter.cci" "$fixture/counter.zcci" \
   "$work/system" "$work/save"

@@ -14,26 +14,17 @@ public struct RyubingWirelessContent: Sendable {
 struct RyubingWirelessContentSession: Sendable {
     let root: URL
     let id: UUID
-    let labels: [String?]
+    let selections: [WirelessContentSelection?]
 
     func restore() throws {
         try RyubingWirelessContentOverlay.restore(root: root, id: id)
     }
 }
 
-enum RyubingWirelessContentOverlay {
-    enum Issue: LocalizedError, Equatable {
-        case invalidProfiles, invalidJournal, invalidSettings(String), missingPackage(String), unrelatedPackage(String)
-
-        var errorDescription: String? {
-            switch self {
-            case .invalidProfiles: "无法访问 Ryubing 的联机内容目录。"
-            case .invalidJournal: "无法恢复 Ryubing 联机前的内容设置。请检查该配对目录中的备份。"
-            case .invalidSettings(let name): "无法读取 Ryubing 的游戏内容设置「\(name)」。"
-            case .missingPackage(let name): "所选的 Ryubing 更新或 DLC 文件「\(name)」当前无法读取。"
-            case .unrelatedPackage(let name): "Ryubing 内容包「\(name)」与本次联机的游戏编号不匹配。"
-            }
-        }
+public enum RyubingWirelessContentOverlay {
+    public enum Issue: Error, Equatable, Sendable {
+        case invalidProfiles, invalidJournal, invalidContentPath
+        case invalidSettings(String), missingPackage(String), unrelatedPackage(String)
     }
 
     struct Documents: Codable, Equatable, Sendable {
@@ -43,7 +34,7 @@ enum RyubingWirelessContentOverlay {
 
     struct Selection {
         let documents: Documents
-        let label: String
+        let summary: WirelessContentSelection
     }
 
     struct PlayerContent {
@@ -73,12 +64,13 @@ enum RyubingWirelessContentOverlay {
         let documents = try readDocuments(profile: source, titleID: titleID)
         let update = try selectedUpdate(from: documents.updates, game: game, keys: profile.keys, title: title)
         let dlc = try selectedDLC(from: documents.dlc, keys: profile.keys, title: title)
-        let label = [update?.lastPathComponent ?? "本体", "DLC \(dlc.count) 项"].joined(separator: " · ")
+        let summary = WirelessContentSelection(update: update.map { .package($0.lastPathComponent) } ?? .baseGame,
+                                               dlc: .entries(dlc.count))
         let options: JSONSerialization.WritingOptions = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
         let updatesData = try update.map { try JSONSerialization.data(withJSONObject:
             ["selected": $0.path, "paths": [$0.path]], options: options) }
         let dlcData = try dlc.rows.isEmpty ? nil : JSONSerialization.data(withJSONObject: dlc.rows, options: options)
-        return Selection(documents: Documents(updates: updatesData, dlc: dlcData), label: label)
+        return Selection(documents: Documents(updates: updatesData, dlc: dlcData), summary: summary)
     }
 
     // The existing pair lease must cover preparation, both windows, and restoration.
@@ -87,16 +79,16 @@ enum RyubingWirelessContentOverlay {
         try validatePlayers(content.map(\.number))
         let id = UUID()
         var originals: [Original] = []
-        var labels = [String?](repeating: nil, count: 2)
+        var selections = [WirelessContentSelection?](repeating: nil, count: 2)
         for player in content {
             let profile = profileURL(root, player.number)
             let previous = try readDocuments(profile: profile, titleID: player.titleID)
-            labels[player.number - 1] = player.selection.label
+            selections[player.number - 1] = player.selection.summary
             if previous != player.selection.documents {
                 originals.append(Original(number: player.number, titleID: player.titleID, documents: previous))
             }
         }
-        let session = RyubingWirelessContentSession(root: root, id: id, labels: labels)
+        let session = RyubingWirelessContentSession(root: root, id: id, selections: selections)
         guard !originals.isEmpty else { return session }
         let journal = journalURL(root)
         let bytes = try JSONEncoder().encode(Journal(id: id, players: originals))
@@ -240,7 +232,7 @@ enum RyubingWirelessContentOverlay {
     }
 
     private static func package(_ path: String) throws -> URL {
-        guard path.hasPrefix("/"), !path.utf8.contains(0) else { throw Issue.invalidSettings("游戏内容路径") }
+        guard path.hasPrefix("/"), !path.utf8.contains(0) else { throw Issue.invalidContentPath }
         let url = URL(fileURLWithPath: path, isDirectory: false).resolvingSymlinksInPath().standardizedFileURL
         let token = url.startAccessingSecurityScopedResource()
         defer { if token { url.stopAccessingSecurityScopedResource() } }

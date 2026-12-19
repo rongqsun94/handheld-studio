@@ -10,13 +10,13 @@ struct Slot2SaveSheet: View {
 
     let host: Game
     let gbaGames: [Game]
-    let adopt: (Game, Game) throws -> Void
-    let select: (Slot2SaveSelection, Slot2SaveAdoption, Game, Game) throws -> Void
+    let update: (Slot2Library.Action) async throws -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var selectedRecord: UUID?
     @State private var status: String?
     @State private var error: String?
+    @State private var busy = false
 
     private var records: [Record] {
         (host.slot2SaveAdoptions ?? []).reversed().compactMap { adoption in
@@ -34,10 +34,7 @@ struct Slot2SaveSheet: View {
                     Text("在游戏内完成迁移并保存，退出游戏后采用两张卡带写入的进度。")
                         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     Button("采用双卡迁移存档") {
-                        perform("已采用双卡迁移存档。") {
-                            try adopt(host, source)
-                            selectedRecord = nil
-                        }
+                        perform("已采用双卡迁移存档。", action: .adopt(host: host, source: source))
                     }
                     .buttonStyle(.borderedProminent)
                 } else {
@@ -60,9 +57,8 @@ struct Slot2SaveSheet: View {
                 if let current = record.adoption.selection(host: host, source: record.source) {
                     Button(current == .migrated ? "恢复迁移前的进度" : "切回迁移后进度") {
                         let message = current == .migrated ? "已恢复迁移前的进度。" : "已切回迁移后进度。"
-                        perform(message) {
-                            try select(current == .migrated ? .previous : .migrated, record.adoption, host, record.source)
-                        }
+                        perform(message, action: .select(current == .migrated ? .previous : .migrated,
+                                                         adoption: record.adoption, host: host, source: record.source))
                     }
                 } else {
                     Text("这两款游戏当前选用了其他进度。")
@@ -76,6 +72,7 @@ struct Slot2SaveSheet: View {
             if let error { Text(error).foregroundStyle(.red).fixedSize(horizontal: false, vertical: true) }
             HStack {
                 Spacer()
+                if busy { ProgressView().controlSize(.small) }
                 Button("关闭") { dismiss() }.keyboardShortcut(.cancelAction)
             }
         }
@@ -83,16 +80,26 @@ struct Slot2SaveSheet: View {
         .padding(24)
         .frame(width: 465)
         .tint(StudioTheme.orange)
+        .disabled(busy)
+        .interactiveDismissDisabled(busy)
     }
 
-    private func perform(_ message: String, action: () throws -> Void) {
+    private func perform(_ message: String, action: Slot2Library.Action) {
+        guard !busy else { return }
         error = nil
         status = nil
-        do {
-            try action()
-            status = message
-        } catch {
-            self.error = error.localizedDescription
+        busy = true
+        Task { @MainActor in
+            defer { busy = false }
+            do {
+                try await update(action)
+                if case .adopt = action { selectedRecord = nil }
+                status = message
+            } catch is CancellationError {
+                return
+            } catch {
+                self.error = RuntimeAlerts.message(for: error)
+            }
         }
     }
 }

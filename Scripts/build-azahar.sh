@@ -33,7 +33,9 @@ case "$mode" in
         output_name=azahar_states_libretro.dylib
         target=citra_libretro
         build_name=azahar_libretro.dylib
-        build_flags=(-DENABLE_LIBRETRO=ON)
+        # Compile the Studio manifest outside the pinned engine source and preserve the existing source cache.
+        build_flags=(-DENABLE_LIBRETRO=ON
+                     "-DCMAKE_PROJECT_citra_INCLUDE=$project_dir/Scripts/native-core-manifests/azahar.cmake")
         if [[ "$mode" == --vulkan ]]; then
             patches+=("$project_dir/Scripts/patches/azahar-libretro-vulkan.patch"
                       "$project_dir/Scripts/patches/azahar-texture-decode.patch")
@@ -44,7 +46,8 @@ case "$mode" in
                   "$project_dir/Scripts/patches/azahar-libretro-motion.patch"
                   "$project_dir/Scripts/patches/azahar-state-stream.patch"
                   "$project_dir/Scripts/patches/azahar-host-clock.patch"
-                  "$project_dir/Scripts/patches/azahar-compression-state-rebind.patch")
+                  "$project_dir/Scripts/patches/azahar-compression-state-rebind.patch"
+                  "$project_dir/Scripts/patches/azahar-software-anaglyph-atlas.patch")
         ;;
     --local-room)
         patches=("$project_dir/Scripts/patches/azahar-local-room.patch")
@@ -55,10 +58,13 @@ case "$mode" in
                      -DENABLE_WEB_SERVICE=OFF -DENABLE_OPENAL=OFF -DENABLE_CUBEB=OFF -DENABLE_LIBUSB=OFF)
         ;;
 esac
+patches+=("$project_dir/Scripts/patches/azahar-dynarmic-mig-build-tree.patch")
 
 version=2127.1.1
 archive_sha=ec69549178fe097c26f9a9146f57585ae0134e57f9f3d7ccb2309168d2d6659e
 archive_url="https://github.com/azahar-emu/azahar/releases/download/$version/azahar-unified-source-$version.tar.xz"
+# Keep CMake's build date tied to the pinned archive's GIT-COMMIT timestamp.
+export SOURCE_DATE_EPOCH=1797178677
 patch_sha="$(cat "${patches[@]}" | shasum -a 256 | cut -d ' ' -f 1)"
 cache_dir="$project_dir/.build/azahar-state-workers"
 work_dir="$cache_dir/$version-$patch_sha"
@@ -66,25 +72,32 @@ archive="$cache_dir/azahar-$version.tar.xz"
 source="$work_dir/source"
 binary_dir="$work_dir/build"
 output="$output_dir/$output_name"
-staging="$(mktemp -d "${TMPDIR:-/tmp}/handheld-azahar-build.XXXXXX")"
-trap 'rm -rf -- "$staging"' EXIT
-
 mkdir -p "$work_dir" "$output_dir"
-if [[ ! -f "$archive" ]]; then
-    curl --fail --location --retry 2 "$archive_url" --output "$staging/source.tar.xz"
-    printf '%s  %s\n' "$archive_sha" "$staging/source.tar.xz" | shasum -a 256 -c -
-    install -m 644 "$staging/source.tar.xz" "$archive"
-fi
-printf '%s  %s\n' "$archive_sha" "$archive" | shasum -a 256 -c -
+staging="$(mktemp -d "$output_dir/.handheld-azahar-build.XXXXXX")"
+archive_staging=""
+cleanup() {
+    rm -rf -- "$staging"
+    if [[ -n "$archive_staging" ]]; then
+        rm -rf -- "$archive_staging"
+    fi
+}
+trap cleanup EXIT
 
-if [[ ! -d "$source" ]]; then
-    mkdir "$staging/source"
-    tar -xf "$archive" -C "$staging/source" --strip-components 1
-    for patch_file in "${patches[@]}"; do
-        patch --directory "$staging/source" -p1 < "$patch_file"
-    done
-    mv "$staging/source" "$source"
+if [[ ! -f "$archive" ]]; then
+    archive_staging="$(mktemp -d "$cache_dir/.azahar-source-download.XXXXXX")"
+    curl --fail --location --retry 2 "$archive_url" --output "$archive_staging/source.tar.xz"
+    printf '%s  %s\n' "$archive_sha" "$archive_staging/source.tar.xz" | shasum -a 256 -c -
+    chmod 644 "$archive_staging/source.tar.xz"
+    mv "$archive_staging/source.tar.xz" "$archive"
 fi
+
+source_inputs=()
+for patch_file in "${patches[@]}"; do
+    source_inputs+=(--patch "$patch_file")
+done
+python3 "$project_dir/Scripts/patched-archive-source.py" prepare \
+    --archive "$archive" --archive-sha256 "$archive_sha" --strip-components 1 \
+    --source "$source" "${source_inputs[@]}"
 
 cmake -S "$source" -B "$binary_dir" \
     -DCMAKE_BUILD_TYPE=Release \
@@ -103,10 +116,9 @@ cmake --build "$binary_dir" --target "$target" --parallel "${AZAHAR_BUILD_JOBS:-
 
 install -m 755 "$binary_dir/bin/Release/$build_name" "$staging/$output_name"
 lipo -verify_arch "$arch" "$staging/$output_name"
-if [[ "$mode" != --local-room ]] &&
-    ! strings "$staging/$output_name" | grep -F '+host-clock1+rom-rebind1' >/dev/null; then
-    printf 'Missing Azahar ROM state rebind support.\n' >&2
-    exit 1
+if [[ "$mode" != --local-room ]]; then
+    python3 "$project_dir/Scripts/core-provenance.py" verify-native-manifests \
+        --core "${output_name%_libretro.dylib}" --library "$staging/$output_name"
 fi
 mv "$staging/$output_name" "$output"
 shasum -a 256 "$output"

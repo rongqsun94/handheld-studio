@@ -1,8 +1,15 @@
 import Foundation
+import RetroBridge
 import ROMCatalog
+import StudioCoreSupport
 
 enum EReaderCartridge {
-    static let coreName = "mgba_ereader_libretro.dylib"
+    static func soloCore(in paths: StudioPaths, enhanced: URL?) throws -> URL {
+        if let enhanced, EmulationThread.shared.sync({ rb_probe_ereader_core(enhanced.path) }) {
+            return enhanced
+        }
+        return try paths.core("mgba_ereader_libretro.dylib")
+    }
 
     static func isReader(_ game: Game) -> Bool {
         code(of: game).map { ["PEAJ", "PSAJ", "PSAE"].contains($0) } ?? false
@@ -33,7 +40,7 @@ enum EReaderCartridge {
     }
 }
 
-struct EReaderCard: Identifiable {
+struct EReaderCard: Identifiable, Sendable {
     let id = UUID()
     let name: String
     let bytes: Data

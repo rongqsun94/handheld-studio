@@ -1,6 +1,7 @@
 import CryptoKit
 import Darwin
 import Foundation
+import StudioCoreSupport
 
 /// A starting core state and the exact input submitted before each subsequent frame.
 struct InputReplay: Sendable {
@@ -23,9 +24,10 @@ struct InputReplay: Sendable {
             self.remainingInRun = runs.first?.length ?? 0
         }
 
+        var currentFrame: Frame? { remainingFrames > 0 ? runs[runIndex].frame : nil }
+
         mutating func next() -> Frame? {
-            guard remainingFrames > 0 else { return nil }
-            let frame = runs[runIndex].frame
+            guard let frame = currentFrame else { return nil }
             remainingFrames -= 1
             remainingInRun -= 1
             if remainingInRun == 0, remainingFrames > 0 {
@@ -36,21 +38,8 @@ struct InputReplay: Sendable {
         }
     }
 
-    enum Issue: LocalizedError, Equatable {
+    enum Issue: Error, Equatable {
         case malformed, unsupportedVersion, integrityFailure, invalidIdentity, invalidState, invalidMemory, empty, tooLarge
-
-        var errorDescription: String? {
-            switch self {
-            case .malformed: "输入回放文件格式无效。"
-            case .unsupportedVersion: "此输入回放文件使用了当前应用尚未支持的版本。"
-            case .integrityFailure: "输入回放文件的完整性校验失败。"
-            case .invalidIdentity: "输入回放文件的游戏或内核标识无效。"
-            case .invalidState: "起始即时存档无效或超出大小限制。"
-            case .invalidMemory: "起始卡带存档或时钟资料无效。"
-            case .empty: "还没有录到游戏输入。"
-            case .tooLarge: "输入回放文件超出了大小限制。"
-            }
-        }
     }
 
     static let pathExtension = "hhreplay"
@@ -281,5 +270,15 @@ struct InputReplay: Sendable {
             defer { offset += count }
             return Data(bytes[offset..<(offset + count)])
         }
+    }
+}
+
+extension InputReplay.Frame {
+    init(_ input: EmulationInput) {
+        self.init(buttons: input.buttons, touchX: input.touchX, touchY: input.touchY, touchDown: input.touchDown)
+    }
+
+    var emulationInput: EmulationInput {
+        EmulationInput(buttons: buttons, touchX: touchX, touchY: touchY, touchDown: touchDown)
     }
 }

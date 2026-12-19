@@ -110,7 +110,7 @@ iPad 版支持 GB、GBC、GBA 和 DS。可从「文件」导入，也可用同�
 
 支持 GBA 卡槽的第 4 代宝可梦可在满足游戏内条件后使用伙伴公园迁移。先从游戏库选择已有存档的 GBA 游戏。完成游戏内迁移并保存后，退出游戏再采用两张卡带的进度。采用时应用为两款游戏一起选择新进度，并弹出虚拟 GBA 卡带。迁移前后的两套进度可以成对来回切换。 [伙伴公园官方说明](https://www.pokemon.co.jp/ex/b2w2/system/system09.html) · [双卡迁移操作与复测](Tests/slot2-paired-adoption.md)
 
-DS 的高清设置按游戏保存，默认使用原始分辨率。2× 至 4× 通过 melonDS OpenGL 提高 3D 图形的内部渲染分辨率，并保留 2D 图层的像素边界。普通游戏内存档沿用原路径。随包的软件和 OpenGL 内核可以互读普通单人即时存档，输入回放使用录制时的倍率。联机和 Pokéwalker 会话照常使用原始分辨率。 [melonDS 显示设置](https://melonds.kuribo64.net/faq.php) · [分辨率、触控和读档复测](Tests/ds-opengl.md)
+DS 的高清设置按游戏保存，默认使用原始分辨率。Apple 芯片版的单人模式使用同一个 melonDS 内核。通常在 1× 启用 JIT，2× 至 4× 用 OpenGL 提高 3D 内部渲染分辨率，并保留 2D 图层的像素边界。高清模式和带可写存档的 GBA 卡槽使用解释器。即时存档可以在软件和 OpenGL 渲染间恢复，输入回放依照录制时的倍率和设置。联机和 Pokéwalker 会话继续使用原始分辨率。 [melonDS 显示设置](https://melonds.kuribo64.net/faq.php) · [分辨率、触控和读档复测](Tests/ds-opengl.md)
 
 迁移 DS 进度时，从源模拟器选择对应游戏的游戏内存档。Handheld Studio 根据文件内容识别支持的格式，导出时使用原始 `.sav`。遇到其他 NO$GBA 压缩方式，可在源模拟器中另存为 Raw。 [格式说明和本机复测](Tests/ds-save-import.md)
 
@@ -174,27 +174,30 @@ Apple 芯片和 macOS 27.2 或更新版本默认使用随附的 Eden。默认、
 
 ## 设计
 
-- **游戏库**用 SwiftUI 实现，负责导入、查找、选择平台及管理每款游戏的路径。
-- **应用内播放**用小型 C 桥接层承接 libretro 画面、音频、手柄、内存和状态回调。显示接收原始像素，声音交给 AVAudioEngine。DS 和 3DS 下屏触控按原始画布坐标换算。
-- **存档**定期和退出时写入普通存档，并使用原子替换。即时存档和回溯基于内核状态。回溯对较大的快照压缩，并限制内存用量。
+- **游戏库**用 SwiftUI 实现。游戏记录、平台和磁盘路径各有独立类型，`StudioCoordinator` 管理游戏启动、弹窗操作和存档迁移的执行顺序。
+- **应用内播放**由 `RetroBridge` 管理核心的加载、运行和卸载。`RetroLaunch` 校验各平台启动参数，画面、音频、输入、联机与外设回调由各自的模块处理。Mac 和 iPad 共用 `RetroBridge.h` 的调用接口。声音交给 AVAudioEngine，DS 和 3DS 下屏触控按原始画布坐标换算。
+- **画面呈现**在支持的设备上把帧缓冲直接交给 Metal。使用 CoreGraphics 时，Mac 和 iPad 共用后台画面准备和双屏裁切逻辑。iPad 每次准备一帧，等待期间只保留最新一帧，暂停读档和旋转时也使用已准备的画面。
+- **存档**在游玩中定期写入卡带进度，退出时也会保存，写入使用原子替换。Mac 和 iPad 共用卡带存档的读取校验和四秒计时规则。系统时间变更不会延后自动存档。Mac 即时存档控制器把读写绑定到具体核心会话，播放器负责画面和音频更新。即时存档和回溯基于内核状态。回溯对较大的快照压缩，并限制内存用量。
 - **输入回放**将起始内核状态、卡带存档、连续相同输入和最后一帧的哈希写入一个可校验的文件。
 - **外部播放**把较新的独立模拟器作为明确的启动路径。游戏库与各模拟器的系统配置保持独立。
+- **iPad 单人运行时**在同一串行队列加载核心、运行模拟帧、保存和关闭会话。界面将输入状态交给模拟队列，并接收最近一张由队列持有的画面。即时存档可记录无损画面，已有存档继续兼容。
+- **Mac 应用内播放**在专用线程上加载、运行、存档并关闭核心，保持 melonDS JIT 的线程状态。普通单人启动在后台检查游戏文件并准备核心、首帧和存档预览。切换时先完成上一局的存档和关闭。游玩期间界面提交最新输入并接收最近画面，卡带自动存档、即时存读档、输入录制和回放切换在后台执行。支持的内置 3DS Vulkan 2× 和 3× 会话默认通过 Metal 共享纹理呈现。单人原速录制、DS 麦克风和 3DS 相机都由核心线程处理逐帧数据。
 
 ## 构建与测试
+
+[快速和完整回归流程](Tests/continuous-integration.md) · [性能采样与结果复现](Tests/performance.md)
 
 ```sh
 ./Scripts/fetch-cores.sh
 ./Scripts/fetch-ryubing.sh
 ./Scripts/fetch-azahar-compatibility.sh
 python3 Scripts/fetch-fixtures.py
-./Scripts/build-melonds.sh
-./Scripts/build-melonds-infrared.sh
+./Scripts/build-melonds.sh --unified
 ./Scripts/build-pocketwalker.sh
-./Scripts/build-azahar.sh
+./Scripts/build-azahar.sh --vulkan
 ./Scripts/build-azahar.sh --local-room
 ./Scripts/build-azahar-uds.sh
 ./Scripts/build-mgba-splitscreen.sh
-./Scripts/build-mgba-ereader.sh
 ./Scripts/build-mgba-cheats.sh
 ./Scripts/build-sameboy.sh
 swift test --no-parallel
@@ -241,7 +244,7 @@ DS 的批量启动检查可加 `--ds-system "/你的 DS 系统资料目录"`。�
 
 打包版 0.7.0 已读回 0.6.0 的 GBA 即时存档，并在同一个游戏库里完成作弊码编辑、应用和带声录像。修补版 mGBA 可在关闭 Game Genie 或适用的 GBA GameShark 代码后恢复被修改的 ROM 字节。 [作弊码界面](dist/Verification/Handheld-Cheat-Editor.png) · [录像界面](dist/Verification/Handheld-Recording.png) · [mGBA 源码补丁](Scripts/patches/mgba-cheat-reset.patch)
 
-双卡测试使用原创 DS 诊断 ROM 和公开 GBA 赛车样本。测试读取了已插入卡带的编号和 SRAM，并验证了退出时的完整写回。专用 melonDS DS 构建把已读的 SRAM 同步到写回缓存，补丁在 [Scripts/patches](Scripts/patches)。Switch 的图形启动回归测试为 `swift Tests/verify-switch-launch.swift --run`，会在桌面打开测试窗口并使用独立配置。
+双卡测试使用原创 DS 诊断 ROM 和公开 GBA 赛车样本。测试读取已插入卡带的编号和 SRAM，并验证退出时的完整写回。统一的 melonDS DS 核心也提供卡带红外和下载游玩。Switch 的图形启动回归测试为 `swift Tests/verify-switch-launch.swift --run`，会在桌面打开测试窗口并使用独立配置。 [核心补丁清单](Scripts/patches/manifest.json)
 
 `swift Tests/verify-ryubing-launch.swift --run` 验证游戏库按作品保存内核选择后，能从打包版启动 Ryubing 的公开 2048。3DS 联机可在侧栏的 Azahar 设置里选择 `dist/Engines/Azahar UDS.app`。这个独立构建修复了读取无线应用数据的长度错误，使用软件渲染。 [Ryubing 实测](dist/Verification/Ryubing-input.png) · [3DS 修复复现](Tests/azahar-uds-fix.md)
 

@@ -6,22 +6,8 @@ import Darwin
 import Foundation
 
 /// Receives the raw presentation canvas and stereo PCM at the emulator's normal frame rate.
-final class GameplayRecorder {
-    private enum RecordingError: LocalizedError {
-        case invalidFormat, cannotStart, emptyRecording, writeFailed, encoderBusy, alreadyFinished
-
-        var errorDescription: String? {
-            switch self {
-            case .invalidFormat: "此游戏的画面或音频格式无法录制。"
-            case .cannotStart: "无法启动 MP4 录制。"
-            case .emptyRecording: "没有可保存的游戏画面。"
-            case .writeFailed: "无法编码游戏录像。"
-            case .encoderBusy: "视频编码器无法跟上游戏速度。"
-            case .alreadyFinished: "此录像已结束。"
-            }
-        }
-    }
-
+/// Initialization completes before handoff. The writer queue and submission lock own subsequent mutation.
+final class GameplayRecorder: @unchecked Sendable {
     private let destination: URL
     private let stagingFolder: URL
     private let staging: URL
@@ -51,11 +37,13 @@ final class GameplayRecorder {
     private var audioFrames: Int64 = 0
 
     init(destination: URL, width: Int, height: Int, framesPerSecond: Double, sampleRate: Double) throws {
-        guard destination.isFileURL, !destination.hasDirectoryPath,
-              (1...4096).contains(width), (1...4096).contains(height),
+        guard destination.isFileURL, !destination.hasDirectoryPath else {
+            throw GameplayCaptureIssue.invalidDestination(.mp4, destination)
+        }
+        guard (1...4096).contains(width), (1...4096).contains(height),
               (1...240).contains(framesPerSecond),
               sampleRate == 0 || (8_000...192_000).contains(sampleRate) else {
-            throw RecordingError.invalidFormat
+            throw GameplayCaptureIssue.invalidFormat(.mp4)
         }
 
         self.destination = destination
@@ -81,10 +69,15 @@ final class GameplayRecorder {
         }
 
         // Keep AVFoundation's own scratch files with the staged movie so they can be removed together.
-        try FileManager.default.createDirectory(at: stagingFolder, withIntermediateDirectories: false,
-                                                attributes: [.posixPermissions: 0o700])
+        do {
+            try FileManager.default.createDirectory(at: stagingFolder, withIntermediateDirectories: false,
+                                                    attributes: [.posixPermissions: 0o700])
+        } catch {
+            throw GameplayCaptureIssue.stagingFailed(.mp4, destination: destination, cause: error)
+        }
         createdStage = true
-        writer = try AVAssetWriter(outputURL: staging, fileType: .mp4)
+        do { writer = try AVAssetWriter(outputURL: staging, fileType: .mp4) }
+        catch { throw GameplayCaptureIssue.startupFailed(.mp4, cause: error) }
         writer.shouldOptimizeForNetworkUse = true
         videoInput = AVAssetWriterInput(mediaType: .video, outputSettings: [
             AVVideoCodecKey: AVVideoCodecType.h264,
@@ -92,7 +85,7 @@ final class GameplayRecorder {
             AVVideoHeightKey: evenHeight
         ])
         videoInput.expectsMediaDataInRealTime = true
-        guard writer.canAdd(videoInput) else { throw RecordingError.cannotStart }
+        guard writer.canAdd(videoInput) else { throw GameplayCaptureIssue.startupFailed(.mp4, cause: writer.error) }
         writer.add(videoInput)
         pixels = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: videoInput, sourcePixelBufferAttributes: [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
@@ -115,7 +108,9 @@ final class GameplayRecorder {
                 layoutSize: 0, layout: nil, magicCookieSize: 0, magicCookie: nil,
                 extensions: nil, formatDescriptionOut: &format
             )
-            guard result == noErr, let format else { throw RecordingError.invalidFormat }
+            guard result == noErr, let format else {
+                throw GameplayCaptureIssue.startupFailed(.mp4, cause: Self.statusError(result))
+            }
             let input = AVAssetWriterInput(mediaType: .audio, outputSettings: [
                 AVFormatIDKey: kAudioFormatMPEG4AAC,
                 AVSampleRateKey: 48_000,
@@ -123,7 +118,7 @@ final class GameplayRecorder {
                 AVEncoderBitRateKey: 128_000
             ], sourceFormatHint: format)
             input.expectsMediaDataInRealTime = true
-            guard writer.canAdd(input) else { throw RecordingError.cannotStart }
+            guard writer.canAdd(input) else { throw GameplayCaptureIssue.startupFailed(.mp4, cause: writer.error) }
             writer.add(input)
             audioInput = input
             audioFormat = format
@@ -132,7 +127,7 @@ final class GameplayRecorder {
             audioFormat = nil
         }
 
-        guard writer.startWriting() else { throw writer.error ?? RecordingError.cannotStart }
+        guard writer.startWriting() else { throw GameplayCaptureIssue.startupFailed(.mp4, cause: writer.error) }
         writer.startSession(atSourceTime: .zero)
         started = true
         ownsStagingOutput = true
@@ -177,7 +172,7 @@ final class GameplayRecorder {
     func finish(_ completion: @escaping (Result<URL, Error>) -> Void) {
         lock.withLock {
             guard !finishing else {
-                DispatchQueue.main.async { completion(.failure(RecordingError.alreadyFinished)) }
+                DispatchQueue.main.async { completion(.failure(GameplayCaptureIssue.alreadyFinished(.mp4))) }
                 return
             }
             finishing = true
@@ -185,8 +180,8 @@ final class GameplayRecorder {
             queue.async { [self] in
                 do {
                     if let failure { throw failure }
-                    if overloaded { throw RecordingError.encoderBusy }
-                    guard videoFrames > 0 else { throw RecordingError.emptyRecording }
+                    if overloaded { throw GameplayCaptureIssue.encoderBusy(.mp4) }
+                    guard videoFrames > 0 else { throw GameplayCaptureIssue.emptyRecording(.mp4) }
                     let end = videoTime(videoFrames)
                     if let audioInput {
                         let target = CMTimeConvertScale(end, timescale: audioRate, method: .roundTowardZero).value
@@ -225,7 +220,7 @@ final class GameplayRecorder {
         }
         try waitUntilReady(videoInput)
         guard pixels.append(pixel, withPresentationTime: timestamp) else {
-            throw writer.error ?? RecordingError.writeFailed
+            throw GameplayCaptureIssue.encodingFailed(.mp4, cause: writer.error)
         }
         videoFrames += 1
     }
@@ -235,12 +230,15 @@ final class GameplayRecorder {
     }
 
     private func pixelBuffer(for image: CGImage) throws -> CVPixelBuffer {
-        guard let pool = pixels.pixelBufferPool else { throw RecordingError.writeFailed }
+        guard let pool = pixels.pixelBufferPool else { throw GameplayCaptureIssue.encodingFailed(.mp4, cause: nil) }
         var buffer: CVPixelBuffer?
         let status = CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pool, &buffer)
-        guard status == kCVReturnSuccess, let buffer,
-              CVPixelBufferLockBaseAddress(buffer, []) == kCVReturnSuccess else {
-            throw RecordingError.writeFailed
+        guard status == kCVReturnSuccess, let buffer else {
+            throw GameplayCaptureIssue.encodingFailed(.mp4, cause: Self.statusError(status))
+        }
+        let lockStatus = CVPixelBufferLockBaseAddress(buffer, [])
+        guard lockStatus == kCVReturnSuccess else {
+            throw GameplayCaptureIssue.encodingFailed(.mp4, cause: Self.statusError(lockStatus))
         }
         defer { CVPixelBufferUnlockBaseAddress(buffer, []) }
         let info = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
@@ -248,7 +246,7 @@ final class GameplayRecorder {
               let context = CGContext(data: address, width: Int(canvas.width), height: Int(canvas.height),
                                       bitsPerComponent: 8, bytesPerRow: CVPixelBufferGetBytesPerRow(buffer),
                                       space: colors, bitmapInfo: info) else {
-            throw RecordingError.writeFailed
+            throw GameplayCaptureIssue.encodingFailed(.mp4, cause: nil)
         }
         context.setFillColor(red: 0, green: 0, blue: 0, alpha: 1)
         context.fill(canvas)
@@ -270,12 +268,14 @@ final class GameplayRecorder {
             blockAllocator: kCFAllocatorDefault, customBlockSource: nil, offsetToData: 0,
             dataLength: data.count, flags: 0, blockBufferOut: &buffer
         )
-        guard allocation == noErr, let buffer else { throw RecordingError.writeFailed }
+        guard allocation == noErr, let buffer else {
+            throw GameplayCaptureIssue.encodingFailed(.mp4, cause: Self.statusError(allocation))
+        }
         let copied = data.withUnsafeBytes { bytes in
             CMBlockBufferReplaceDataBytes(with: bytes.baseAddress!, blockBuffer: buffer,
                                           offsetIntoDestination: 0, dataLength: data.count)
         }
-        guard copied == noErr else { throw RecordingError.writeFailed }
+        guard copied == noErr else { throw GameplayCaptureIssue.encodingFailed(.mp4, cause: Self.statusError(copied)) }
         let frames = data.count / 4
         var timing = CMSampleTimingInfo(duration: CMTime(value: 1, timescale: audioRate),
                                         presentationTimeStamp: CMTime(value: audioFrames, timescale: audioRate),
@@ -287,30 +287,37 @@ final class GameplayRecorder {
             sampleCount: frames, sampleTimingEntryCount: 1, sampleTimingArray: &timing,
             sampleSizeEntryCount: 1, sampleSizeArray: &sampleSize, sampleBufferOut: &sample
         )
-        guard created == noErr, let sample else { throw RecordingError.writeFailed }
+        guard created == noErr, let sample else {
+            throw GameplayCaptureIssue.encodingFailed(.mp4, cause: Self.statusError(created))
+        }
         try waitUntilReady(input)
-        guard input.append(sample) else { throw writer.error ?? RecordingError.writeFailed }
+        guard input.append(sample) else { throw GameplayCaptureIssue.encodingFailed(.mp4, cause: writer.error) }
         audioFrames += Int64(frames)
     }
 
     private func waitUntilReady(_ input: AVAssetWriterInput) throws {
         let deadline = ProcessInfo.processInfo.systemUptime + 0.5
         while !input.isReadyForMoreMediaData {
-            guard writer.status == .writing else { throw writer.error ?? RecordingError.writeFailed }
-            guard ProcessInfo.processInfo.systemUptime < deadline else { throw RecordingError.encoderBusy }
+            guard writer.status == .writing else { throw GameplayCaptureIssue.encodingFailed(.mp4, cause: writer.error) }
+            guard ProcessInfo.processInfo.systemUptime < deadline else { throw GameplayCaptureIssue.encoderBusy(.mp4) }
             Thread.sleep(forTimeInterval: 0.002)
         }
     }
 
     private func complete(_ completion: @escaping (Result<URL, Error>) -> Void) {
         let result: Result<URL, Error> = Result {
-            guard writer.status == .completed else { throw writer.error ?? RecordingError.writeFailed }
+            guard writer.status == .completed else { throw GameplayCaptureIssue.finalizationFailed(.mp4, cause: writer.error) }
             guard Darwin.rename(staging.path, destination.path) == 0 else {
-                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                let cause = POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+                throw GameplayCaptureIssue.publicationFailed(.mp4, destination: destination, cause: cause)
             }
             return destination
         }
         try? FileManager.default.removeItem(at: stagingFolder)
         DispatchQueue.main.async { completion(result) }
+    }
+
+    private static func statusError(_ status: OSStatus) -> (any Error)? {
+        status == noErr ? nil : NSError(domain: NSOSStatusErrorDomain, code: Int(status))
     }
 }

@@ -62,7 +62,7 @@ struct ThreeDSTexturePackTests {
             #"{"options": {"skip_mipmap": false, "flip_png_files": true, "use_new_hash": true}, "textures":{"10000000000000000": "checker.png"}}"#
         ] {
             try Data(json.utf8).write(to: source.appending(path: "pack.json"))
-            #expect(throws: StudioError.self) { try fixture.pack.install(from: source) }
+            #expect(throws: ThreeDSTexturePack.Issue.invalidConfig) { try fixture.pack.install(from: source) }
             #expect(try Data(contentsOf: installedConfig) == configuration)
             try Data(json.utf8).write(to: installedConfig)
             #expect(!fixture.pack.isUsable())
@@ -80,9 +80,11 @@ struct ThreeDSTexturePackTests {
         let bad = try fixture.folder("Bad")
         let activeImage = fixture.destination.appending(path: fixture.legacyFilename)
         let inputImage = bad.appending(path: fixture.legacyFilename)
+        let issue: any Error = ThreeDSTexturePack.Issue.invalidImage(fixture.legacyFilename)
+        #expect(RuntimeAlerts.message(for: issue).contains(fixture.legacyFilename))
         for contents in [Data("not a real PNG".utf8), Data(fixture.png.dropLast(12))] {
             try contents.write(to: inputImage)
-            #expect(throws: StudioError.self) { try fixture.pack.install(from: bad) }
+            #expect(throws: ThreeDSTexturePack.Issue.invalidImage(fixture.legacyFilename)) { try fixture.pack.install(from: bad) }
             #expect(try Data(contentsOf: activeImage) == fixture.png)
             #expect(fixture.pack.isUsable())
         }
@@ -102,13 +104,13 @@ struct ThreeDSTexturePackTests {
         let link = source.appending(path: fixture.legacyFilename)
 
         try fixture.manager.createSymbolicLink(at: link, withDestinationURL: image)
-        #expect(throws: StudioError.self) { try fixture.pack.install(from: source) }
+        #expect(throws: ThreeDSTexturePack.Issue.unsafePath) { try fixture.pack.install(from: source) }
         try fixture.manager.removeItem(at: link)
         try fixture.png.write(to: link)
         try fixture.manager.createDirectory(at: fixture.destination.deletingLastPathComponent(), withIntermediateDirectories: true)
         try fixture.manager.createSymbolicLink(at: fixture.destination, withDestinationURL: outside)
-        #expect(throws: StudioError.self) { try fixture.pack.install(from: source) }
-        #expect(throws: StudioError.self) { try fixture.pack.remove() }
+        #expect(throws: ThreeDSTexturePack.Issue.unsafePath) { try fixture.pack.install(from: source) }
+        #expect(throws: ThreeDSTexturePack.Issue.unsafePath) { try fixture.pack.remove() }
         #expect(fixture.pack.installedDirectory == nil)
         #expect(!fixture.pack.isUsable())
         #expect(try Data(contentsOf: image) == fixture.png)

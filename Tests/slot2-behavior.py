@@ -293,8 +293,8 @@ def bridge_at(work, *, opengl=False):
     source = ROOT / "Sources" / "RetroBridge"
     opengl_args = ["-DHANDHELD_NATIVE_OPENGL", source / "RetroGL.c", "-framework", "OpenGL"] if opengl else []
     subprocess.run(
-        ["xcrun", "clang", "-std=c11", "-dynamiclib", "-O2", "-Wall", "-Wextra", "-Werror",
-         "-I", source / "include", source / "RetroBridge.c", *opengl_args, "-o", lib],
+        [ROOT / "Scripts/clang-retro-bridge.sh", "-std=c11", "-dynamiclib", "-O2", "-Wall", "-Wextra", "-Werror",
+         *opengl_args, "-o", lib],
         check=True,
     )
     bridge = C.CDLL(str(lib))
@@ -356,6 +356,50 @@ def run(bridge, core, nds, work, save=None, *, scale=None):
         return result[:3]
     finally:
         bridge.rb_destroy(session)
+
+
+def verify_manifest_precedence(bridge, core, work, original):
+    # The patched melonDS variants share this install name. Keep the real core intact.
+    dependency = work / "melondsds_libretro.dylib"
+    dependency.symlink_to(core)
+    headers = ROOT / "Sources/RetroBridge"
+    all_required = ("STUDIO_CORE_CAP_DS_OPENGL|STUDIO_CORE_CAP_DS_OPENGL_STATE|"
+                    "STUDIO_CORE_CAP_DS_SLOT2_SRAM|STUDIO_CORE_CAP_DS_SLOT2_FLASH")
+    incomplete = "STUDIO_CORE_CAP_DS_OPENGL|STUDIO_CORE_CAP_DS_SLOT2_SRAM"
+    schema = "STUDIO_CORE_MANIFEST_SCHEMA_VERSION"
+    markers = "test-core +slot2-sram1+opengl1+restore1"
+
+    def shim(name, version, capabilities, manifest_schema=schema):
+        output = work / f"{name}.dylib"
+        subprocess.run(
+            ["xcrun", "clang", "-std=c11", "-dynamiclib", "-Wall", "-Wextra", "-Werror",
+             "-I", headers / "include", "-I", headers / "vendor", ROOT / "Tests/ds-capability-fixture.c",
+             f'-DTEST_LIBRARY_VERSION="{version}"', f"-DTEST_MANIFEST_CAPABILITIES={capabilities}",
+             f"-DTEST_MANIFEST_SCHEMA={manifest_schema}",
+             "-Xlinker", "-reexport_library", "-Xlinker", dependency, "-rpath", "@loader_path", "-o", output],
+            check=True,
+        )
+        return output
+
+    save = work / "manifest-probe.sav"
+    save.write_bytes(original)
+    nds = make_nds(work)
+    declared = shim("declared", "test-core", all_required)
+    # Isolate each gate from rendering and save writes by deliberately omitting the next input it opens.
+    for rom, attachment, scale in ((nds, work / "missing.sav", None), (work / "missing.nds", save, 3)):
+        session, error = start(bridge, declared, rom, work, attachment, scale=scale)
+        if session:
+            bridge.rb_destroy(session)
+        assert not session and "Could not open the game file" in error, (scale, error)
+
+    for rejected in (shim("incomplete", markers, incomplete), shim("malformed", markers, all_required, f"{schema}+1")):
+        for scale, reason in ((None, "does not safely preserve"), (3, "不支持 OpenGL 高清渲染")):
+            session, error = start(bridge, rejected, nds, work, save, scale=scale)
+            if session:
+                bridge.rb_destroy(session)
+            assert not session and reason in error, (rejected.name, scale, error)
+            assert save.read_bytes() == original
+    print("PASS declared DS capabilities override version markers for OpenGL and writable Slot-2")
 
 
 def verify_flash(bridge, core, work, code, *, scale=None):
@@ -438,6 +482,12 @@ def verify_flash_commands(bridge, core, work, code, *, scale=None, legacy=False)
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
+    unified = CORES / "melondsds_unified_libretro.dylib"
+    default_writable = unified if unified.is_file() else CORES / "melondsds_opengl_libretro.dylib"
+    parser.add_argument("--software-core", type=Path, metavar="CORE",
+                        default=default_writable, help="writable Slot-2 core to verify at 1x")
+    parser.add_argument("--stock", type=Path, metavar="CORE", default=CORES / "melondsds_libretro.dylib",
+                        help="unpatched reference core for the read-only and rejection checks")
     parser.add_argument("--opengl", type=Path, metavar="CORE", help="also verify 3x OpenGL Slot-2 writeback")
     parser.add_argument("--legacy-flash-check", type=Path, metavar="CORE",
                         help="reproduce the old unaligned sector erase without issuing an invalid bank command")
@@ -448,8 +498,8 @@ def main():
         work = Path(temporary)
         for folder in ("system", "saves"):
             (work / folder).mkdir()
-        core = CORES / "melondsds_libretro.dylib"
-        patched = CORES / "melondsds_slot2_libretro.dylib"
+        core = args.stock.resolve()
+        patched = args.software_core.resolve()
         nds = make_nds(work)
         bridge = bridge_at(work, opengl=args.opengl is not None)
         gba = GBA.read_bytes()
@@ -471,7 +521,7 @@ def main():
         print("PASS unpatched melonDS refuses writable attachments and preserves the save")
 
         if not patched.is_file():
-            raise SystemExit("Build the writable core with ./Scripts/build-melonds.sh and rerun.")
+            raise SystemExit("Build the shared writable core with ./Scripts/build-melonds.sh --unified and rerun.")
 
         assert run(bridge, patched, nds, work, save) == (code, original[0], original[2])
         assert save.read_bytes() == original, "A no-change session modified the working SRAM"
@@ -498,6 +548,7 @@ def main():
         if args.opengl is not None:
             verify_flash(bridge, args.opengl.resolve(), work, code, scale=3)
             verify_flash_commands(bridge, args.opengl.resolve(), work, code, scale=3)
+            verify_manifest_precedence(bridge, args.opengl.resolve(), work, original)
         assert GBA.read_bytes() == gba, "The original GBA ROM changed"
 
 

@@ -1,18 +1,8 @@
 import Foundation
 
 public enum AzaharSDCard {
-    public enum Issue: LocalizedError, Equatable {
+    public enum Issue: Error, Equatable, Sendable {
         case unreadableSettings, customLocation, invalidCard, sharedWirelessStorage, virtualSDDisabled
-
-        public var errorDescription: String? {
-            switch self {
-            case .unreadableSettings: "无法读取 Azahar 的存储设置。请从模拟器确认 SDMC 路径。"
-            case .customLocation: "请从 Azahar 的存储设置确认路径，然后选择「自选 SD 卡目录」。"
-            case .invalidCard: "请选择 Azahar 的 SDMC 目录，其中包含 Nintendo 3DS 文件夹。"
-            case .sharedWirelessStorage: "Azahar 的联机存储指向玩家目录以外。请为该玩家选择联机目录内的 SD 卡和 NAND。"
-            case .virtualSDDisabled: "所选 Azahar 配置已关闭虚拟 SD 卡。请先在 Azahar 启用虚拟 SD 卡。"
-            }
-        }
     }
 
     public static func compatibility(profile: URL, allowCustomStorage: Bool = true) throws -> URL {

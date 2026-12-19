@@ -14,24 +14,13 @@ enum CartridgePatch {
         }
     }
 
-    enum Failure: LocalizedError, Equatable {
+    enum Failure: Error, Equatable, Sendable {
         case incorrectFormat
         case malformed
         case invalidPatchChecksum
         case incorrectSource
         case invalidTargetChecksum
         case outputTooLarge
-
-        var errorDescription: String? {
-            switch self {
-            case .incorrectFormat: "补丁内容与文件扩展名不符。"
-            case .malformed: "补丁内容不完整或包含无效的读写位置。"
-            case .invalidPatchChecksum: "补丁文件的校验值不符。"
-            case .incorrectSource: "当前游戏文件与补丁要求的原始版本不符。"
-            case .invalidTargetChecksum: "应用补丁后的校验值不符。"
-            case .outputTooLarge: "应用补丁后的游戏文件超过此平台支持的大小。"
-            }
-        }
     }
 
     static func apply(_ patch: Data, format: Format, to source: Data, maximumOutputSize: Int) throws -> Data {

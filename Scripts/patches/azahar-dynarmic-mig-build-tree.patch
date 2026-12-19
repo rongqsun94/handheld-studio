@@ -1,0 +1,50 @@
+diff --git a/externals/dynarmic/src/dynarmic/CMakeLists.txt b/externals/dynarmic/src/dynarmic/CMakeLists.txt
+--- a/externals/dynarmic/src/dynarmic/CMakeLists.txt
++++ b/externals/dynarmic/src/dynarmic/CMakeLists.txt
+@@ -454,32 +454,34 @@
+         target_sources(dynarmic PRIVATE backend/exception_handler_generic.cpp)
+     else()
+         message(STATUS "mach/mach_exc.defs location: ${MACH_EXC_DEFS_DIR}")
++        set(MACH_EXC_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
++        file(MAKE_DIRECTORY
++            "${MACH_EXC_GENERATED_DIR}/dynarmic/backend/x64/mig"
++            "${MACH_EXC_GENERATED_DIR}/dynarmic/backend/arm64/mig"
++        )
+         execute_process(
+-            COMMAND
+-                mkdir -p "${CMAKE_CURRENT_SOURCE_DIR}/backend/x64/mig"
+             COMMAND
+                 mig
+                 -arch x86_64
+-                -user "${CMAKE_CURRENT_SOURCE_DIR}/backend/x64/mig/mach_exc_user.c"
+-                -header "${CMAKE_CURRENT_SOURCE_DIR}/backend/x64/mig/mach_exc_user.h"
+-                -server "${CMAKE_CURRENT_SOURCE_DIR}/backend/x64/mig/mach_exc_server.c"
+-                -sheader "${CMAKE_CURRENT_SOURCE_DIR}/backend/x64/mig/mach_exc_server.h"
++                -user "${MACH_EXC_GENERATED_DIR}/dynarmic/backend/x64/mig/mach_exc_user.c"
++                -header "${MACH_EXC_GENERATED_DIR}/dynarmic/backend/x64/mig/mach_exc_user.h"
++                -server "${MACH_EXC_GENERATED_DIR}/dynarmic/backend/x64/mig/mach_exc_server.c"
++                -sheader "${MACH_EXC_GENERATED_DIR}/dynarmic/backend/x64/mig/mach_exc_server.h"
+                 "${MACH_EXC_DEFS_DIR}/mach/mach_exc.defs"
+             COMMAND_ERROR_IS_FATAL ANY
+         )
+         execute_process(
+-            COMMAND
+-                mkdir -p "${CMAKE_CURRENT_SOURCE_DIR}/backend/arm64/mig"
+             COMMAND
+                 mig
+                 -arch arm64
+-                -user "${CMAKE_CURRENT_SOURCE_DIR}/backend/arm64/mig/mach_exc_user.c"
+-                -header "${CMAKE_CURRENT_SOURCE_DIR}/backend/arm64/mig/mach_exc_user.h"
+-                -server "${CMAKE_CURRENT_SOURCE_DIR}/backend/arm64/mig/mach_exc_server.c"
+-                -sheader "${CMAKE_CURRENT_SOURCE_DIR}/backend/arm64/mig/mach_exc_server.h"
++                -user "${MACH_EXC_GENERATED_DIR}/dynarmic/backend/arm64/mig/mach_exc_user.c"
++                -header "${MACH_EXC_GENERATED_DIR}/dynarmic/backend/arm64/mig/mach_exc_user.h"
++                -server "${MACH_EXC_GENERATED_DIR}/dynarmic/backend/arm64/mig/mach_exc_server.c"
++                -sheader "${MACH_EXC_GENERATED_DIR}/dynarmic/backend/arm64/mig/mach_exc_server.h"
+                 "${MACH_EXC_DEFS_DIR}/mach/mach_exc.defs"
+             COMMAND_ERROR_IS_FATAL ANY
+         )
++        target_include_directories(dynarmic BEFORE PRIVATE "${MACH_EXC_GENERATED_DIR}")
+         target_sources(dynarmic PRIVATE
+             backend/exception_handler_macos.cpp
+             backend/exception_handler_macos_mig.c

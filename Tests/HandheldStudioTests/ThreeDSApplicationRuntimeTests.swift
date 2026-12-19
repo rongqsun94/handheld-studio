@@ -1,4 +1,5 @@
 import Foundation
+import ImageIO
 import ModernPlatforms
 import ROMCatalog
 import Testing
@@ -52,13 +53,27 @@ extension RuntimeTests {
 
         let runtime = Runtime(paths: paths)
         runtime.muted = true
-        defer { try? runtime.close() }
+        defer { runtime.terminate() }
         let expectedResolution: AzaharVulkanResolution = paths.threeDSVulkanRenderer() == nil ? .native : .double
-        try runtime.open(installed)
+        let expectedPresentation: InstalledPresentation
+        if expectedResolution == .native || ProcessInfo.processInfo.environment["HANDHELD_METAL_DISPLAY"] == "0" {
+            expectedPresentation = .raster
+        } else if verifiesSharedMetal && MetalGameDisplay.isAvailable {
+            expectedPresentation = .metal
+        } else {
+            expectedPresentation = .automatic
+        }
+        try await runtime.openInBackground(installed)
         #expect(runtime.threeDSResolution == expectedResolution)
-        try await waitForInstalledApplication(runtime, scale: expectedResolution.rawValue)
-        try runtime.saveSnapshot(1)
-        try runtime.close()
+        let scale = expectedResolution.rawValue
+        try await waitForInstalledApplication(runtime, scale: scale, presentation: expectedPresentation)
+        let screenshot = directory.appending(path: "installed-minesweeper.png")
+        try await runtime.screenshot(to: screenshot, sessionID: #require(runtime.snapshotSessionIdentity))
+        let imageSource = try #require(CGImageSourceCreateWithURL(screenshot as CFURL, nil))
+        let image = try #require(CGImageSourceCreateImageAtIndex(imageSource, 0, nil))
+        #expect(image.width == 400 * scale && image.height == 480 * scale)
+        try await runtime.saveSnapshot(1)
+        try await runtime.closeInBackground()
 
         try files.moveItem(at: source, to: directory.appending(path: "moved.\(source.pathExtension)"))
         if inZIP {
@@ -71,10 +86,16 @@ extension RuntimeTests {
         let restored = reopenedWireless.game
         #expect(reopenedWireless.program == program)
         #expect(restored.threeDSInstalledApplication == record)
-        try runtime.open(restored)
-        try await waitForInstalledApplication(runtime, scale: expectedResolution.rawValue)
-        try runtime.loadSnapshot(1)
-        try runtime.close()
+        try await runtime.openInBackground(restored)
+        try await waitForInstalledApplication(runtime, scale: scale, presentation: expectedPresentation)
+        try await runtime.loadSnapshot(1)
+        let restoredAt = runtime.completedCoreFrames
+        try await waitForMacCoreTestCondition("Installed Minesweeper did not resume after restoring its snapshot",
+                                              timeout: .seconds(5)) {
+            runtime.completedCoreFrames >= restoredAt + 2
+        }
+        try await waitForInstalledApplication(runtime, scale: scale, presentation: expectedPresentation)
+        try await runtime.closeInBackground()
 
         let modification = try FileHandle(forUpdating: program)
         try modification.seek(toOffset: 0x3000)
@@ -82,17 +103,31 @@ extension RuntimeTests {
         try modification.seek(toOffset: 0x3000)
         try modification.write(contentsOf: Data([first ^ 1]))
         try modification.close()
-        #expect(throws: StudioError.self) { try runtime.open(restored) }
-        await #expect(throws: StudioError.self) { try await reopened.prepareThreeDSWirelessProgram(restored) }
+        await #expect(throws: MacLaunchError.installedThreeDSProgramMismatch) {
+            try await runtime.openInBackground(restored)
+        }
+        await #expect(throws: MacLaunchError.installedThreeDSProgramMismatch) {
+            try await reopened.prepareThreeDSWirelessProgram(restored)
+        }
+    }
+
+    private enum InstalledPresentation: Equatable {
+        case automatic, raster, metal
     }
 
     @MainActor
-    private func waitForInstalledApplication(_ runtime: Runtime, scale: Int) async throws {
+    private func waitForInstalledApplication(_ runtime: Runtime, scale: Int, presentation: InstalledPresentation) async throws {
         for _ in 0..<50 {
-            if let frame = runtime.video.frame, frame.full.width == 400 * scale, frame.full.height == 480 * scale,
-               frame.touch != nil, runtime.framesPerSecond > 0 { return }
+            if runtime.framesPerSecond > 0 {
+                if presentation != .raster, let frame = runtime.video.metalFrame,
+                   frame.width == 400 * scale, frame.height == 480 * scale, frame.readyValue > 0 { return }
+                if presentation != .metal, runtime.video.metalFrame == nil, let frame = runtime.video.frame,
+                   frame.width == 400 * scale, frame.height == 480 * scale,
+                   frame.top?.width == 400 * scale, frame.top?.height == 240 * scale,
+                   frame.touch?.width == 320 * scale, frame.touch?.height == 240 * scale { return }
+            }
             try await Task.sleep(for: .milliseconds(100))
         }
-        throw StudioError("The installed Minesweeper demo did not render a running 3DS game.")
+        throw StudioError("The installed Minesweeper demo did not render at \(scale)× with \(presentation) presentation.")
     }
 }

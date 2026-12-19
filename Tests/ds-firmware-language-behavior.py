@@ -82,8 +82,10 @@ def main(cores):
         bridge.rb_create_ds_transfer_with_language.argtypes = [string] * 4 + [C.c_bool, C.c_bool, string, ptr, C.c_size_t]
         bridge.rb_create_ds_transfer_with_language.restype = ptr
 
-        for name, resolution in (("melondsds_clock_libretro.dylib", 1), ("melondsds_opengl_libretro.dylib", 3)):
-            core = cores / name
+        unified = cores / "melondsds_unified_libretro.dylib"
+        software = unified if unified.is_file() else cores / "melondsds_clock_libretro.dylib"
+        high_resolution = unified if unified.is_file() else cores / "melondsds_opengl_libretro.dylib"
+        for core, resolution in ((software, 1), (high_resolution, 3)):
             for label, use_native, language, dns, wanted in (
                 ("built-in", False, None, None, 1),
                 ("native Japanese", True, None, None, 0),
@@ -96,7 +98,7 @@ def main(cores):
                 else:
                     profile.mkdir()
                 observed = boot(bridge, core, rom, profile, resolution, language, dns)
-                assert observed == (wanted, MARKER), (name, label, observed)
+                assert observed == (wanted, MARKER), (core.name, label, observed)
                 print(f"PASS {resolution}× {label}: direct-boot guest language {observed[0]}")
 
         gba = cores.parents[1] / "Test Games" / "varooom-3d.gba"
@@ -105,7 +107,7 @@ def main(cores):
         assert gba.is_file(), "Run Scripts/fetch-fixtures.py to download the public GBA sample"
         profile = work / "slot-2"
         shutil.copytree(system, profile)
-        observed = boot(bridge, cores / "melondsds_slot2_libretro.dylib", rom, profile, 1, b"ja", gba=gba)
+        observed = boot(bridge, high_resolution, rom, profile, 1, b"ja", gba=gba)
         assert observed == (0, MARKER), observed
         print("PASS Slot-2 with the public Varooom 3D cartridge: direct-boot guest language 0")
 

@@ -4,6 +4,15 @@ import Foundation
 import ROMCatalog
 
 struct DSiGameProfile: Sendable {
+    enum Issue: Error, Equatable, Sendable {
+        case cartridgeChangedDuringCopy
+        case incompleteCartridge
+        case missingDSiSave
+        case saveSizeMismatch(expected: Int, actual: Int)
+        case saveChanged(URL)
+        case invalidSave(URL)
+    }
+
     private static let maxSaveSize = 64 * 1024 * 1024
     let directory: URL
     let rom: URL
@@ -60,7 +69,7 @@ struct DSiGameProfile: Sendable {
             try files.copyItem(at: rom, to: temporary)
         }
         guard DSiCartridge.inspect(temporary)?.hasDSiProgram == true else {
-            throw StudioError("复制过程中卡带文件发生变更。请重新打开 DSi 模式。")
+            throw Issue.cartridgeChangedDuringCopy
         }
         guard rename(temporary.path, target.path) == 0 else {
             throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
@@ -72,7 +81,7 @@ struct DSiGameProfile: Sendable {
         try validateCartridge()
         let dsiLock = try SaveProfileAccess(directory)
         defer { withExtendedLifetime(dsiLock) {} }
-        guard let progress = try Self.readSave(dsiSave) else { throw StudioError("这个游戏还没有 DSi 存档。") }
+        guard let progress = try Self.readSave(dsiSave) else { throw Issue.missingDSiSave }
         let files = FileManager.default
         let dsDirectory = dsSave.deletingLastPathComponent()
         try files.createDirectory(at: dsDirectory, withIntermediateDirectories: true)
@@ -82,7 +91,9 @@ struct DSiGameProfile: Sendable {
         guard previous != progress else { return nil }
         var backup: URL?
         if let previous {
-            guard previous.count == progress.count else { throw StudioError("DSi 存档的大小与当前 DS 进度不匹配。") }
+            guard previous.count == progress.count else {
+                throw Issue.saveSizeMismatch(expected: previous.count, actual: progress.count)
+            }
             try files.createDirectory(at: backupDirectory, withIntermediateDirectories: true)
             let destination = backupDirectory.appending(path: "Game-\(UUID().uuidString).sav")
             try previous.write(to: destination, options: .atomic)
@@ -94,7 +105,7 @@ struct DSiGameProfile: Sendable {
 
     private func validateCartridge() throws {
         guard DSiCartridge.inspect(rom)?.hasDSiProgram == true else {
-            throw StudioError("这份卡带缺少完整的 DSi 程序。请选择含 DSi 区域的完整卡带备份。")
+            throw Issue.incompleteCartridge
         }
     }
 
@@ -103,7 +114,7 @@ struct DSiGameProfile: Sendable {
         let handle = try FileHandle(forReadingFrom: file)
         defer { try? handle.close() }
         guard let bytes = try handle.read(upToCount: length + 1), bytes.count == length else {
-            throw StudioError("DS 存档正在变更。请退出游戏后重试。")
+            throw Issue.saveChanged(file)
         }
         return bytes
     }
@@ -114,7 +125,7 @@ struct DSiGameProfile: Sendable {
         catch let error as CocoaError where [.fileNoSuchFile, .fileReadNoSuchFile].contains(error.code) { return nil }
         guard metadata.isRegularFile == true, metadata.isSymbolicLink != true,
               let size = metadata.fileSize, (1...maxSaveSize).contains(size) else {
-            throw StudioError("无法读取 DS 存档。请选择游戏生成的有效存档。")
+            throw Issue.invalidSave(file)
         }
         return size
     }
@@ -122,16 +133,17 @@ struct DSiGameProfile: Sendable {
 
 @MainActor
 enum DSiCompanion {
-    static func application(in studio: URL = Bundle.main.bundleURL) -> URL? {
-        guard let companion = installed(in: studio), unsupportedSystem(for: companion) == nil else { return nil }
-        return companion.bundleURL
+    enum Issue: Error, Equatable, Sendable {
+        case notBundled
+        case unsupportedMacOS(minimumVersion: String)
     }
 
-    static var unavailableReason: String? {
-        guard let companion = installed(in: Bundle.main.bundleURL) else {
-            return "请使用包含 melonDS DSi 的打包版 Handheld Studio。"
+    static func application(in studio: URL = Bundle.main.bundleURL) -> Result<URL, Issue> {
+        guard let companion = installed(in: studio) else { return .failure(.notBundled) }
+        if let minimum = unsupportedMinimumSystem(for: companion) {
+            return .failure(.unsupportedMacOS(minimumVersion: minimum))
         }
-        return unsupportedSystem(for: companion)
+        return .success(companion.bundleURL)
     }
 
     private static func installed(in studio: URL) -> Bundle? {
@@ -144,17 +156,17 @@ enum DSiCompanion {
         }
     }
 
-    private static func unsupportedSystem(for companion: Bundle) -> String? {
+    private static func unsupportedMinimumSystem(for companion: Bundle) -> String? {
         guard let minimum = companion.object(forInfoDictionaryKey: "LSMinimumSystemVersion") as? String else { return nil }
         let components = minimum.split(separator: ".").compactMap { Int($0) }
         guard let major = components.first else { return nil }
         let required = OperatingSystemVersion(majorVersion: major, minorVersion: components.dropFirst().first ?? 0,
                                               patchVersion: components.dropFirst(2).first ?? 0)
-        return ProcessInfo.processInfo.isOperatingSystemAtLeast(required) ? nil : "随附的 melonDS DSi 需要 macOS \(minimum) 或更新版本。"
+        return ProcessInfo.processInfo.isOperatingSystemAtLeast(required) ? nil : minimum
     }
 
     static func launch(_ profile: DSiGameProfile, bootingGame: Bool) async throws {
-        guard let application = application() else { throw StudioError(unavailableReason ?? "无法打开 melonDS DSi。") }
+        let application = try application().get()
         let configuration = NSWorkspace.OpenConfiguration()
         let root = profile.directory.resolvingSymlinksInPath().path
         configuration.arguments = ["--handheld-profile", root]

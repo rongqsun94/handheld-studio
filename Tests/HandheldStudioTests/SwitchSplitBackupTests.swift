@@ -60,12 +60,7 @@ func switchSplitBackupRejectsMissingDuplicateEmptyAndLinkedParts() throws {
     let two = folder.appending(path: "02")
     try Data([1]).write(to: zero)
     try Data([3]).write(to: two)
-    do {
-        _ = try SwitchSplitBackup.resolve(two)
-        Issue.record("Expected missing part 01")
-    } catch {
-        #expect(error.localizedDescription.contains("01"))
-    }
+    #expect(throws: SwitchSplitBackup.Issue.missing("01")) { try SwitchSplitBackup.resolve(two) }
     try Data().write(to: one)
     #expect(throws: (any Error).self) { try SwitchSplitBackup.resolve(folder) }
     try FileManager.default.removeItem(at: one)

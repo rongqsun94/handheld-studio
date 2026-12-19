@@ -218,18 +218,10 @@ struct EdenUpdateSession: Sendable {
     }
 }
 
-private enum EdenContentError: LocalizedError {
+public enum EdenContentError: Error, Equatable, Sendable {
     case inconsistentTitleIDs
     case reusedPackage(URL)
     case duplicateContent(UInt64)
-
-    var errorDescription: String? {
-        switch self {
-        case .inconsistentTitleIDs: "Eden 的更新和追加内容使用了不同的本体 Title ID。请在游戏库的管理界面核对。"
-        case .reusedPackage(let package): "「\(package.lastPathComponent)」已用于本体或更新。请选择单独的 DLC 文件。"
-        case .duplicateContent(let id): "所选 DLC 文件中有重复内容（\(String(format: "%016llX", id))）。请停用其中一个文件。"
-        }
-    }
 }
 
 enum EdenUpdateINI {

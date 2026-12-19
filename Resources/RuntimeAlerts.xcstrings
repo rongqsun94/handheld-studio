@@ -1,0 +1,6543 @@
+{
+  "sourceLanguage": "zh-Hans",
+  "strings": {
+    "player.displayFilter.lcd": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LCD"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "LCD"
+          }
+        }
+      }
+    },
+    "player.displayFilter.sharp": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sharp Pixels"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原像素"
+          }
+        }
+      }
+    },
+    "player.displayFilter.smooth": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Smooth"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "平滑"
+          }
+        }
+      }
+    },
+    "player.displayFilter.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Display"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "画面"
+          }
+        }
+      }
+    },
+    "player.screenLayout.horizontal": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Side by Side"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "左右"
+          }
+        }
+      }
+    },
+    "player.screenLayout.largeTop": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Larger Top Screen"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "主屏放大"
+          }
+        }
+      }
+    },
+    "player.screenLayout.stacked": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stacked"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上下"
+          }
+        }
+      }
+    },
+    "player.screenLayout.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dual Screens"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "双屏"
+          }
+        }
+      }
+    },
+    "player.stereo.depth": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stereo Depth"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "立体深度"
+          }
+        }
+      }
+    },
+    "player.stereo.mode": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stereo Display Mode"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "立体显示方式"
+          }
+        }
+      }
+    },
+    "player.stereo.mode.anaglyph": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anaglyph 3D"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "红青 3D"
+          }
+        }
+      }
+    },
+    "player.stereo.mode.off": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2D"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "2D"
+          }
+        }
+      }
+    },
+    "player.stereo.mode.sideBySide": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Side by Side"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "左右双幅"
+          }
+        }
+      }
+    },
+    "player.stereo.note.anaglyph": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use red–cyan glasses to view the upper screen, with the red lens over your left eye."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "戴红青眼镜观看上屏，红色镜片在左眼。"
+          }
+        }
+      }
+    },
+    "player.stereo.note.off": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stereo effects are available in scenes that support 3D."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "在游戏支持立体显示的场景中生效。"
+          }
+        }
+      }
+    },
+    "player.stereo.note.sideBySide": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The upper screen shows the left and right eye views side by side. The lower screen still accepts touch input."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "上屏并排显示左右眼画面，下屏仍可点击。"
+          }
+        }
+      }
+    },
+    "player.stereo.resume": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Resume the game to apply the settings."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "继续游戏后应用设置。"
+          }
+        }
+      }
+    },
+    "player.stereo.title": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stereo 3D"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "立体 3D"
+          }
+        }
+      }
+    },
+    "player.stereo.tooltip": {
+      "comment": "%@ is the currently selected stereo mode.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Change stereo display · %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "切换立体显示 · %@"
+          }
+        }
+      }
+    },
+    "runtime.archiveImport.changedLocalCopy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The local copy of this game has changed or is damaged."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同一游戏的本机副本已修改或损坏。"
+          }
+        }
+      }
+    },
+    "runtime.archiveImport.encryptedZIPEntry": {
+      "comment": "%@ is the game’s filename inside the archive.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The game file “%@” inside the ZIP archive requires a password."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ZIP 内的游戏文件「%@」需要密码。"
+          }
+        }
+      }
+    },
+    "runtime.archiveImport.incompleteZIPEntry": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A ZIP entry is incomplete. Its extracted size does not match the size recorded in the archive."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ZIP 条目不完整，解压大小与记录不一致。"
+          }
+        }
+      }
+    },
+    "runtime.archiveImport.insufficientSplitStorage": {
+      "comment": "%@ is the filename of the game assembled from its parts.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is not enough free storage to join “%@”."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可用存储空间不足，无法合并「%@」。"
+          }
+        }
+      }
+    },
+    "runtime.archiveImport.insufficientZIPStorage": {
+      "comment": "%@ is the game’s filename inside the archive.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is not enough free storage to import “%@”."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "可用存储空间不足，无法导入「%@」。"
+          }
+        }
+      }
+    },
+    "runtime.archiveImport.invalidAssembledSwitchArchive": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The assembled game file is incomplete or has an invalid format. Check that all parts came from the same backup."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "合并后的游戏文件不完整或格式无效，请检查所有分卷是否来自同一次备份。"
+          }
+        }
+      }
+    },
+    "runtime.archiveImport.invalidCompressedFilename": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The compressed backup’s filename is invalid."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "压缩备份的文件名无效。"
+          }
+        }
+      }
+    },
+    "runtime.archiveImport.invalidExpandedSwitchArchive": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The restored Switch game file is incomplete or uses an invalid format."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还原后的 Switch 游戏文件不完整或格式无效。"
+          }
+        }
+      }
+    },
+    "runtime.archiveImport.invalidImportDirectory": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The local game folder is invalid."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本机游戏目录无效。"
+          }
+        }
+      }
+    },
+    "runtime.archiveImport.invalidSplitFilename": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The split backup’s filename is invalid."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分卷备份的文件名无效。"
+          }
+        }
+      }
+    },
+    "runtime.archiveImport.invalidZIPEntrySize": {
+      "comment": "%@ is the game’s filename inside the archive.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The game file “%@” inside the ZIP archive has an invalid size."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ZIP 内的游戏文件「%@」大小无效。"
+          }
+        }
+      }
+    },
+    "runtime.archiveImport.invalidZIPFileType": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select a regular ZIP file."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择普通 ZIP 文件。"
+          }
+        }
+      }
+    },
+    "runtime.archiveImport.noSupportedZIPEntries": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The archive contains no supported game files."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "压缩包里没有支持的游戏文件。"
+          }
+        }
+      }
+    },
+    "runtime.archiveImport.nonLocalZIP": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select a local ZIP file."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择本地 ZIP 文件。"
+          }
+        }
+      }
+    },
+    "runtime.archiveImport.oversizedZIPEntry": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A ZIP entry exceeds the size recorded in the archive."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ZIP 条目的实际大小超出了记录的大小。"
+          }
+        }
+      }
+    },
+    "runtime.archiveImport.splitPartChanged": {
+      "comment": "%@ is the filename of the changed part.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The part “%@” has an invalid size or changed while the parts were being joined."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "分卷「%@」大小无效或在合并期间发生变化。"
+          }
+        }
+      }
+    },
+    "runtime.archiveImport.switchCompressed": {
+      "comment": "The arguments are the backup filename and the localized cause.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not import the compressed Switch backup “%@”. %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法导入Switch 压缩备份「%@」。%@"
+          }
+        }
+      }
+    },
+    "runtime.archiveImport.switchSplit": {
+      "comment": "The arguments are the selected part filename and the localized cause.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not import the split Switch backup “%@”. %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法导入Switch 分卷「%@」。%@"
+          }
+        }
+      }
+    },
+    "runtime.archiveImport.unreadableZIP": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The ZIP file is damaged or unreadable."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ZIP 文件损坏或无法读取。"
+          }
+        }
+      }
+    },
+    "runtime.archiveImport.unreadableZIPWithDetail": {
+      "comment": "%@ is the diagnostic from the archive reader.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The ZIP file could not be read (%@)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ZIP 文件无法读取（%@）。"
+          }
+        }
+      }
+    },
+    "runtime.archiveImport.unrecognizedZIPEntry": {
+      "comment": "%@ is the game’s filename inside the archive.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The game file “%@” inside the ZIP archive could not be identified."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法识别 ZIP 内的游戏文件「%@」。"
+          }
+        }
+      }
+    },
+    "runtime.archiveImport.zip": {
+      "comment": "The arguments are the archive filename and the localized cause.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not import the ZIP archive “%@”. %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法导入ZIP 压缩包「%@」。%@"
+          }
+        }
+      }
+    },
+    "runtime.audio.bufferUnavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The audio buffer could not be allocated."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法分配声音缓冲区。"
+          }
+        }
+      }
+    },
+    "runtime.audio.invalidFormat": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio could not be initialized."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法初始化声音。"
+          }
+        }
+      }
+    },
+    "runtime.audio.unavailable": {
+      "comment": "%@ is a localized explanation or a diagnostic from the audio framework.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Audio is unavailable. %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "声音暂不可用：%@"
+          }
+        }
+      }
+    },
+    "runtime.azaharResolution.invalidConfiguration": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not safely update the Azahar settings for this game. Check the settings file and its directory."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法安全更新 Azahar 的单游戏设置。请检查该设置文件及所在目录。"
+          }
+        }
+      }
+    },
+    "runtime.azaharResolution.titleIDRequired": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A verifiable 3DS Title ID is required to set the Azahar resolution for this game."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此游戏缺少可验证的 3DS Title ID，无法设置 Azahar 的单游戏分辨率。"
+          }
+        }
+      }
+    },
+    "runtime.azaharSD.customLocation": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the path in Azahar’s storage settings, then select Choose SD Card Folder (自选 SD 卡目录)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请从 Azahar 的存储设置确认路径，然后选择「自选 SD 卡目录」。"
+          }
+        }
+      }
+    },
+    "runtime.azaharSD.invalidCard": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select the Azahar SDMC directory that contains the Nintendo 3DS folder."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择 Azahar 的 SDMC 目录，其中包含 Nintendo 3DS 文件夹。"
+          }
+        }
+      }
+    },
+    "runtime.azaharSD.sharedWirelessStorage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Azahar’s multiplayer storage points outside the player’s directory. Choose SD card and NAND locations inside that player’s multiplayer directory."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Azahar 的联机存储指向玩家目录以外。请为该玩家选择联机目录内的 SD 卡和 NAND。"
+          }
+        }
+      }
+    },
+    "runtime.azaharSD.unreadableSettings": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not read Azahar’s storage settings. Check the SDMC path in Azahar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取 Azahar 的存储设置。请从模拟器确认 SDMC 路径。"
+          }
+        }
+      }
+    },
+    "runtime.azaharSD.virtualSDDisabled": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Virtual SD card support is disabled in the selected Azahar configuration. Enable the virtual SD card in Azahar."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所选 Azahar 配置已关闭虚拟 SD 卡。请先在 Azahar 启用虚拟 SD 卡。"
+          }
+        }
+      }
+    },
+    "runtime.battery.importRecoveryRequired": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't fully restore the cartridge save or its backup after the import failed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法完全恢复导入前的卡带存档或备份。"
+          }
+        }
+      }
+    },
+    "runtime.battery.incompatible": {
+      "extractionState": "manual",
+      "comment": "%@ is the filename of the game's battery save.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The in-game save %@ is incompatible with the current core. The original file was kept."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "游戏内存档 %@ 与当前核心不兼容，已保留原文件。"
+          }
+        }
+      }
+    },
+    "runtime.battery.invalidGBAClock": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not read the GBA real-time clock data."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取 GBA 实时时钟资料。"
+          }
+        }
+      }
+    },
+    "runtime.battery.invalidSize": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The in-game save has an invalid file size."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "游戏内存档大小异常。"
+          }
+        }
+      }
+    },
+    "runtime.battery.writeFailed": {
+      "comment": "The arguments are the save filename and the underlying storage error.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not save game progress to “%@”. %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存失败：无法写入「%@」。%@"
+          }
+        }
+      }
+    },
+    "runtime.capture.alreadyFinished": {
+      "comment": "%@ is the capture format.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The %@ recording has already ended."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此 %@ 录像已结束。"
+          }
+        }
+      }
+    },
+    "runtime.capture.emptyRecording": {
+      "comment": "%@ is the capture format.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The %@ recording contains no game frames."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 录像没有录到游戏画面。"
+          }
+        }
+      }
+    },
+    "runtime.capture.encoderBusy": {
+      "comment": "%@ is the capture format.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The %@ encoder could not keep up with gameplay."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 编码器无法跟上游戏速度。"
+          }
+        }
+      }
+    },
+    "runtime.capture.encodingFailed": {
+      "comment": "%@ is the capture format.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not encode the %@ file."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法编码 %@ 文件。"
+          }
+        }
+      }
+    },
+    "runtime.capture.finalizationFailed": {
+      "comment": "%@ is the capture format.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not finish writing the %@ recording."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法完成 %@ 录像文件。"
+          }
+        }
+      }
+    },
+    "runtime.capture.invalidDestination": {
+      "comment": "The first %@ is the capture format and the second is the destination filename.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Can't save %@ to “%@”. Choose a local file."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法将 %@ 保存到「%@」。请选择本机文件。"
+          }
+        }
+      }
+    },
+    "runtime.capture.invalidFormat": {
+      "comment": "%@ is the capture format.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This game's output format is incompatible with %@ recording."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此游戏的输出格式不支持录制为 %@。"
+          }
+        }
+      }
+    },
+    "runtime.capture.noVisibleFrame": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "There is no frame to save yet. Wait for the game to display a picture and try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前没有可保存的画面。请等游戏画面显示后再试。"
+          }
+        }
+      }
+    },
+    "runtime.capture.publicationFailed": {
+      "comment": "The first %@ is the capture format and the second is the destination filename.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not save %@ to “%@”."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法将 %@ 保存到「%@」。"
+          }
+        }
+      }
+    },
+    "runtime.capture.recordingInProgress": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop the current recording or wait for the previous recording to finish saving."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先停止当前录像，或等待上一次录像保存完成。"
+          }
+        }
+      }
+    },
+    "runtime.capture.recordingUnavailableDuringReplay": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop recording or playing back inputs before starting a video recording."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先结束输入录制或回放，再开始录像。"
+          }
+        }
+      }
+    },
+    "runtime.capture.stagingFailed": {
+      "comment": "The first %@ is the capture format and the second is the destination filename.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not create a temporary %@ file in the destination folder for “%@”."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法准备 %@ 临时文件。请检查「%@」所在的目录。"
+          }
+        }
+      }
+    },
+    "runtime.capture.startupFailed": {
+      "comment": "%@ is the capture format.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not start recording %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法启动 %@ 录制。"
+          }
+        }
+      }
+    },
+    "runtime.cartridgePatch.checksumMismatch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The %1$@ checksum of the base game does not match the expected value.\nRead checksum: %2$@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "原版文件的 %1$@ 与指定值不符。\n读到的校验值为 %2$@。"
+          }
+        }
+      }
+    },
+    "runtime.cartridgePatch.incorrectFormat": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The patch contents do not match its file extension."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "补丁内容与文件扩展名不符。"
+          }
+        }
+      }
+    },
+    "runtime.cartridgePatch.incorrectSource": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The game file does not match the original version required by this patch."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前游戏文件与补丁要求的原始版本不符。"
+          }
+        }
+      }
+    },
+    "runtime.cartridgePatch.invalidChecksumHex": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a hexadecimal CRC32, MD5, SHA-1, or SHA-256 checksum."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入十六进制的 CRC32、MD5、SHA-1 或 SHA-256 校验值。"
+          }
+        }
+      }
+    },
+    "runtime.cartridgePatch.invalidPatchChecksum": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The patch file does not match the expected checksum."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "补丁文件的校验值不符。"
+          }
+        }
+      }
+    },
+    "runtime.cartridgePatch.invalidTargetChecksum": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The patched game does not match the expected checksum."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用补丁后的校验值不符。"
+          }
+        }
+      }
+    },
+    "runtime.cartridgePatch.malformed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The patch is incomplete or contains invalid read or write offsets."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "补丁内容不完整或包含无效的读写位置。"
+          }
+        }
+      }
+    },
+    "runtime.cartridgePatch.outputTooLarge": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The patched game exceeds the file size limit for this platform."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "应用补丁后的游戏文件超过此平台支持的大小。"
+          }
+        }
+      }
+    },
+    "runtime.cartridgeSave.cannotAccessGameBoyClock": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unable to access the Game Boy cartridge clock."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法访问 Game Boy 卡带时钟。"
+          }
+        }
+      }
+    },
+    "runtime.cartridgeSave.cannotExportGameBoyClock": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unable to export the Game Boy cartridge clock."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法导出 Game Boy 卡带时钟。"
+          }
+        }
+      }
+    },
+    "runtime.cartridgeSave.clockedExportOverwritesActiveSave": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a different location to export the save with the cartridge clock."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请将带卡带时钟的存档导出到另一个位置。"
+          }
+        }
+      }
+    },
+    "runtime.cartridgeSave.deSmuMEExceedsCapacity": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The DeSmuME save contains data beyond this cartridge’s capacity."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DeSmuME 存档含有超出当前卡带容量的数据。"
+          }
+        }
+      }
+    },
+    "runtime.cartridgeSave.deSmuMEFooterPositionMismatch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The DeSmuME save footer is at the wrong offset."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DeSmuME 存档的文件尾位置与记录不符。"
+          }
+        }
+      }
+    },
+    "runtime.cartridgeSave.deSmuMEIncompleteFooter": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The DeSmuME save has an incomplete footer."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DeSmuME 存档缺少完整的文件尾。"
+          }
+        }
+      }
+    },
+    "runtime.cartridgeSave.deSmuMEInvalidRecordedSize": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The size recorded in the DeSmuME save is invalid."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DeSmuME 存档记录的文件大小无效。"
+          }
+        }
+      }
+    },
+    "runtime.cartridgeSave.deSmuMEUnsupportedVersion": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This DeSmuME save version is unsupported."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "暂不支持此 DeSmuME 存档文件版本。"
+          }
+        }
+      }
+    },
+    "runtime.cartridgeSave.dsImportHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose this game’s raw .sav, DeSmuME .dsv, or NO$GBA .sav save."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择这款游戏的原始 .sav、DeSmuME .dsv 或 NO$GBA .sav 存档。"
+          }
+        }
+      }
+    },
+    "runtime.cartridgeSave.exportMenu": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export In-Game Save…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出游戏内存档…"
+          }
+        }
+      }
+    },
+    "runtime.cartridgeSave.exportOverwritesOtherActiveSave": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is another save or clock file used by the current session. Choose a different export location."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」是当前会话的另一份存档或时钟文件。请选择其他导出位置。"
+          }
+        }
+      }
+    },
+    "runtime.cartridgeSave.exportPlayerOne": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export Player 1 Save…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出玩家 1 存档…"
+          }
+        }
+      }
+    },
+    "runtime.cartridgeSave.exportPlayerTwo": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export Player 2 Save…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出玩家 2 存档…"
+          }
+        }
+      }
+    },
+    "runtime.cartridgeSave.exportWithClockMenu": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Export In-Game Save and Clock…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导出游戏内存档和时钟…"
+          }
+        }
+      }
+    },
+    "runtime.cartridgeSave.gameBoyClockImportHint": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose this game’s raw .sav file. MBC3 cartridges also support .sav files with clock data."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择这款游戏的原始 .sav 存档。MBC3 卡带也支持带时钟的 .sav。"
+          }
+        }
+      }
+    },
+    "runtime.cartridgeSave.gameBoyImported": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save imported. The previous save and clock were backed up."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已导入存档，旧存档与时钟已备份。"
+          }
+        }
+      }
+    },
+    "runtime.cartridgeSave.gameBoyImportedWithClock": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save and cartridge clock imported. The previous save and clock were backed up."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已导入存档和卡带时钟，旧存档与时钟已备份。"
+          }
+        }
+      }
+    },
+    "runtime.cartridgeSave.gameBoyRecoveryRequired": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Restoring the original cartridge save and clock failed. Keep the backups made before import."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法恢复导入前的卡带存档和时钟。请保留导入前的备份文件。"
+          }
+        }
+      }
+    },
+    "runtime.cartridgeSave.importMenu": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import In-Game Save…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入游戏内存档…"
+          }
+        }
+      }
+    },
+    "runtime.cartridgeSave.importPanelTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Import In-Game Save"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "导入游戏内存档"
+          }
+        }
+      }
+    },
+    "runtime.cartridgeSave.imported": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Save imported. The previous save was backed up."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已导入存档，旧存档已备份。"
+          }
+        }
+      }
+    },
+    "runtime.cartridgeSave.invalidGameBoyClock": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Game Boy cartridge clock data in this save is unreadable."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取这个存档中的 Game Boy 卡带时钟。"
+          }
+        }
+      }
+    },
+    "runtime.cartridgeSave.invalidSourceFile": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a valid cartridge save."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择有效的卡带存档。"
+          }
+        }
+      }
+    },
+    "runtime.cartridgeSave.noCashExceedsCapacity": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The NO$GBA save contains data beyond this cartridge’s capacity."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NO$GBA 存档超出此卡带的存储容量，超出部分仍有数据。"
+          }
+        }
+      }
+    },
+    "runtime.cartridgeSave.noCashIncomplete": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The NO$GBA save has an incomplete header or payload."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NO$GBA 存档的文件头或数据不完整。"
+          }
+        }
+      }
+    },
+    "runtime.cartridgeSave.noCashUnsupportedCompression": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This NO$GBA save uses unsupported compression. Export it as a raw save from the original emulator."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此 NO$GBA 存档的压缩方式暂不支持。请用原模拟器另存为 Raw 格式。"
+          }
+        }
+      }
+    },
+    "runtime.cartridgeSave.noExportableSave": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No in-game save is available to export."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前游戏没有可导出的游戏内存档。"
+          }
+        }
+      }
+    },
+    "runtime.cartridgeSave.noImportableSave": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This game session has no cartridge save to import."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前游戏没有可导入的卡带存档。"
+          }
+        }
+      }
+    },
+    "runtime.cartridgeSave.restartToReadImportedSave": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The save was written. Close and reopen the game to load it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "存档已写入。请退出并重新启动游戏以读取新存档。"
+          }
+        }
+      }
+    },
+    "runtime.cartridgeSave.savedFileChanged": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The save file changed during import."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "存档在导入期间发生变化。"
+          }
+        }
+      }
+    },
+    "runtime.cartridgeSave.sizeMismatch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The save is the wrong size for this game."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "存档大小与当前游戏不匹配。"
+          }
+        }
+      }
+    },
+    "runtime.cartridgeSave.sourceSizeChanged": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The save file changed size. Select it again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "存档文件大小已变更，请重新选择。"
+          }
+        }
+      }
+    },
+    "runtime.cartridgeSave.unreadableSavedFile": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unable to read the save file “%@”."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取存档「%@」。"
+          }
+        }
+      }
+    },
+    "runtime.cartridgeSave.unsupportedDSFormatOrSize": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The DS save has the wrong format or size for this game."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DS 存档格式或大小与当前游戏不匹配。"
+          }
+        }
+      }
+    },
+    "runtime.cartridgeSave.writeMemoryFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unable to import this save."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法导入这个存档。"
+          }
+        }
+      }
+    },
+    "runtime.cheat.applyFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The emulator could not apply the cheats."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模拟器未能应用金手指。"
+          }
+        }
+      }
+    },
+    "runtime.cheat.invalid": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This cheat code has an invalid format."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个金手指代码的格式无效。"
+          }
+        }
+      }
+    },
+    "runtime.cheat.limitReached": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This game already has 256 cheats saved."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这款游戏已保存 256 条金手指。"
+          }
+        }
+      }
+    },
+    "runtime.cheat.applyRejected": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The core couldn't apply “%@”."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内核无法设置「%@」。"
+          }
+        }
+      }
+    },
+    "runtime.cheat.clearFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The core couldn't clear the cheat codes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内核无法清除作弊码。"
+          }
+        }
+      }
+    },
+    "runtime.cheat.invalidList": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the cheat list. Each game can have up to %@ entries."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请检查作弊码列表。每款游戏最多可保存 %@ 条。"
+          }
+        }
+      }
+    },
+    "runtime.cheat.invalidName": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Each cheat needs a name with 1 to 80 characters."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "每条作弊码需要一个 1 至 80 个字符的名称。"
+          }
+        }
+      }
+    },
+    "runtime.cheat.invalidNamedCode": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Check the code format for “%@”."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请检查「%@」的代码格式。"
+          }
+        }
+      }
+    },
+    "runtime.cheat.loadFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Couldn't load the cheat codes. %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法载入作弊码。%@"
+          }
+        }
+      }
+    },
+    "runtime.cheat.rollbackFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not restore the previous cheats. Reopen the game."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法恢复之前的金手指。请重新打开游戏。"
+          }
+        }
+      }
+    },
+    "runtime.cheat.unsupported": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This game currently does not support cheats."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前游戏暂时不支持金手指。"
+          }
+        }
+      }
+    },
+    "runtime.dsBoot.missingSystemFiles": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This DS game needs working BIOS files from a Nintendo DS and DS-mode firmware."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这款 DS 游戏需要可用的原机 BIOS 和 DS 模式固件。"
+          }
+        }
+      }
+    },
+    "runtime.dsBoot.unreadableSecureArea": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The secure area of this DS cartridge backup could not be read. Check the backup and the BIOS files you imported."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法解读 DS 卡带备份的安全启动区。请核对卡带备份与导入的原机 BIOS。"
+          }
+        }
+      }
+    },
+    "runtime.dsLaunch.failed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not start the DS session."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法启动 DS 会话。"
+          }
+        }
+      }
+    },
+    "runtime.dsLaunch.posix": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System error %1$@. %2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "系统错误 %1$@。%2$@"
+          }
+        }
+      }
+    },
+    "runtime.dsLaunch.reason.1": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A DS core, game, system folder, or save folder is missing."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少 DS 核心、游戏、系统资料或存档路径。"
+          }
+        }
+      }
+    },
+    "runtime.dsLaunch.reason.10": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not start Download Play from native firmware. Check both BIOS files and the DS-mode firmware."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法从原机固件启动下载游玩。请核对两个 BIOS 文件和 DS 模式固件。"
+          }
+        }
+      }
+    },
+    "runtime.dsLaunch.reason.11": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select the matching GBA cartridge when using a Slot-2 save."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "使用 Slot-2 存档时，请同时选择对应的 GBA 卡带。"
+          }
+        }
+      }
+    },
+    "runtime.dsLaunch.reason.12": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This core does not support the DS GBA cartridge slot."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前内核不支持 DS 的 GBA 卡带插槽。"
+          }
+        }
+      }
+    },
+    "runtime.dsLaunch.reason.13": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This core cannot safely preserve a writable Slot-2 save."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前内核无法安全保存可写的 Slot-2 存档。"
+          }
+        }
+      }
+    },
+    "runtime.dsLaunch.reason.14": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter a valid IPv4 address for DS DNS."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入有效的 DS IPv4 DNS 地址。"
+          }
+        }
+      }
+    },
+    "runtime.dsLaunch.reason.15": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Custom DS DNS requires single-player mode."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自定义 DS DNS 需要使用单人模式。"
+          }
+        }
+      }
+    },
+    "runtime.dsLaunch.reason.16": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not apply the custom DS DNS address."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法应用自定义 DS DNS。"
+          }
+        }
+      }
+    },
+    "runtime.dsLaunch.reason.17": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The selected DS system language is unsupported."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "选择的 DS 系统语言不受支持。"
+          }
+        }
+      }
+    },
+    "runtime.dsLaunch.reason.18": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not apply the selected DS system language."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法应用选择的 DS 系统语言。"
+          }
+        }
+      }
+    },
+    "runtime.dsLaunch.reason.19": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DS resolution must be between 1× and 4×."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DS 分辨率必须在 1× 至 4× 之间。"
+          }
+        }
+      }
+    },
+    "runtime.dsLaunch.reason.2": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An emulation session is already running. Close the current game first."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已有模拟会话在运行。请先关闭当前游戏。"
+          }
+        }
+      }
+    },
+    "runtime.dsLaunch.reason.20": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DS local multiplayer and accessories require native resolution."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DS 本地联机和配件需要使用原始分辨率。"
+          }
+        }
+      }
+    },
+    "runtime.dsLaunch.reason.21": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This app build does not include DS OpenGL high-resolution rendering."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前版本没有 DS OpenGL 高清渲染。"
+          }
+        }
+      }
+    },
+    "runtime.dsLaunch.reason.22": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This melonDS core does not support OpenGL high-resolution rendering."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前 melonDS 内核不支持 OpenGL 高清渲染。"
+          }
+        }
+      }
+    },
+    "runtime.dsLaunch.reason.23": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not initialize the DS OpenGL renderer."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法初始化 DS OpenGL 渲染。"
+          }
+        }
+      }
+    },
+    "runtime.dsLaunch.reason.24": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This melonDS core does not support DS local wireless multiplayer."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前 melonDS 内核不支持 DS 本地无线联机。"
+          }
+        }
+      }
+    },
+    "runtime.dsLaunch.reason.25": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The DS wireless endpoints are invalid. Reopen the session."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DS 本地无线的通信端点设置无效。请重新打开联机会话。"
+          }
+        }
+      }
+    },
+    "runtime.dsLaunch.reason.26": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not access the private DS wireless room. Reopen the session."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法访问私有 DS 本地无线房间。请重新打开联机会话。"
+          }
+        }
+      }
+    },
+    "runtime.dsLaunch.reason.27": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not create the DS local wireless socket."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法创建 DS 本地无线套接字。"
+          }
+        }
+      }
+    },
+    "runtime.dsLaunch.reason.28": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not bind the DS local wireless socket."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法绑定 DS 本地无线套接字。"
+          }
+        }
+      }
+    },
+    "runtime.dsLaunch.reason.29": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not verify the DS local wireless endpoint."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法验证 DS 本地无线端点。"
+          }
+        }
+      }
+    },
+    "runtime.dsLaunch.reason.3": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not allocate memory for the DS session."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法为 DS 会话分配内存。"
+          }
+        }
+      }
+    },
+    "runtime.dsLaunch.reason.30": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This melonDS core cannot connect to the DS local wireless interface."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前 melonDS 内核无法连接 DS 本地无线接口。"
+          }
+        }
+      }
+    },
+    "runtime.dsLaunch.reason.31": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This melonDS core does not support DS cartridge infrared."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前 melonDS 内核不支持 DS 卡带红外。"
+          }
+        }
+      }
+    },
+    "runtime.dsLaunch.reason.32": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not open the DS cartridge infrared endpoint."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法开启 DS 卡带的红外通道。"
+          }
+        }
+      }
+    },
+    "runtime.dsLaunch.reason.4": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not load the melonDS core."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法加载 melonDS 内核。"
+          }
+        }
+      }
+    },
+    "runtime.dsLaunch.reason.5": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not read the selected DS cartridge backup."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取选定的 DS 卡带备份。"
+          }
+        }
+      }
+    },
+    "runtime.dsLaunch.reason.6": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "melonDS could not load this DS cartridge backup."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "melonDS 未能启动这份 DS 卡带备份。"
+          }
+        }
+      }
+    },
+    "runtime.dsLaunch.reason.9": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This melonDS core cannot start Download Play from the system menu."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前 melonDS 内核不支持从系统菜单启动下载游玩。"
+          }
+        }
+      }
+    },
+    "runtime.dsLaunch.scale": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The requested resolution is %@×."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请求的分辨率为 %@×。"
+          }
+        }
+      }
+    },
+    "runtime.dsSystemImages.changedImage": {
+      "comment": "%@ is the conventional filename of the BIOS or firmware image.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The DS system file “%@” is no longer usable. Import the file again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DS 系统文件「%@」已失效。请重新导入此文件。"
+          }
+        }
+      }
+    },
+    "runtime.dsWorkingImages.invalidDirectory": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not access the DS system files working folder."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法访问 DS 系统资料的工作目录。"
+          }
+        }
+      }
+    },
+    "runtime.dsWorkingImages.invalidImage": {
+      "comment": "%@ is the filename of the unusable DS working image.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not use %@ as a DS system working file."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法使用 DS 系统资料的工作文件 %@。"
+          }
+        }
+      }
+    },
+    "runtime.dsi.cartridgeChangedDuringCopy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The cartridge file changed while it was being copied. Reopen DSi mode."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "复制过程中卡带文件发生变更。请重新打开 DSi 模式。"
+          }
+        }
+      }
+    },
+    "runtime.dsi.companionNotBundled": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use a packaged version of Handheld Studio that includes melonDS DSi."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请使用包含 melonDS DSi 的打包版 Handheld Studio。"
+          }
+        }
+      }
+    },
+    "runtime.dsi.incompleteCartridge": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This cartridge is missing a complete DSi program. Choose a complete cartridge backup that includes the DSi region."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这份卡带缺少完整的 DSi 程序。请选择含 DSi 区域的完整卡带备份。"
+          }
+        }
+      }
+    },
+    "runtime.dsi.incompleteCartridgeNote": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The DSi program on this cartridge is incomplete. Reimport the game from a complete backup."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "卡带的 DSi 程序不完整。请用完整备份重新导入此游戏。"
+          }
+        }
+      }
+    },
+    "runtime.dsi.invalidSave": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not read the DS save. Choose a valid save created by the game."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取 DS 存档。请选择游戏生成的有效存档。"
+          }
+        }
+      }
+    },
+    "runtime.dsi.missingSave": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This game does not have a DSi save yet."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个游戏还没有 DSi 存档。"
+          }
+        }
+      }
+    },
+    "runtime.dsi.saveChanged": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The DS save is being changed. Close the game and try again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DS 存档正在变更。请退出游戏后重试。"
+          }
+        }
+      }
+    },
+    "runtime.dsi.saveSizeMismatch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The DSi save size does not match the current DS save."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DSi 存档的大小与当前 DS 进度不匹配。"
+          }
+        }
+      }
+    },
+    "runtime.dsi.unsupportedMacOS": {
+      "comment": "%@ is the minimum macOS version from the application bundle.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The bundled melonDS DSi requires macOS %@ or later."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "随附的 melonDS DSi 需要 macOS %@ 或更新版本。"
+          }
+        }
+      }
+    },
+    "runtime.edenContentSettings.duplicateContent": {
+      "comment": "%@ is the 16-digit hexadecimal content title ID.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The selected DLC files contain duplicate content (%@). Disable one of the files."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所选 DLC 文件中有重复内容（%@）。请停用其中一个文件。"
+          }
+        }
+      }
+    },
+    "runtime.edenContentSettings.inconsistentTitleIDs": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Eden update and add-on content use different base game Title IDs. Check their selections in the library."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eden 的更新和追加内容使用了不同的本体 Title ID。请在游戏库的管理界面核对。"
+          }
+        }
+      }
+    },
+    "runtime.edenContentSettings.reusedPackage": {
+      "comment": "%@ is the package filename.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%@” is already selected as the base game or an update. Select a separate DLC file."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%@」已用于本体或更新。请选择单独的 DLC 文件。"
+          }
+        }
+      }
+    },
+    "runtime.edenMotion.invalidPort": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not start the virtual motion service for Eden."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法为 Eden 启动虚拟体感服务。"
+          }
+        }
+      }
+    },
+    "runtime.edenMotion.portableProfile": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eden is using a portable data directory. Use a standard Eden installation to start the virtual motion service."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前 Eden 正在使用便携资料目录。请用常规版 Eden 启动虚拟体感。"
+          }
+        }
+      }
+    },
+    "runtime.externalLaunch.azaharCompatibilityMissing": {
+      "comment": "%@ is the name of the compatibility Azahar app bundle.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Compatibility mode needs %@ in the Engines folder. You can switch versions in the game’s Launch Mode menu."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "兼容模式需要 Engines 目录下的 %@。可在游戏的启动方式菜单中切换版本。"
+          }
+        }
+      }
+    },
+    "runtime.externalLaunch.azaharProfileConflict": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A separate profile could not be created for the compatibility version of Azahar. Check folder links and the portable user folder next to the app."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法为兼容版 Azahar 建立独立资料目录。请检查目录链接及应用旁的便携 user 文件夹。"
+          }
+        }
+      }
+    },
+    "runtime.externalLaunch.azaharUpdateEngineRunning": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close the running 3DS game and Azahar before changing the update."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请退出正在运行的 3DS 游戏和 Azahar，再更改更新。"
+          }
+        }
+      }
+    },
+    "runtime.externalLaunch.azaharUpdateInProgress": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3DS data is being written. You can launch the game when the write finishes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在写入 3DS 资料。完成后就可以启动游戏。"
+          }
+        }
+      }
+    },
+    "runtime.externalLaunch.edenPortableGraphics": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Portable Eden uses its own graphics settings. Change them in the game’s Eden properties or choose Use Emulator Settings in Handheld Studio."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "便携版 Eden 使用自己的画质设置。可在游戏的 Eden 属性中修改，或在工作台选择「沿用模拟器」。"
+          }
+        }
+      }
+    },
+    "runtime.externalLaunch.edenPortableUpdate": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select updates or DLC in the Add-Ons section of portable Eden."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在便携版 Eden 的 Add-Ons 中选择更新或 DLC。"
+          }
+        }
+      }
+    },
+    "runtime.externalLaunch.edenUpdateConfigurationInvalid": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The game content settings for this Eden launch could not be prepared."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法为本次 Eden 启动准备游戏内容配置。"
+          }
+        }
+      }
+    },
+    "runtime.externalLaunch.emulatorAlreadyRunning": {
+      "comment": "%@ is the emulator name.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ is already running. Quit it before launching another game from Handheld Studio."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 已在运行。退出它后可从这里启动另一款游戏。"
+          }
+        }
+      }
+    },
+    "runtime.externalLaunch.emulatorExited": {
+      "comment": "%1$@ is the emulator name. %2$@ is the process termination code.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ quit immediately after launching (code %2$@). Open the emulator directly to see its message."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 启动后立刻退出（代码 %2$@）。请直接打开模拟器检查其提示。"
+          }
+        }
+      }
+    },
+    "runtime.externalLaunch.emulatorNotFound": {
+      "comment": "%@ is the emulator name.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Install %@ or select its .app file."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请安装 %@，或选择对应的 .app 文件。"
+          }
+        }
+      }
+    },
+    "runtime.externalLaunch.encryptedCompressedThreeDSImage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This version of Azahar needs a decrypted 3DS game backup."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前 Azahar 需要已解密的 3DS 游戏备份。"
+          }
+        }
+      }
+    },
+    "runtime.externalLaunch.fileNotReadable": {
+      "comment": "%@ is the file name without the containing folder.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not read the game file “%@”."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取游戏文件「%@」。"
+          }
+        }
+      }
+    },
+    "runtime.externalLaunch.gameClosed": {
+      "comment": "%1$@ is the game title. %2$@ is the localized process failure message.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "“%1$@” closed.\n%2$@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "「%1$@」已关闭。\n%2$@"
+          }
+        }
+      }
+    },
+    "runtime.externalLaunch.invalidCompressedThreeDSImage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The compressed 3DS game could not be launched. Check that the file is complete and contains an executable cartridge image or homebrew game."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法启动压缩的 3DS 游戏。请检查文件是否完整，并确认其中是可执行的卡带或自制游戏。"
+          }
+        }
+      }
+    },
+    "runtime.externalLaunch.packageRequiresInstallation": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Install the CIA or ZCIA package in Azahar, then launch it from Azahar’s game list."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在 Azahar 中安装 CIA 或 ZCIA 软件包，再从 Azahar 的游戏列表启动。"
+          }
+        }
+      }
+    },
+    "runtime.externalLaunch.ryubingUpdateEngineRunning": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quit Ryubing before saving the game content settings."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请退出 Ryubing，再保存游戏内容设置。"
+          }
+        }
+      }
+    },
+    "runtime.externalLaunch.switchEngineFailed": {
+      "comment": "%1$@ is the emulator name. %2$@ is the numeric exit code.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ quit unexpectedly (exit code %2$@)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 意外退出（退出代码 %2$@）。"
+          }
+        }
+      }
+    },
+    "runtime.externalLaunch.switchEngineRunning": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close Eden, Ryubing, and any Switch multiplayer sessions before copying the save."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请退出 Eden、Ryubing 和 Switch 联机会话，再复制存档。"
+          }
+        }
+      }
+    },
+    "runtime.externalLaunch.switchEngineSignaled": {
+      "comment": "%1$@ is the emulator name. %2$@ is the numeric operating system signal.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ quit unexpectedly (system signal %2$@)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ 意外退出（系统信号 %2$@）。"
+          }
+        }
+      }
+    },
+    "runtime.externalLaunch.switchSaveTransferInProgress": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A Switch save is being copied. Wait for the copy to finish before launching the game."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch 存档正在复制。请等复制完成后启动。"
+          }
+        }
+      }
+    },
+    "runtime.externalLaunch.switchUpdateInProgress": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch game content settings are being saved. Try launching again when the save finishes."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在保存 Switch 游戏内容设置。请稍后启动。"
+          }
+        }
+      }
+    },
+    "runtime.externalLaunch.switchUpdateInvalid": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This update package could not be read. Select a complete NSP or XCI containing NCAs."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取这个更新包。请选择含 NCA 的完整 NSP 或 XCI。"
+          }
+        }
+      }
+    },
+    "runtime.externalLaunch.unsupportedFormat": {
+      "comment": "%@ is the Nintendo platform name.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This file is not in a game format supported by %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个文件不是 %@ 支持的游戏格式。"
+          }
+        }
+      }
+    },
+    "runtime.inputReplay.cannotCaptureState": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The core could not capture the starting state for the replay."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内核无法保存回放的起始状态。"
+          }
+        }
+      }
+    },
+    "runtime.inputReplay.cannotReadCartridgeSave": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unable to read the current cartridge save."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取当前的卡带存档。"
+          }
+        }
+      }
+    },
+    "runtime.inputReplay.cannotRecoverProgress": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unable to restore the original progress. The in-game save from before playback was preserved."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法恢复原来的游戏进度。已保留开始回放前的游戏内存档。"
+          }
+        }
+      }
+    },
+    "runtime.inputReplay.cannotRestoreDSMicrophone": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unable to restore DS microphone audio."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法恢复 DS 麦克风音频。"
+          }
+        }
+      }
+    },
+    "runtime.inputReplay.cannotRestoreDSState": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The DS core could not load the replay’s save state."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DS 内核未能载入回放的即时存档。"
+          }
+        }
+      }
+    },
+    "runtime.inputReplay.cannotStart": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The core could not load the replay’s starting save state."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内核未能载入回放的起始存档。"
+          }
+        }
+      }
+    },
+    "runtime.inputReplay.cartridgeSaveMismatch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The replay’s cartridge save does not match the current game."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "回放中的卡带存档与当前游戏不匹配。"
+          }
+        }
+      }
+    },
+    "runtime.inputReplay.dsGameNotRunning": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The DS game has not started."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DS 游戏未启动。"
+          }
+        }
+      }
+    },
+    "runtime.inputReplay.dsSymlink": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The DS system data contains symbolic links, so playback cannot be isolated."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DS 运行资料包含链接，无法隔离回放。"
+          }
+        }
+      }
+    },
+    "runtime.inputReplay.empty": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No game input has been recorded yet."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "还没有录到游戏输入。"
+          }
+        }
+      }
+    },
+    "runtime.inputReplay.incompatibleRecording": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This replay requires the same game file, core version, and runtime settings."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此回放需要相同的游戏文件、内核版本和运行设置。"
+          }
+        }
+      }
+    },
+    "runtime.inputReplay.integrityFailure": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The input replay file failed its integrity check."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入回放文件的完整性校验失败。"
+          }
+        }
+      }
+    },
+    "runtime.inputReplay.invalidIdentity": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The input replay file has an invalid game or core identifier."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入回放文件的游戏或内核标识无效。"
+          }
+        }
+      }
+    },
+    "runtime.inputReplay.invalidMemory": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The starting cartridge save or clock data is invalid."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "起始卡带存档或时钟资料无效。"
+          }
+        }
+      }
+    },
+    "runtime.inputReplay.invalidState": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The starting save state is invalid or exceeds the size limit."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "起始即时存档无效或超出大小限制。"
+          }
+        }
+      }
+    },
+    "runtime.inputReplay.malformed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The input replay file has an invalid format."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入回放文件格式无效。"
+          }
+        }
+      }
+    },
+    "runtime.inputReplay.tooLarge": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The input replay file exceeds the size limit."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "输入回放文件超出了大小限制。"
+          }
+        }
+      }
+    },
+    "runtime.inputReplay.unavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Input replay is unavailable for the current game or mode."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前游戏或运行模式无法使用输入回放。"
+          }
+        }
+      }
+    },
+    "runtime.inputReplay.unsupportedVersion": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This input replay file uses a version the app does not yet support."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此输入回放文件使用了当前应用尚未支持的版本。"
+          }
+        }
+      }
+    },
+    "runtime.macLaunch.incompatibleLinkCable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose two games that support the same type of link cable."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择支持同一种联机线的两款游戏。"
+          }
+        }
+      }
+    },
+    "runtime.macLaunch.infraredRequiresGameBoyColor": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose two Game Boy Color games to use infrared linking."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择两款 Game Boy Color 游戏使用红外联机。"
+          }
+        }
+      }
+    },
+    "runtime.macLaunch.installedThreeDSProgramMismatch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The installed 3DS program failed verification. Your existing game progress was kept."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已安装的 3DS 程序校验失败。原有游戏进度已保留。"
+          }
+        }
+      }
+    },
+    "runtime.macLaunch.invalidEReaderOpponent": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose an e-Reader that supports a link cable as Player 2."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择一台支持联机线的 e-Reader 作为玩家 2。"
+          }
+        }
+      }
+    },
+    "runtime.macLaunch.missingCore": {
+      "comment": "%@ is the filename of the emulator core.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The emulator core “%@” is missing. Download the full Handheld Studio build and reinstall the app."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少模拟核心「%@」。请下载完整版 Handheld Studio 并重新安装。"
+          }
+        }
+      }
+    },
+    "runtime.macLaunch.missingDSAccessoryCore": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This installation is missing a melonDS core that supports the selected DS mode. Download the full Handheld Studio build and reinstall the app."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前安装缺少支持所选 DS 模式的 melonDS 内核。请下载完整版 Handheld Studio 并重新安装。"
+          }
+        }
+      }
+    },
+    "runtime.macLaunch.pocketWalkerConnectionFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not establish an infrared connection between the cartridge and the Pokéwalker."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法建立卡带与 Pokéwalker 的红外连接。"
+          }
+        }
+      }
+    },
+    "runtime.macLaunch.printerRequiresGameBoy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select one Game Boy or Game Boy Color game to use with the printer."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择一款 Game Boy 或 Game Boy Color 游戏连接打印机。"
+          }
+        }
+      }
+    },
+    "runtime.macLaunch.requiresExternalEmulator": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This platform requires an external emulator."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "该平台需要外部模拟器。"
+          }
+        }
+      }
+    },
+    "runtime.macLaunch.requiresJapaneseEReader": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Use a Japanese Card e-Reader+ to link with this Japanese Pokémon game."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这款日版宝可梦需要日版 Card e-Reader+ 联机。"
+          }
+        }
+      }
+    },
+    "runtime.macLaunch.unsupportedEReaderCore": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The current link core could not start this e-Reader."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前联机内核无法启动这台 e-Reader。"
+          }
+        }
+      }
+    },
+    "runtime.macLaunch.unsupportedGameBoyModel": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose Automatic in the game library to use a Game Boy model supported by this cartridge."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这张卡带不支持所选的 Game Boy 主机模式。请在游戏库选择自动模式。"
+          }
+        }
+      }
+    },
+    "runtime.macLaunch.wirelessRequiresGameBoyAdvance": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose two Game Boy Advance games to use the Wireless Adapter."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择两款 Game Boy Advance 游戏使用无线适配器。"
+          }
+        }
+      }
+    },
+    "runtime.ryubingGraphics.bundleConfiguration": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Ryubing app prioritizes its bundled Config.json. Select a Ryubing app that uses the settings file in its data directory."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个 Ryubing 应用包内的 Config.json 会优先加载。请选择使用数据目录中设置文件的 Ryubing 应用。"
+          }
+        }
+      }
+    },
+    "runtime.ryubingGraphics.invalidProfileConfiguration": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not read the Ryubing settings file. Check and save the settings in Ryubing."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取 Ryubing 设置文件。请在 Ryubing 中检查并保存设置。"
+          }
+        }
+      }
+    },
+    "runtime.ryubingGraphics.missingProfileConfiguration": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Open Ryubing once to create its settings file, then select a rendering scale for the game."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先打开一次 Ryubing，让它建立设置文件，再选择游戏渲染倍率。"
+          }
+        }
+      }
+    },
+    "runtime.ryubingGraphics.unresolvedThreadingConfiguration": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not identify the game’s Title ID. Ryubing has game-specific rendering thread settings, so the selected resolution could not be applied safely."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法识别这个游戏的 Title ID。Ryubing 存在与全局设置不同的游戏线程配置，本次无法安全应用所选分辨率。"
+          }
+        }
+      }
+    },
+    "runtime.ryubingUpdate.configurationBusy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This game's update settings are being saved."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此游戏的更新配置正在保存。"
+          }
+        }
+      }
+    },
+    "runtime.ryubingUpdate.configurationChanged": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ryubing's update settings have changed. Close and reopen this window."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ryubing 的配置已变化。请关闭窗口后重新打开。"
+          }
+        }
+      }
+    },
+    "runtime.ryubingUpdate.configurationUnreadable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not read Ryubing's update configuration. Check the game's update settings in Ryubing."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ryubing 的更新配置无法读取。请在模拟器里检查这个游戏的更新设置。"
+          }
+        }
+      }
+    },
+    "runtime.ryubingUpdate.selectedPackageUnreadable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The selected update package could not be read."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所选更新包当前无法读取。"
+          }
+        }
+      }
+    },
+    "runtime.session.alreadyRunning": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Close the current game first."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先关闭当前游戏。"
+          }
+        }
+      }
+    },
+    "runtime.session.dsSystemFilesRequired": {
+      "extractionState": "manual",
+      "comment": "%@ is the launch message, which may include the original core diagnostic. Keep the guidance on a new line.",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@\nIn the game library, open DS System Files (DS 系统资料) to import your own BIOS and firmware backups."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@\n可在游戏库的「DS 系统资料」中导入自己的 BIOS 和固件备份。"
+          }
+        }
+      }
+    },
+    "runtime.session.halted": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The game has stopped running."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "游戏已停止运行。"
+          }
+        }
+      }
+    },
+    "runtime.session.inactive": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Start a game first."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先启动游戏。"
+          }
+        }
+      }
+    },
+    "runtime.session.invalidBundledCoreManifest": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The bundled emulator core has an invalid capabilities manifest."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内置模拟核心的能力清单无效。"
+          }
+        }
+      }
+    },
+    "runtime.session.launchFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not start the game."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法启动游戏。"
+          }
+        }
+      }
+    },
+    "runtime.session.unsupportedPlatform": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This version cannot run games for that platform."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前版本无法启动该平台的游戏。"
+          }
+        }
+      }
+    },
+    "runtime.slot2.staleGame": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The cartridge or solo progress in the library has changed. Reopen the dual-slot settings."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "游戏库中的卡带或单人进度已变更，请重新打开双卡设置。"
+          }
+        }
+      }
+    },
+    "runtime.slot2.staleRecord": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The selected dual-slot save record could not be found."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到所选的双卡存档记录。"
+          }
+        }
+      }
+    },
+    "runtime.state.alternateBackupUnavailable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In the game library, verify that both files are the same 3DS backup and switch to the matching file before loading."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先在游戏库核对并切换同一份 3DS 备份。"
+          }
+        }
+      }
+    },
+    "runtime.state.incompatible": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This save state belongs to a different game file or core build."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个即时存档来自不同的游戏文件或内核构建。"
+          }
+        }
+      }
+    },
+    "runtime.state.invalid": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The save state file is invalid."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "即时存档文件无效。"
+          }
+        }
+      }
+    },
+    "runtime.state.loadFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The core could not load this save state."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "内核未能载入这个即时存档。"
+          }
+        }
+      }
+    },
+    "runtime.state.loadUnsupported": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The current core cannot load save states."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前内核无法读取即时存档。"
+          }
+        }
+      }
+    },
+    "runtime.state.missing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This save state file could not be found."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到这个即时存档文件。"
+          }
+        }
+      }
+    },
+    "runtime.state.saveFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The emulator could not create the save state."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模拟器未能创建即时存档。"
+          }
+        }
+      }
+    },
+    "runtime.state.saveUnsupported": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The current core cannot create a save state."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前内核无法创建即时存档。"
+          }
+        }
+      }
+    },
+    "runtime.studioOperation.applyingPatch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Applying cartridge patch…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在应用卡带补丁…"
+          }
+        }
+      }
+    },
+    "runtime.studioOperation.busy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wait for the current game operation to finish."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请等待当前游戏操作完成。"
+          }
+        }
+      }
+    },
+    "runtime.studioOperation.closing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saving and closing the game…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在保存并关闭游戏…"
+          }
+        }
+      }
+    },
+    "runtime.studioOperation.installing": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installing the 3DS game…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在安装 3DS 游戏…"
+          }
+        }
+      }
+    },
+    "runtime.studioOperation.invalidExternalApplication": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This application cannot be used as %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个应用无法作为 %@ 打开。"
+          }
+        }
+      }
+    },
+    "runtime.studioOperation.opening": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Starting the game…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在启动游戏…"
+          }
+        }
+      }
+    },
+    "runtime.studioOperation.session": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Processing the game session…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在处理游戏会话…"
+          }
+        }
+      }
+    },
+    "runtime.studioOperation.updatingSaves": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Updating saves…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在处理存档…"
+          }
+        }
+      }
+    },
+    "runtime.switchCompression.destinationExists": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The destination for the expanded backup already exists."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解包目标已存在。"
+          }
+        }
+      }
+    },
+    "runtime.switchCompression.exceedsLimit": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The expanded Switch backup exceeds the available storage or file size limit."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "解包后的 Switch 备份超出可用大小。"
+          }
+        }
+      }
+    },
+    "runtime.switchCompression.invalidLayout": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The compressed backup has an invalid file table or cartridge partition."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "压缩备份的文件目录或卡带分区无效。"
+          }
+        }
+      }
+    },
+    "runtime.switchCompression.sourceChanged": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The compressed Switch backup changed while it was being read."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "读取期间 Switch 压缩备份发生变化。"
+          }
+        }
+      }
+    },
+    "runtime.switchCompression.unsupportedFormat": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select an NSZ or XCZ backup and expand it to the corresponding NSP or XCI format."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择 NSZ 或 XCZ，并输出为对应的 NSP 或 XCI。"
+          }
+        }
+      }
+    },
+    "runtime.switchContainer.emptyContent": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Switch package or cartridge backup contains no usable game content."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch 游戏包或卡带备份中没有可用的游戏内容。"
+          }
+        }
+      }
+    },
+    "runtime.switchContainer.invalidFileTable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Switch package or cartridge backup has an invalid file table."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch 游戏包或卡带备份的文件表无效。"
+          }
+        }
+      }
+    },
+    "runtime.switchContainer.invalidHeader": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Switch package or cartridge backup has an invalid header."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch 游戏包或卡带备份的文件头无效。"
+          }
+        }
+      }
+    },
+    "runtime.switchContainer.missingSecurePartition": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Switch cartridge backup is missing its secure partition."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch 卡带备份缺少安全分区。"
+          }
+        }
+      }
+    },
+    "runtime.switchContainer.tableTooLarge": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Switch package or cartridge backup has a file table that exceeds the size limit."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch 游戏包或卡带备份的文件表超出大小限制。"
+          }
+        }
+      }
+    },
+    "runtime.switchContainer.truncated": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Switch package or cartridge backup is incomplete."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch 游戏包或卡带备份不完整。"
+          }
+        }
+      }
+    },
+    "runtime.switchContainer.unreadable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Switch package or cartridge backup could not be read."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取此 Switch 游戏包或卡带备份。"
+          }
+        }
+      }
+    },
+    "runtime.switchDLC.destinationExists": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A temporary Switch add-on file already exists. Launch the game again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch 附加内容临时文件已存在。请重新启动游戏。"
+          }
+        }
+      }
+    },
+    "runtime.switchDLC.exceedsLimit": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Switch add-on exceeds the available storage space or file size limit."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch 附加内容超出可用存储空间或文件大小限制。"
+          }
+        }
+      }
+    },
+    "runtime.switchDLC.missingHeaderKey": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Set up a readable NCA header key in the selected emulator’s system files first."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先在所选模拟器的系统资料中配置可读取的 NCA 头部密钥。"
+          }
+        }
+      }
+    },
+    "runtime.switchDLC.mixedContent": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select a standalone DLC package. This file also contains other game content."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择单独的 DLC 包。这个文件还包含其他游戏内容。"
+          }
+        }
+      }
+    },
+    "runtime.switchDLC.noMatchingContent": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This package does not contain DLC matching the base game’s Title ID."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此包没有与这个本体 Title ID 匹配的 DLC。"
+          }
+        }
+      }
+    },
+    "runtime.switchDLC.sourceChanged": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Switch add-on package changed while it was being read. Launch the game again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "读取期间 Switch 附加内容包发生变化。请重新启动游戏。"
+          }
+        }
+      }
+    },
+    "runtime.switchDLC.unreadableHeader": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not read the NCA headers in this package. Check the file and the selected emulator’s system files."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取包内的 NCA 头部。请检查文件和所选模拟器的系统资料。"
+          }
+        }
+      }
+    },
+    "runtime.switchMod.ambiguousTitleFolder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "More than one folder has this Title ID with different capitalization. Merge the folders in Finder."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有多个大小写不同的同一 Title ID 目录。请在 Finder 中合并目录。"
+          }
+        }
+      }
+    },
+    "runtime.switchMod.duplicateContentFolder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The mod contains more than one subfolder named %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模组中有多个同名的 %@ 子目录。"
+          }
+        }
+      }
+    },
+    "runtime.switchMod.expectedDirectory": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The mod path must point to a folder."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模组路径应为文件夹。"
+          }
+        }
+      }
+    },
+    "runtime.switchMod.invalidFolderName": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a visible, named mod folder."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择有名称的模组文件夹。"
+          }
+        }
+      }
+    },
+    "runtime.switchMod.invalidTitleID": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Title ID must contain 16 hexadecimal digits."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Title ID 应为 16 位十六进制。"
+          }
+        }
+      }
+    },
+    "runtime.switchMod.linkedContentFolder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The mod contains a symbolic link. Choose a standalone extracted folder."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模组里有符号链接。请选择解压后的独立文件夹。"
+          }
+        }
+      }
+    },
+    "runtime.switchMod.locationChanged": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The mod has moved. Reopen the mod list."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模组位置已变更，请重新打开模组列表。"
+          }
+        }
+      }
+    },
+    "runtime.switchMod.missingContentFolders": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a mod folder with a romfs, exefs, or cheats subfolder directly inside it."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择直接包含 romfs、exefs 或 cheats 子目录的模组文件夹。"
+          }
+        }
+      }
+    },
+    "runtime.switchMod.nameInUse": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A mod named “%@” already exists. Rename the folder for the new mod."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已存在同名模组「%@」。请为新模组换一个文件夹名。"
+          }
+        }
+      }
+    },
+    "runtime.switchMod.sourceInsideModFolder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose a source outside the mod data folder."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择位于模组资料目录之外的来源。"
+          }
+        }
+      }
+    },
+    "runtime.switchMod.unreadableFolder": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not read the mod folder."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取模组文件夹。"
+          }
+        }
+      }
+    },
+    "runtime.switchMod.unsupportedFile": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The mod contains symbolic links or special files. Choose a standalone extracted folder."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模组里有符号链接或特殊文件。请选择解压后的独立文件夹。"
+          }
+        }
+      }
+    },
+    "runtime.switchNCZ.invalidBlocks": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The NCZ compressed block table is invalid."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NCZ 的压缩分块表无效。"
+          }
+        }
+      }
+    },
+    "runtime.switchNCZ.invalidHeader": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "An NCZ member in the compressed Switch backup has an invalid header."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Switch 压缩备份中的 NCZ 文件头无效。"
+          }
+        }
+      }
+    },
+    "runtime.switchNCZ.invalidSections": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The NCZ data sections overlap, are missing, or extend beyond the file."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NCZ 的数据区间重叠、缺失或超出范围。"
+          }
+        }
+      }
+    },
+    "runtime.switchNCZ.invalidStream": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The NCZ compressed data is damaged or expands to an unexpected size."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NCZ 的压缩数据损坏或展开尺寸不符。"
+          }
+        }
+      }
+    },
+    "runtime.switchNCZ.truncated": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The NCZ data was only partially written."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NCZ 的数据未完整写入。"
+          }
+        }
+      }
+    },
+    "runtime.switchNCZ.unsupportedEncryption": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This version cannot restore the encryption type used by the NCZ member."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "NCZ 使用当前版本无法还原的加密类型。"
+          }
+        }
+      }
+    },
+    "runtime.switchSave.backupUnreadable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not read the selected save backup."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取所选的存档备份。"
+          }
+        }
+      }
+    },
+    "runtime.switchSave.destinationLocationChanged": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The destination save location has changed. Refresh the save list."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "目标存档位置已变化。请刷新存档列表。"
+          }
+        }
+      }
+    },
+    "runtime.switchSave.edenSizeUnreadable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not read Eden's save-size metadata."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eden 的存档大小资料无法读取。"
+          }
+        }
+      }
+    },
+    "runtime.switchSave.inUse": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This save is in use. Exit the emulator or wait for the other copy to finish."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个存档正在使用。请退出模拟器或等另一项复制完成。"
+          }
+        }
+      }
+    },
+    "runtime.switchSave.sameSourceAndDestination": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose different source and destination saves."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择不同的来源和目标存档。"
+          }
+        }
+      }
+    },
+    "runtime.switchSave.saveFolderUnreadable": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not read the game save folder."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取游戏存档文件夹。"
+          }
+        }
+      }
+    },
+    "runtime.switchSave.sourceEmpty": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The source has no in-game save data yet."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来源还没有游戏内存档。"
+          }
+        }
+      }
+    },
+    "runtime.switchSave.sourceLocationChanged": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The source save location has changed. Refresh the save list."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "来源存档位置已变化。请刷新存档列表。"
+          }
+        }
+      }
+    },
+    "runtime.switchSave.unsupportedFile": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The save folder contains a symbolic link or a special file."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "存档文件夹中有符号链接或特殊文件。"
+          }
+        }
+      }
+    },
+    "runtime.switchSave.wirelessLocationChanged": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The multiplayer save location has changed. Refresh the save list."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "联机存档位置已变化。请刷新存档列表。"
+          }
+        }
+      }
+    },
+    "runtime.switchSetup.chooseApplication": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Choose the %@ app in the sidebar first."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先在侧栏选择 %@ 应用。"
+          }
+        }
+      }
+    },
+    "runtime.switchSplit.duplicate": {
+      "comment": "%@ is the filename of one of the duplicate parts.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Two game parts use the same number, including “%@”."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "有两个游戏分卷使用同一个编号（包括「%@」）。"
+          }
+        }
+      }
+    },
+    "runtime.switchSplit.invalidPart": {
+      "comment": "%@ is the filename of the invalid part.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The game part “%@” has an invalid number, file type, or size."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "游戏分卷「%@」的编号、文件类型或大小无效。"
+          }
+        }
+      }
+    },
+    "runtime.switchSplit.missing": {
+      "comment": "%@ is the expected filename of the missing part.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The game part “%@” is missing. Keep all parts from this backup together."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缺少游戏分卷「%@」。请将同组分卷放在一起。"
+          }
+        }
+      }
+    },
+    "runtime.switchSplit.tooLarge": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The game parts are too large to join into a single file."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "游戏分卷的总大小超过可合并范围。"
+          }
+        }
+      }
+    },
+    "runtime.switchUpdate.addOnOnly": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This file contains DLC only. Import it through Manage Switch DLC (管理 Switch DLC)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此文件只包含 DLC。请通过「管理 Switch DLC」导入。"
+          }
+        }
+      }
+    },
+    "runtime.switchUpdate.baseGame": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This file contains the base game. Select an update for this game."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此文件是游戏本体。请选择这个游戏的更新包。"
+          }
+        }
+      }
+    },
+    "runtime.switchUpdate.missingUpdate": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This file contains no recognizable game update. Select an update for this game."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此文件没有可识别的游戏更新。请选择这个游戏的更新包。"
+          }
+        }
+      }
+    },
+    "runtime.switchUpdate.wrongBaseTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The entered Title ID does not match the base game. Check the base game’s Title ID."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "填写的 Title ID 与游戏本体不符。请核对本体编号。"
+          }
+        }
+      }
+    },
+    "runtime.switchUpdate.wrongUpdateTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This update is for another game. Select an update that matches the current base game’s Title ID."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此更新包属于其他游戏。请选择与当前本体 Title ID 匹配的更新。"
+          }
+        }
+      }
+    },
+    "runtime.threeDSArchive.changedSource": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The CIA file changed after it was checked. Select the file again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CIA 文件在检查后发生变化。请重新选择。"
+          }
+        }
+      }
+    },
+    "runtime.threeDSArchive.encrypted": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select a fully decrypted 3DS CIA package."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择已完整解密的 3DS CIA。"
+          }
+        }
+      }
+    },
+    "runtime.threeDSArchive.hashMismatch": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The CIA content failed SHA-256 verification. Check the backup file."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CIA 内容的 SHA-256 校验失败。请检查备份文件。"
+          }
+        }
+      }
+    },
+    "runtime.threeDSArchive.invalidArchive": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The structure of this CIA file could not be read."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取这个 CIA 文件的结构。"
+          }
+        }
+      }
+    },
+    "runtime.threeDSArchive.invalidContent": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The CIA package is missing a usable program or contains an invalid content range."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CIA 中缺少可用的程序，或内容范围无效。"
+          }
+        }
+      }
+    },
+    "runtime.threeDSArchive.invalidDestination": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The CIA package could not be written to the staging location. Check the folder and destination files."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法写入 CIA 的暂存位置。请检查目录和目标文件。"
+          }
+        }
+      }
+    },
+    "runtime.threeDSArchive.invalidMetadata": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The CIA content manifest is missing, damaged, or failed verification."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CIA 的内容清单缺失、损坏或校验失败。"
+          }
+        }
+      }
+    },
+    "runtime.threeDSArchive.notApplication": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select a CIA package for a base 3DS game or demo. This package’s Title ID identifies other content."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择 3DS 游戏本体或试玩版 CIA。这个包的 Title ID 对应其他内容。"
+          }
+        }
+      }
+    },
+    "runtime.threeDSArchive.notUpdate": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Select a CIA package for a 3DS game update. This package’s Title ID identifies other content."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请选择 3DS 游戏更新 CIA。这个包的 Title ID 对应其他内容。"
+          }
+        }
+      }
+    },
+    "runtime.threeDSArchive.wrongTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The CIA Title ID does not match its program or the selected 3DS game."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CIA 的 Title ID 与其程序或所选 3DS 游戏不匹配。"
+          }
+        }
+      }
+    },
+    "runtime.threeDSTextures.exceedsLimits": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The texture pack exceeds the limits for file size, file count, or folder depth."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "材质包的文件大小、数量或目录深度超出限制。"
+          }
+        }
+      }
+    },
+    "runtime.threeDSTextures.invalidConfig": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The options or texture mappings in pack.json are invalid."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "pack.json 的选项或纹理映射无效。"
+          }
+        }
+      }
+    },
+    "runtime.threeDSTextures.invalidImage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The texture pack file %1$@ is damaged or uses an unsupported format."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "材质包里的文件 %1$@ 已损坏或格式不受支持。"
+          }
+        }
+      }
+    },
+    "runtime.threeDSTextures.noTextures": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Azahar found no replacement textures in this folder. Choose a texture pack containing tex1_ files or a pack.json mapping."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个目录里没有 Azahar 可以识别的替换材质。请选择包含 tex1_ 文件或 pack.json 映射的材质包。"
+          }
+        }
+      }
+    },
+    "runtime.threeDSTextures.unsafePath": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The texture pack folder contains symbolic links or unrecognized files."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "材质包目录包含符号链接或无法识别的文件。"
+          }
+        }
+      }
+    },
+    "runtime.threeDSUpdateStore.busy": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The update settings for this game are being written."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此游戏的更新配置正在写入。"
+          }
+        }
+      }
+    },
+    "runtime.threeDSUpdateStore.changedVersion": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The cached update has changed. Check the game update again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "缓存的更新内容已变化。请重新检查游戏更新。"
+          }
+        }
+      }
+    },
+    "runtime.threeDSUpdateStore.installedVersion": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installed update"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已安装更新"
+          }
+        }
+      }
+    },
+    "runtime.threeDSUpdateStore.packageVersion": {
+      "comment": "The first argument is the decoded release version; the second is the raw TMD version.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Package version %1$@ (TMD %2$@)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "包版本 %1$@（TMD %2$@）"
+          }
+        }
+      }
+    },
+    "runtime.threeDSUpdateStore.unknownBackupVersion": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Backup with unknown version"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "未识别版本的备份"
+          }
+        }
+      }
+    },
+    "runtime.threeDSUpdateStore.unsafeLayout": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The 3DS update directory contains unrecognized files or links."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "3DS 更新目录含有无法识别的文件或链接。"
+          }
+        }
+      }
+    },
+    "runtime.threeDSUpdateStore.wrongTitle": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This update package does not match the base game’s Title ID."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这个更新包与游戏本体的 Title ID 不匹配。"
+          }
+        }
+      }
+    },
+    "runtime.wireless.content.baseGame": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Base game"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本体"
+          }
+        }
+      }
+    },
+    "runtime.wireless.content.dlcDisabled": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DLC disabled"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "禁用 DLC"
+          }
+        }
+      }
+    },
+    "runtime.wireless.content.dlcEntries": {
+      "comment": "%@ is the number of selected DLC items.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DLC entries: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DLC %@ 项"
+          }
+        }
+      }
+    },
+    "runtime.wireless.content.dlcPackages": {
+      "comment": "%@ is the number of selected DLC items.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DLC packages × %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DLC 包 × %@"
+          }
+        }
+      }
+    },
+    "runtime.wireless.content.playerSelection": {
+      "comment": "%@ is the player number.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Player %@ selection"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "玩家 %@ 已选"
+          }
+        }
+      }
+    },
+    "runtime.wireless.content.updateDisabled": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Base game (update disabled)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本体（禁用更新）"
+          }
+        }
+      }
+    },
+    "runtime.wireless.edenContent.externalStorage": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Eden storage path is outside the player’s multiplayer directory."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eden 存储路径在该玩家的联机目录以外。"
+          }
+        }
+      }
+    },
+    "runtime.wireless.edenContent.externalStorageForPlayer": {
+      "comment": "%@ is the player number.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Player %@’s Eden storage path is outside their multiplayer directory. Choose a storage path within that player’s multiplayer directory."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "玩家 %@ 的 Eden 存储路径在其联机目录以外。请为该玩家选择联机目录内的存储路径。"
+          }
+        }
+      }
+    },
+    "runtime.wireless.edenContent.invalidProfiles": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Eden multiplayer configuration cannot be used safely. Check both players’ respective settings directories."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eden 联机配置文件无法安全使用。请检查两位玩家各自的设置目录。"
+          }
+        }
+      }
+    },
+    "runtime.wireless.edenContent.missingKeys": {
+      "comment": "%@ is the player number.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Player %@ has no readable Switch keys. Turn off content syncing, open the multiplayer window, and import the system files there."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "玩家 %@ 缺少可读取的 Switch 密钥。请先取消同步并打开联机窗口，在该窗口导入系统资料。"
+          }
+        }
+      }
+    },
+    "runtime.wireless.edenContent.portableProfile": {
+      "comment": "%@ is the player number.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Player %@’s multiplayer storage contains a portable Eden directory that takes precedence. Move that user folder out and keep each player’s XDG settings."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "玩家 %@ 的联机存储中有优先使用的 Eden 便携目录。请移出该 user 文件夹，保留玩家各自的 XDG 配置。"
+          }
+        }
+      }
+    },
+    "runtime.wireless.edenContent.titleMismatch": {
+      "comment": "%@ is the player number.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The content selected for player %@ does not match the base game’s Title ID. Check the Eden update and DLC selections in the library."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "玩家 %@ 所选内容与游戏本体的 Title ID 不匹配。请核对游戏库里的 Eden 更新和 DLC。"
+          }
+        }
+      }
+    },
+    "runtime.wireless.room.alreadyRunning": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This multiplayer save is in use. Close the emulator windows you opened earlier."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "这份联机存档正在使用。请先关闭之前启动的模拟器窗口。"
+          }
+        }
+      }
+    },
+    "runtime.wireless.room.clientExited": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The emulator closed immediately after launch. Check its messages."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模拟器启动后立即退出。请检查模拟器的提示。"
+          }
+        }
+      }
+    },
+    "runtime.wireless.room.engineMissing": {
+      "comment": "%@ is the platform or emulator used for multiplayer.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Local multiplayer for %@ requires its emulator."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 联机需要对应的模拟器。"
+          }
+        }
+      }
+    },
+    "runtime.wireless.room.helperMissing": {
+      "comment": "%@ is the console or emulator name.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This installation is missing the local room component for %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "此安装包缺少 %@ 本机房间组件。"
+          }
+        }
+      }
+    },
+    "runtime.wireless.room.invalidInstance": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The emulator did not open a separate game window."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "模拟器没有启动独立的游戏窗口。"
+          }
+        }
+      }
+    },
+    "runtime.wireless.room.invalidProfiles": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not create separate multiplayer save directories for both players."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法为两位玩家建立独立的联机存档目录。"
+          }
+        }
+      }
+    },
+    "runtime.wireless.room.portableProfiles": {
+      "comment": "The arguments are the emulator name and the directory path.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ prioritizes the adjacent portable directory “%@”. Use a copy of the app without an adjacent user folder so each player can save separately."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ 会优先使用旁边的便携目录「%@」。请使用旁边没有 user 文件夹的应用副本，以便为两位玩家独立保存。"
+          }
+        }
+      }
+    },
+    "runtime.wireless.room.roomFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not start the local room."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法启动本机房间。"
+          }
+        }
+      }
+    },
+    "runtime.wireless.room.ryubingRelayFailed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not start the Ryubing room at 127.0.0.1:30456. Check whether the port is already in use."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法在 127.0.0.1:30456 启动 Ryubing 房间。请检查该端口是否已被占用。"
+          }
+        }
+      }
+    },
+    "runtime.wireless.ryubingContent.invalidContentPath": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A path in the Ryubing game content settings is invalid. Select the update or DLC file again."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ryubing 游戏内容设置中的路径无效。请重新选择更新或 DLC 文件。"
+          }
+        }
+      }
+    },
+    "runtime.wireless.ryubingContent.invalidJournal": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not restore the Ryubing content settings from before multiplayer. Check the backup in this pair’s directory."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法恢复 Ryubing 联机前的内容设置。请检查该配对目录中的备份。"
+          }
+        }
+      }
+    },
+    "runtime.wireless.ryubingContent.invalidProfiles": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not access the Ryubing multiplayer content directory."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法访问 Ryubing 的联机内容目录。"
+          }
+        }
+      }
+    },
+    "runtime.wireless.ryubingContent.invalidSettings": {
+      "comment": "%@ is the settings filename.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not read the Ryubing game content settings in “%@”."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取 Ryubing 的游戏内容设置「%@」。"
+          }
+        }
+      }
+    },
+    "runtime.wireless.ryubingContent.missingPackage": {
+      "comment": "%@ is the update or DLC filename.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The selected Ryubing update or DLC file “%@” cannot be read."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "所选的 Ryubing 更新或 DLC 文件「%@」当前无法读取。"
+          }
+        }
+      }
+    },
+    "runtime.wireless.ryubingContent.unrelatedPackage": {
+      "comment": "%@ is the content package filename.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Ryubing content package “%@” does not match the game’s Title ID."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ryubing 内容包「%@」与本次联机的游戏编号不匹配。"
+          }
+        }
+      }
+    },
+    "runtime.wireless.ryubingProfiles.bundleConfiguration": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This Ryubing app prioritizes its bundled settings. Start multiplayer with the Ryubing app included with Handheld Studio."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "当前 Ryubing 的应用包内设置优先。请使用游戏库随附的 Ryubing 开启联机。"
+          }
+        }
+      }
+    },
+    "runtime.wireless.ryubingProfiles.invalidConfiguration": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not read the Ryubing multiplayer settings. Check Config.json in the affected player’s directory."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取联机用的 Ryubing 设置。请在对应的玩家目录中检查 Config.json。"
+          }
+        }
+      }
+    },
+    "runtime.wireless.ryubingProfiles.invalidProfiles": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not create separate Ryubing multiplayer profiles for both players."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法为两位玩家建立独立的 Ryubing 联机资料目录。"
+          }
+        }
+      }
+    },
+    "runtime.wireless.ryubingProfiles.missingDefaults": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not find the default Ryubing multiplayer settings."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "找不到 Ryubing 联机的默认设置文件。"
+          }
+        }
+      }
+    },
+    "runtime.wireless.ryubingProfiles.unresolvedThreading": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not identify the game’s Title ID, and the Ryubing multiplayer profile contains conflicting rendering thread settings."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法识别本次游戏的 Title ID，而 Ryubing 联机资料中存在不同的游戏渲染线程设置。"
+          }
+        }
+      }
+    },
+    "runtime.wireless.threeDSUpdate.baseGame": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Base game"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "本体"
+          }
+        }
+      }
+    },
+    "runtime.wireless.threeDSUpdate.installed": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Installed update"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已安装的更新"
+          }
+        }
+      }
+    },
+    "runtime.wireless.threeDSUpdate.playerLabel": {
+      "comment": "%@ is the local wireless player number.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Player %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "玩家 %@"
+          }
+        }
+      }
+    },
+    "runtime.wireless.threeDSUpdate.singlePlayerStorage": {
+      "comment": "%@ is the local wireless player number. The specific storage error follows this sentence.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not read the single-player update settings for player %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法读取玩家 %@ 的单人游戏更新配置。"
+          }
+        }
+      }
+    },
+    "runtime.wireless.threeDSUpdate.synchronization": {
+      "comment": "%@ is the local wireless player number. The specific synchronization error follows this sentence.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not synchronize the 3DS update for player %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法同步玩家 %@ 的 3DS 游戏更新。"
+          }
+        }
+      }
+    },
+    "runtime.wireless.threeDSUpdate.version": {
+      "comment": "%@ is the raw 3DS update TMD version.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Update TMD %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新包 TMD %@"
+          }
+        }
+      }
+    },
+    "runtime.wireless.threeDSUpdate.wirelessStorage": {
+      "comment": "%@ is the local wireless player number. The specific storage error follows this sentence.",
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Could not use the 3DS wireless storage for player %@."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法使用玩家 %@ 的 3DS 联机存储。"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

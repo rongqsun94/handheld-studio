@@ -92,7 +92,7 @@ struct SwitchModsSheet: View {
                 Button("打开模组目录") {
                     do {
                         if let shelf { NSWorkspace.shared.open(try shelf.openableFolder()) }
-                    } catch { self.error = error.localizedDescription }
+                    } catch { self.error = RuntimeAlerts.message(for: error) }
                 }
                 .disabled(shelf == nil || busy)
                 Spacer()
@@ -145,14 +145,14 @@ struct SwitchModsSheet: View {
         mods = []
         guard let title = SwitchTitleID.normalize(titleID) else { return }
         guard let profile = currentProfile(engine) else {
-            error = "请先在侧栏选择 \(engine.name) 应用。"
+            error = RuntimeAlerts.chooseSwitchApplication(engine)
             return
         }
         do {
             let destination = try SwitchModShelf(modRoot: profile.modRoot, engine: engine, titleID: title)
             mods = try destination.mods()
             shelf = destination
-        } catch { self.error = error.localizedDescription }
+        } catch { self.error = RuntimeAlerts.message(for: error) }
     }
 
     private func storeTitleID() throws {
@@ -167,7 +167,7 @@ struct SwitchModsSheet: View {
             if SwitchTitleID.normalize(titleID) != automaticTitleID { try storeTitleID() }
             dismiss()
         }
-        catch { self.error = error.localizedDescription }
+        catch { self.error = RuntimeAlerts.message(for: error) }
     }
 
     private func importFolder() {
@@ -185,7 +185,7 @@ struct SwitchModsSheet: View {
         guard let shelf, !busy else { return }
         do { try storeTitleID() }
         catch {
-            self.error = error.localizedDescription
+            self.error = RuntimeAlerts.message(for: error)
             return
         }
         busy = true
@@ -193,7 +193,7 @@ struct SwitchModsSheet: View {
             defer { busy = false }
             let result = await Task.detached { Result { try action(shelf) } }.value
             refresh()
-            if case .failure(let issue) = result { error = issue.localizedDescription }
+            if case .failure(let issue) = result { error = RuntimeAlerts.message(for: issue) }
         }
     }
 }

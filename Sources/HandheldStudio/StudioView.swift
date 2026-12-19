@@ -1,6 +1,7 @@
 import AppKit
 import ModernPlatforms
 import ROMCatalog
+import StudioCoreSupport
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -14,76 +15,35 @@ enum StudioTheme {
 
 @MainActor
 struct StudioView: View {
-    @StateObject private var library: Library
-    @ObservedObject var runtime: Runtime
-    @AppStorage("azaharPath") private var azaharPath = ""
-    @AppStorage("edenPath") private var edenPath = ""
-    @AppStorage("ryubingPath") private var ryubingPath = ""
-    @AppStorage("melonDSPath") private var melonDSPath = ""
+    @StateObject private var coordinator: StudioCoordinator
     @StateObject private var azaharLink = LocalWirelessSession(console: .threeDS)
     @StateObject private var edenLink = LocalWirelessSession(console: .switchConsole)
     @StateObject private var ryubingLink = LocalWirelessSession(console: .switchRyubing)
     @StateObject private var dsInfrared = DSInfraredSession()
     @StateObject private var pocketWalker = PocketWalkerSession()
-    @StateObject private var switchMotion = SwitchMotionSession()
+    @State private var dsAccessories: DSAccessoryCores?
     @State private var errorMessage: String?
     @State private var importing = false
-    @State private var activeImports = 0
-    @State private var preparingThreeDSApplication = false
     @State private var isDropTarget = false
     @State private var started = false
-    @State private var importingSamples = false
-    @State private var cartridgePatchGame: Game?
-    @State private var cartridgePatchInfoGame: Game?
-    @State private var slot2Game: Game?
-    @State private var slot2SaveGame: Game?
-    @State private var cableLinkGame: Game?
-    @State private var eReaderLinkGame: Game?
-    @State private var dsWirelessGame: Game?
-    @State private var dsiGame: Game?
-    @State private var dsInfraredGame: Game?
-    @State private var dsDownloadPlayGame: Game?
-    @State private var pocketWalkerGame: Game?
-    @State private var showingDSSystem = false
-    @State private var dsSystemNotice: String?
-    @State private var showingSwitchSystem = false
-    @State private var switchSystemEngine = ModernEngine.eden
-    @State private var switchModsGame: Game?
-    @State private var switchInspectionGame: Game?
-    @State private var threeDSInspectionGame: Game?
-    @State private var switchSaveGame: Game?
-    @State private var switchUpdateGame: Game?
-    @State private var switchDLCGame: Game?
-    @State private var threeDSSaveGame: Game?
-    @State private var threeDSUpdateGame: Game?
-    @State private var threeDSTextureGame: Game?
-    @State private var wirelessRequest: WirelessRequest?
-    @State private var showingLocalRoom: LocalWirelessSession.Console?
+    @State private var sheet: StudioSheet?
 
     init(paths: StudioPaths, runtime: Runtime) {
-        _library = StateObject(wrappedValue: Library(paths: paths))
-        self.runtime = runtime
+        _coordinator = StateObject(wrappedValue: StudioCoordinator(library: Library(paths: paths), runtime: runtime,
+                                                                   switchMotion: SwitchMotionSession()))
     }
+
+    private var library: Library { coordinator.library }
+    private var runtime: Runtime { coordinator.runtime }
+    private var switchMotion: SwitchMotionSession { coordinator.switchMotion }
+    private var gameTransitionStatus: String? { coordinator.gameTransitionActivity.map(RuntimeAlerts.message(for:)) }
 
     var body: some View {
         NavigationSplitView {
             sidebar
                 .navigationSplitViewColumnWidth(min: 175, ideal: 198, max: 240)
         } detail: {
-            Group {
-                if let game = runtime.game {
-                    HStack(spacing: 0) {
-                        PlayerView(runtime: runtime, game: game, onClose: { attempt { try runtime.close() } })
-                        if runtime.pocketWalkerAttached {
-                            Divider()
-                            PocketWalkerPanel(accessory: pocketWalker)
-                        }
-                    }
-                } else {
-                    libraryView
-                }
-            }
-            .background(StudioTheme.background)
+            detailContent.background(StudioTheme.background)
         }
         .navigationSplitViewStyle(.balanced)
         .tint(StudioTheme.orange)
@@ -95,211 +55,7 @@ struct StudioView: View {
         } message: {
             Text(errorMessage ?? "")
         }
-        .sheet(item: $cartridgePatchGame) { game in
-            CartridgePatchSheet(game: game) { patch, expected in
-                try await library.applyCartridgePatch(patch, to: game, verifying: expected)
-            }
-        }
-        .sheet(item: $cartridgePatchInfoGame) { game in
-            if let receipt = game.patchReceipt { CartridgePatchInfoSheet(title: game.title, receipt: receipt) }
-        }
-        .sheet(item: $slot2Game) { game in
-            Slot2Sheet(game: game, gbaGames: library.games.filter { $0.platform == .gba }, dataPaths: library.paths) { rom, save, source in
-                if let source {
-                    try library.attachManagedSlot2(source: source, to: game)
-                } else {
-                    try library.attachSlot2(rom: rom, save: save, to: game)
-                }
-            }
-        }
-        .sheet(item: $slot2SaveGame) { game in
-            if let host = library.games.first(where: { $0.id == game.id }) {
-                Slot2SaveSheet(host: host, gbaGames: library.games.filter { $0.platform == .gba },
-                               adopt: library.adoptSlot2Saves, select: library.selectSlot2Saves)
-            }
-        }
-        .sheet(item: $cableLinkGame) { game in
-            if let cable = game.platform.cable {
-                CableLinkSheet(cable: cable, first: game, games: library.games.filter { $0.platform.cable == cable },
-                               paths: library.paths, launch: { request in
-                    let first = library.games.first(where: { $0.id == game.id }) ?? game
-                    try runtime.open(first, link: request)
-                    attempt { try library.markPlayed(first) }
-                }, adopt: { first, second, sides in
-                    var sizes: [CableSaveSide: Int] = [:]
-                    for side in sides {
-                        sizes[side] = try runtime.classicBatterySize(for: side == .player1 ? first : second)
-                    }
-                    try library.adoptCableSaves(first: first, second: second, sides: sides, expectedSizes: sizes)
-                }, select: library.selectCableSaves)
-            }
-        }
-        .sheet(item: $eReaderLinkGame) { game in
-            EReaderLinkSheet(game: game, readers: library.games.filter { EReaderCartridge.canLink($0) }) { reader in
-                try runtime.open(game, link: CableLinkRequest(opponent: reader, firstSave: nil, secondSave: nil, eReader: true))
-                attempt { try library.markPlayed(game) }
-            }
-        }
-        .sheet(item: $dsWirelessGame) { game in
-            dsWirelessSheet(game)
-        }
-        .sheet(item: $dsiGame) { game in
-            if let cartridge = DSiCartridge.inspect(game.url) {
-                DSiModeSheet(game: game, profile: DSiGameProfile(game: game, paths: library.paths), cartridge: cartridge) { bootingGame in
-                    if let reason = DSiCompanion.unavailableReason { throw StudioError(reason) }
-                    try runtime.close()
-                    let profile = try library.withDSiProfile(for: game) { $0 }
-                    try await Task.detached(priority: .userInitiated) {
-                        try profile.prepare(bootingGame: bootingGame)
-                    }.value
-                    try await DSiCompanion.launch(profile, bootingGame: bootingGame)
-                    if bootingGame { try library.markPlayed(game) }
-                } adopt: {
-                    try runtime.close()
-                    return try library.withDSiProfile(for: game) { try $0.adopt() }
-                }
-            }
-        }
-        .sheet(item: $dsInfraredGame) { game in
-            DSInfraredSheet(first: game, games: library.games.filter { $0.platform == .ds },
-                            paths: library.paths) { first, second, mode in
-                try await launchDSLink(first, with: second, linkStart: mode)
-            } adopt: { first, second, sides in
-                guard !dsInfrared.active else { throw StudioError("请先退出两扇 DS 联机窗口。") }
-                try runtime.close()
-                try library.adoptDSLinkSaves(first: first, second: second, sides: sides)
-            } selectSaves: { selection, first, second, adoption in
-                guard !dsInfrared.active else { throw StudioError("请先退出两扇 DS 联机窗口。") }
-                try runtime.close()
-                try library.selectDSLinkSaves(selection, first: first, second: second, adoption: adoption)
-            }
-        }
-        .sheet(item: $dsDownloadPlayGame) { game in
-            let host = library.games.first { $0.id == game.id } ?? game
-            DSDownloadPlaySheet(host: host, sources: library.games.filter { $0.platform == .ds && $0.id != host.id },
-                                paths: library.paths) { source, fresh in
-                try await launchDSLink(host, with: source, downloadPlay: true, startFresh: fresh)
-            } adopt: { source in
-                guard !dsInfrared.active else { throw StudioError("请先退出两扇下载游玩窗口。") }
-                try runtime.close()
-                try library.adoptDSDownloadPlaySaves(host: host, source: source)
-            } selectSaves: { source, adoption, selection in
-                guard !dsInfrared.active else { throw StudioError("请先退出两扇下载游玩窗口。") }
-                try runtime.close()
-                try library.setDSDownloadPlaySelection(selection, host: host, source: source, adoption: adoption)
-            } migrationChain: { source, adoption in
-                library.dsMigrationChain(host: host, source: source, adoption: adoption)
-            } selectChain: { source, adoption, selection in
-                guard !dsInfrared.active else { throw StudioError("请先退出两扇下载游玩窗口。") }
-                try runtime.close()
-                try library.setDSMigrationChainSelection(selection, host: host, source: source, adoption: adoption)
-            }
-        }
-        .sheet(item: $pocketWalkerGame) { game in
-            let images = PocketWalkerImages(directory: library.paths.gameDirectory(game).appending(path: "Pokéwalker", directoryHint: .isDirectory))
-            PocketWalkerSetup(images: images) { try await launchWithPocketWalker(game, images: images) }
-        }
-        .sheet(isPresented: $showingDSSystem) {
-            DSSystemSetupSheet(profile: library.paths.dsSystemProfile, notice: dsSystemNotice)
-        }
-        .sheet(isPresented: $showingSwitchSystem) {
-            SwitchSystemSetupSheet(initialEngine: switchSystemEngine, override: engineOverride)
-        }
-        .sheet(item: $switchModsGame) { game in
-            SwitchModsSheet(game: game, ryubingHomebrewProfile: library.paths.ryubingHomebrewProfile,
-                            override: engineOverride) { engine, title in
-                try library.setSwitchModTitleID(title, engine: engine, for: game)
-            }
-        }
-        .sheet(item: $switchInspectionGame) { game in
-            SwitchFileInspectionSheet(game: game,
-                                      application: ModernLauncher.installedApplication(for: game.switchEngine,
-                                                                                      override: engineOverride(game.switchEngine)),
-                                      ryubingHomebrewProfile: library.paths.ryubingHomebrewProfile)
-        }
-        .sheet(item: $threeDSInspectionGame) { game in
-            ThreeDSFileInspectionSheet(game: game)
-        }
-        .sheet(item: $switchSaveGame) { game in
-            SwitchSaveSheet(game: game, libraryGames: library.games, paths: library.paths, engineOverride: engineOverride) { title in
-                try library.setSwitchSaveTitleID(title, for: game)
-            }
-        }
-        .sheet(item: $switchUpdateGame) { game in
-            SwitchUpdatesSheet(game: game, paths: library.paths, application: engineOverride) { title, engine, choices in
-                try library.setSwitchUpdates(title: title, engine: engine, choices: choices, for: game)
-            }
-        }
-        .sheet(item: $switchDLCGame) { game in
-            SwitchDLCSheet(game: game, paths: library.paths, application: engineOverride) { title, eden in
-                try library.setSwitchDLC(title: title, eden: eden, for: game)
-            }
-        }
-        .sheet(item: $threeDSSaveGame) { game in
-            if let save = ThreeDSSave(game: game) {
-                ThreeDSSaveSheet(game: game, games: library.games, save: save, paths: library.paths,
-                                 application: engineOverride(.azahar)) {
-                    runtime.game?.platform != .threeDS
-                }
-            }
-        }
-        .sheet(item: $threeDSUpdateGame) { game in
-            if let titleID = game.threeDSBaseTitleID {
-                ThreeDSUpdateSheet(game: game, titleID: titleID, paths: library.paths,
-                                   application: engineOverride(.azahar)) {
-                    runtime.game?.platform == .threeDS
-                }
-            }
-        }
-        .sheet(item: $threeDSTextureGame) { game in
-            if let pack = ThreeDSTexturePack(for: game, paths: library.paths) {
-                ThreeDSTexturePackSheet(game: game, pack: pack) { enabled in
-                    try library.setThreeDSTexturePackEnabled(enabled, for: game)
-                }
-            }
-        }
-        .sheet(item: $wirelessRequest) { request in
-            let game = request.game
-            let console = request.console
-            let session = wirelessSession(for: console)
-            LocalWirelessSheet(session: session, first: game,
-                               games: library.games.filter { wirelessConsole(for: $0) == wirelessConsole(for: game) }) { second, followsContent in
-                if console == .threeDS, ModernLauncher.azaharUpdateInProgress {
-                    throw ModernLaunchError.azaharUpdateInProgress
-                }
-                try runtime.close()
-                let firstLaunch: (game: Game, program: URL)
-                let secondLaunch: (game: Game, program: URL)
-                if console == .threeDS {
-                    firstLaunch = try await library.prepareThreeDSWirelessProgram(game)
-                    secondLaunch = game.id == second.id ? firstLaunch : try await library.prepareThreeDSWirelessProgram(second)
-                } else {
-                    firstLaunch = (game, game.url)
-                    secondLaunch = (second, second.url)
-                }
-                let updates = followsContent && console == .threeDS ? try ThreeDSWirelessUpdates(
-                    first: threeDSWirelessUpdateSource(for: firstLaunch.game),
-                    second: threeDSWirelessUpdateSource(for: secondLaunch.game)
-                ) : nil
-                let edenContent = followsContent && console == .switchConsole
-                    ? EdenWirelessContent(first: game.edenWirelessSelection, second: second.edenWirelessSelection)
-                    : nil
-                let ryubingContent = followsContent && console == .switchRyubing
-                    ? RyubingWirelessContent(first: game.canFollowRyubingWirelessContent,
-                                             second: second.canFollowRyubingWirelessContent)
-                    : nil
-                let pair = library.paths.wirelessLinkDirectory(game, with: second, console: console)
-                try await session.start(firstLaunch.program, secondLaunch.program, profileRoot: pair,
-                                        using: engineOverride(console.engine),
-                                        threeDSUpdates: updates, edenContent: edenContent,
-                                        ryubingHomebrewProfile: library.paths.ryubingHomebrewProfile, ryubingContent: ryubingContent)
-                attempt { try library.markPlayed(game) }
-            }
-        }
-        .sheet(item: $showingLocalRoom) { console in
-            let session = wirelessSession(for: console)
-            LocalRoomView(console: console, connection: session.connection, end: session.close)
-        }
+        .sheet(item: $sheet, content: sheetContent)
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
             azaharLink.close()
             edenLink.close()
@@ -317,7 +73,11 @@ struct StudioView: View {
             if let message { errorMessage = message }
         }
         .onOpenURL { url in
-            Task { await importGames([url], replaceCurrentGame: true) }
+            Task { await importGames([url], intent: .openDocument) }
+        }
+        .task {
+            let paths = library.paths
+            dsAccessories = await Task.detached(priority: .utility) { DSAccessoryCores(paths: paths) }.value
         }
         .task {
             guard !started else { return }
@@ -328,8 +88,10 @@ struct StudioView: View {
                 do {
                     guard let first = try library.insert([URL(fileURLWithPath: arguments[index + 1])]),
                           let second = try library.insert([URL(fileURLWithPath: arguments[index + 2])]) else { return }
-                    try await launchDSLink(first, with: second, downloadPlay: arguments[index] == "--ds-download-play")
-                } catch { errorMessage = error.localizedDescription }
+                    try await coordinator.launchDSLink(first, with: second, session: dsInfrared,
+                                                       downloadPlay: arguments[index] == "--ds-download-play",
+                                                       reportHistoryError: presentError)
+                } catch { errorMessage = RuntimeAlerts.message(for: error) }
             } else if let index = arguments.firstIndex(of: "--open-rom"), arguments.indices.contains(index + 1) {
                 let url = URL(fileURLWithPath: arguments[index + 1])
                 let motion: EdenMotionSettings.Controller? = if arguments.contains("--poke-ball-plus") {
@@ -337,8 +99,61 @@ struct StudioView: View {
                 } else if arguments.contains("--switch-motion") {
                     arguments.contains("--handheld") ? .handheld : .joyConRight
                 } else { nil }
-                await importGames([url], replaceCurrentGame: true, motionController: motion)
+                await importGames([url], intent: .commandLine(motion: motion))
             }
+        }
+    }
+
+    @ViewBuilder
+    private var detailContent: some View {
+        if let game = runtime.game {
+            HStack(spacing: 0) {
+                PlayerView(runtime: runtime, game: game, onClose: { returnToLibrary() },
+                           onImportFailureWithoutSession: presentError)
+                if runtime.pocketWalkerAttached {
+                    Divider()
+                    PocketWalkerPanel(accessory: pocketWalker)
+                }
+            }
+            .disabled(coordinator.gameTransitionInProgress)
+            .safeAreaInset(edge: .top, spacing: 0) {
+                if let status = gameTransitionStatus {
+                    ProgressView(status)
+                        .controlSize(.small)
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 8)
+                        .background(StudioTheme.panel)
+                }
+            }
+        } else {
+            libraryView
+        }
+    }
+
+    private func presentGameSheet(_ action: StudioSheet.GameAction, for game: Game) {
+        sheet = .game(game, action: action)
+    }
+
+    private func dismissDSWirelessSheet(for game: Game) {
+        guard sheet?.id == .game(game.id, .dsWireless) else { return }
+        sheet = nil
+    }
+
+    @ViewBuilder
+    private func sheetContent(_ destination: StudioSheet) -> some View {
+        switch destination {
+        case .game(let game, let action):
+            StudioGameSheetView(game: game, action: action, coordinator: coordinator, dsInfrared: dsInfrared,
+                                pocketWalker: pocketWalker, wirelessSession: wirelessSession(for:),
+                                onOpenStandaloneDS: { launchExternal($0, on: .melonDS) },
+                                onDismissDS: dismissDSWirelessSheet(for:), reportError: presentError)
+        case .dsSystem(let issue):
+            DSSystemSetupSheet(profile: library.paths.dsSystemProfile, notice: issue.map(RuntimeAlerts.message(for:)))
+        case .switchSystem(let engine):
+            SwitchSystemSetupSheet(initialEngine: engine, override: coordinator.engineOverride)
+        case .localRoom(let console):
+            let session = wirelessSession(for: console)
+            LocalRoomView(console: console, connection: session.connection, end: session.close)
         }
     }
 
@@ -373,14 +188,13 @@ struct StudioView: View {
                     .help("选择 \(engine.name) 的 .app")
                 }
                 Button {
-                    dsSystemNotice = nil
-                    showingDSSystem = true
+                    sheet = .dsSystem()
                 } label: { Label("DS 系统资料", systemImage: "cpu") }
                 .buttonStyle(.plain)
                 Button {
-                    switchSystemEngine = library.selection?.platform == .switchConsole
+                    let engine = library.selection?.platform == .switchConsole
                         ? library.selection?.switchEngine ?? .eden : .eden
-                    showingSwitchSystem = true
+                    sheet = .switchSystem(initialEngine: engine)
                 } label: { Label("Switch 系统资料", systemImage: "cpu") }
                 .buttonStyle(.plain)
                 Button {
@@ -409,7 +223,7 @@ struct StudioView: View {
                     wirelessSession(for: $0).connection != nil
                 }) { console in
                     Button {
-                        showingLocalRoom = console
+                        sheet = .localRoom(console)
                     } label: {
                         Label("\(console.name) 联机房间", systemImage: "dot.radiowaves.left.and.right")
                     }
@@ -429,10 +243,8 @@ struct StudioView: View {
     private func sidebarButton(_ platform: Platform?, title: String, icon: String) -> some View {
         let selected = library.platform == platform && runtime.game == nil
         return Button {
-            attempt {
-                try runtime.close()
-                library.choose(platform)
-            }
+            if coordinator.gameTransitionInProgress { library.choose(platform) }
+            else { returnToLibrary { library.choose(platform) } }
         } label: {
             HStack(spacing: 9) {
                 Image(systemName: icon)
@@ -468,14 +280,15 @@ struct StudioView: View {
                     }
                 }
                 Spacer()
-                if activeImports > 0 || preparingThreeDSApplication {
-                    ProgressView(preparingThreeDSApplication ? "正在安装 3DS 游戏…" : "正在导入")
+                if let status = gameTransitionStatus ?? (coordinator.activeImports > 0 ? "正在导入" : nil) {
+                    ProgressView(status)
                         .controlSize(.small)
                 }
                 if !library.games.isEmpty {
                     HStack(spacing: 8) {
                         Image(systemName: "magnifyingglass").foregroundStyle(StudioTheme.secondary)
-                        TextField("搜索游戏", text: $library.search).textFieldStyle(.plain)
+                        TextField("搜索游戏", text: Binding(get: { library.search }, set: { library.search = $0 }))
+                            .textFieldStyle(.plain)
                     }
                     .padding(.horizontal, 12)
                     .padding(.vertical, 8)
@@ -521,14 +334,14 @@ struct StudioView: View {
                                 .help("下次单人启动时生效。")
                         } else if game.platform == .ds {
                             if DSiCartridge.inspect(game.url) != nil {
-                                Button("DSi 模式…") { dsiGame = game }
+                                Button("DSi 模式…") { presentGameSheet(.dsi, for: game) }
                             }
                             if supportsDSHighResolution {
                                 dsResolutionPicker(game).fixedSize()
                                     .help("下次启动生效。用于提高 3D 图形的内部渲染分辨率。")
                             }
                             if canDownloadPlay(game) {
-                                Button("DS 下载游玩…") { dsDownloadPlayGame = game }
+                                Button("DS 下载游玩…") { presentGameSheet(.dsDownloadPlay, for: game) }
                                     .disabled(dsInfrared.active)
                             }
                         } else if game.platform == .threeDS {
@@ -537,7 +350,7 @@ struct StudioView: View {
                                     .fixedSize()
                                     .help("提高内置 Azahar 的 3D 渲染分辨率，下次启动生效。")
                                 if ThreeDSTexturePack(for: game, paths: library.paths) != nil {
-                                    Button("材质包…") { threeDSTextureGame = game }
+                                    Button("材质包…") { presentGameSheet(.threeDSTexture, for: game) }
                                 }
                             }
                             Picker("启动方式", selection: Binding(
@@ -622,7 +435,7 @@ struct StudioView: View {
                         .foregroundStyle(StudioTheme.background)
                         .help("也可以按 ⌘O 导入游戏")
                     Button("导入测试游戏") { importSamples() }
-                        .disabled(importingSamples)
+                        .disabled(coordinator.importingSamples)
                         .help("把随包的试玩样本加入游戏库")
                 }
                 if library.games.isEmpty {
@@ -657,36 +470,19 @@ struct StudioView: View {
         }
     }
 
-    private func importGames(_ urls: [URL], replaceCurrentGame: Bool = false,
-                             motionController: EdenMotionSettings.Controller? = nil) async {
-        activeImports += 1
-        defer { activeImports -= 1 }
+    private func importGames(_ urls: [URL], intent: StudioCoordinator.ImportIntent = .library) async {
         do {
-            let games = try await library.importFiles(urls)
-            guard replaceCurrentGame || runtime.game == nil,
-                  let game = games.first, games.allSatisfy({ $0.id == game.id }) else { return }
-            if let motionController, game.platform == .switchConsole {
-                launchExternal(game, on: .eden, motionMode: .controller(motionController))
-            } else {
-                launch(game)
-            }
+            if let launch = try await coordinator.importGames(urls, intent: intent) { start(launch) }
         } catch {
-            if !Task.isCancelled { errorMessage = error.localizedDescription }
+            if !Task.isCancelled { errorMessage = RuntimeAlerts.message(for: error) }
         }
     }
 
     private func importSamples() {
-        guard !importingSamples, let folder = Library.bundledSampleDirectory else { return }
-        importingSamples = true
+        guard !coordinator.importingSamples, let folder = Library.bundledSampleDirectory else { return }
         Task { @MainActor in
-            defer { importingSamples = false }
-            let files = await Task.detached {
-                (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.isRegularFileKey])) ?? []
-            }.value
-            attempt {
-                guard !files.isEmpty else { throw StudioError("当前构建没有附带测试游戏。") }
-                try library.insertBundledSamples(files.sorted { $0.lastPathComponent < $1.lastPathComponent })
-            }
+            do { try await coordinator.importBundledSamples(in: folder) }
+            catch { presentError(error) }
         }
     }
 
@@ -722,6 +518,7 @@ struct StudioView: View {
                 .clipShape(RoundedRectangle(cornerRadius: 9))
             }
             .buttonStyle(.plain)
+            .disabled(coordinator.gameTransitionInProgress)
             .accessibilityLabel("启动 \(game.title)")
             Text(game.title).font(.headline).lineLimit(1)
             Text(game.lastPlayed.map { "上次启动 \($0.formatted(.relative(presentation: .named)))" } ?? game.platform.name)
@@ -739,7 +536,7 @@ struct StudioView: View {
             if game.platform == .ds {
                 Group {
                     if game.slot2 == nil && game.slot2SaveAdoptions?.isEmpty != false {
-                        Button { slot2Game = game } label: { cartridgeIcon(inserted: false) }
+                        Button { presentGameSheet(.slot2, for: game) } label: { cartridgeIcon(inserted: false) }
                             .buttonStyle(.plain)
                     } else {
                         Menu { slot2Actions(game) } label: { cartridgeIcon(inserted: game.slot2 != nil) }
@@ -754,6 +551,7 @@ struct StudioView: View {
         }
         .contextMenu {
             Button("启动游戏") { launch(game) }
+                .disabled(coordinator.gameTransitionInProgress)
             if game.platform == .switchConsole {
                 switchRenderScalePicker(game)
                 Menu("使用 Eden 体感游玩") {
@@ -767,19 +565,18 @@ struct StudioView: View {
                     edenApplicationMenu(game)
                 }
                 if ["nca", "nsp", "xci"].contains(game.url.pathExtension.lowercased()) {
-                    Button("检查 Switch 游戏文件…") { switchInspectionGame = game }
+                    Button("检查 Switch 游戏文件…") { presentGameSheet(.switchInspection, for: game) }
                 }
                 if ["nsp", "xci"].contains(game.url.pathExtension.lowercased()) {
-                    Button("管理 Switch 游戏更新…") { switchUpdateGame = game }
-                    Button("管理 Switch DLC…") { switchDLCGame = game }
+                    Button("管理 Switch 游戏更新…") { presentGameSheet(.switchUpdate, for: game) }
+                    Button("管理 Switch DLC…") { presentGameSheet(.switchDLC, for: game) }
                 }
                 if ["nca", "nsp", "xci"].contains(game.url.pathExtension.lowercased()) {
-                    Button("迁移 Switch 游戏内存档…") { switchSaveGame = game }
+                    Button("迁移 Switch 游戏内存档…") { presentGameSheet(.switchSave, for: game) }
                 }
-                Button("管理 Switch 模组…") { switchModsGame = game }
+                Button("管理 Switch 模组…") { presentGameSheet(.switchMods, for: game) }
                 Button("检查 Switch 系统资料…") {
-                    switchSystemEngine = game.switchEngine
-                    showingSwitchSystem = true
+                    sheet = .switchSystem(initialEngine: game.switchEngine)
                 }
                 Menu("此游戏的启动内核") {
                     ForEach(ModernEngine.switchEngines, id: \.rawValue) { engine in
@@ -794,7 +591,7 @@ struct StudioView: View {
                 }
             }
             if game.platform == .threeDS {
-                Button("检查 3DS 游戏文件…") { threeDSInspectionGame = game }
+                Button("检查 3DS 游戏文件…") { presentGameSheet(.threeDSInspection, for: game) }
                 if !ThreeDSFile.requiresInstallation(game.url) {
                     Button("在 Azahar 中启动") { launch(game, forceExternal: true) }
                 }
@@ -803,7 +600,7 @@ struct StudioView: View {
                 }
                 if canSelectThreeDSResolution(game) { threeDSResolutionPicker(game) }
                 if canSelectThreeDSResolution(game), ThreeDSTexturePack(for: game, paths: library.paths) != nil {
-                    Button("管理 3DS 材质包…") { threeDSTextureGame = game }
+                    Button("管理 3DS 材质包…") { presentGameSheet(.threeDSTexture, for: game) }
                 }
                 if AzaharVulkanResolution.isAvailable(for: game.url) {
                     Menu("用 Azahar Vulkan 启动") {
@@ -816,10 +613,10 @@ struct StudioView: View {
                     }
                 }
                 if game.threeDSBaseTitleID != nil {
-                    Button("管理 3DS 游戏更新…") { threeDSUpdateGame = game }
+                    Button("管理 3DS 游戏更新…") { presentGameSheet(.threeDSUpdate, for: game) }
                 }
                 if ThreeDSSave(game: game) != nil {
-                    Button("迁移 3DS 游戏内存档…") { threeDSSaveGame = game }
+                    Button("迁移 3DS 游戏内存档…") { presentGameSheet(.threeDSSave, for: game) }
                 }
                 if !ThreeDSFile.requiresInstallation(game.url) {
                     Menu("此游戏的启动方式") {
@@ -837,18 +634,19 @@ struct StudioView: View {
                 }
             }
             if let console = wirelessConsole(for: game), LocalWirelessSession.isAvailable(on: console) {
-                Button("\(console.name) 本地无线联机…") { wirelessRequest = WirelessRequest(game: game, console: console) }
+                Button("\(console.name) 本地无线联机…") { presentGameSheet(.localWireless(console), for: game) }
             }
             if game.platform == .switchConsole,
-               LocalWirelessSession.isAvailable(on: .switchRyubing, using: engineOverride(.ryubing)) {
-                Button("Ryubing 本地无线联机…") { wirelessRequest = WirelessRequest(game: game, console: .switchRyubing) }
+               LocalWirelessSession.isAvailable(on: .switchRyubing, using: coordinator.engineOverride(.ryubing)) {
+                Button("Ryubing 本地无线联机…") { presentGameSheet(.localWireless(.switchRyubing), for: game) }
             }
             if game.platform == .ds {
                 if DSiCartridge.inspect(game.url) != nil {
-                    Button("DSi 模式…") { dsiGame = game }
+                    Button("DSi 模式…") { presentGameSheet(.dsi, for: game) }
                 }
                 if supportsDSHighResolution { dsResolutionPicker(game) }
-                if (try? runtime.paths.core(ROMPlatform.dsClockCore)) != nil {
+                if let core = try? runtime.paths.dsCore(resolution: .native),
+                   core.lastPathComponent != ROMPlatform.nds.coreName {
                     dsClockPicker(game)
                 }
                 Picker("DS 系统语言（下次启动）", selection: Binding(
@@ -861,18 +659,18 @@ struct StudioView: View {
                     get: { game.preferredDSInterpreter == true },
                     set: { enabled in attempt { try library.setDSInterpreter(enabled, for: game) } }
                 ))
-                Button("DS 本地无线联机…") { dsWirelessGame = game }
-                if (try? runtime.paths.core(DSInfraredSession.coreName)) != nil {
-                    Button("DS 卡带红外联机…") { dsInfraredGame = game }
+                Button("DS 本地无线联机…") { presentGameSheet(.dsWireless, for: game) }
+                if dsAccessories?[.link] != nil {
+                    Button("DS 卡带红外联机…") { presentGameSheet(.dsInfrared, for: game) }
                         .disabled(dsInfrared.active)
-                    if canDownloadPlay(game) {
-                        Button("DS 下载游玩…") { dsDownloadPlayGame = game }
-                            .disabled(dsInfrared.active)
-                    }
-                    if PocketWalkerSession.helper != nil, PocketWalkerSession.supports(game) {
-                        Button("连接 Pokéwalker…") { pocketWalkerGame = game }
-                            .disabled(pocketWalker.running)
-                    }
+                }
+                if canDownloadPlay(game) {
+                    Button("DS 下载游玩…") { presentGameSheet(.dsDownloadPlay, for: game) }
+                        .disabled(dsInfrared.active)
+                }
+                if dsAccessories?[.pocketWalker] != nil, PocketWalkerSession.helper != nil, PocketWalkerSession.supports(game) {
+                    Button("连接 Pokéwalker…") { presentGameSheet(.pocketWalker, for: game) }
+                        .disabled(pocketWalker.running)
                 }
                 slot2Actions(game)
             }
@@ -880,41 +678,31 @@ struct StudioView: View {
                 gameBoyModelPicker(game)
             }
             if let cable = game.platform.cable, (try? runtime.paths.core(cable.coreName)) != nil {
-                Button("\(cable.title)…") { cableLinkGame = game }
+                Button("\(cable.title)…") { presentGameSheet(.cableLink, for: game) }
                 if cable == .gameBoyAdvance, !EReaderCartridge.isReader(game) {
-                    Button("连接 e-Reader…") { eReaderLinkGame = game }
+                    Button("连接 e-Reader…") { presentGameSheet(.eReaderLink, for: game) }
                 }
                 if cable == .gameBoy {
                     Button("连接 Game Boy 打印机并启动") { launch(game, printer: true) }
                 }
             }
             if game.platform.supportsCartridgePatches {
-                Button("应用卡带补丁…") { cartridgePatchGame = game }
+                Button("应用卡带补丁…") { presentGameSheet(.cartridgePatch, for: game) }
             }
             if game.patchReceipt != nil {
-                Button("查看补丁信息…") { cartridgePatchInfoGame = game }
+                Button("查看补丁信息…") { presentGameSheet(.cartridgePatchInfo, for: game) }
             }
             Button("在 Finder 显示") { NSWorkspace.shared.activateFileViewerSelecting([game.url]) }
             Button("从游戏库移除", role: .destructive) { attempt { try library.remove(game) } }
         }
     }
 
-    private func launchDSLink(_ game: Game, with second: Game, downloadPlay: Bool = false, startFresh: Bool = false,
-                              linkStart: DSLinkSaveProfiles.Start = .resume) async throws {
-        try runtime.close()
-        try await dsInfrared.start(game, second, paths: library.paths, downloadPlay: downloadPlay,
-                                   startFresh: startFresh, linkStart: linkStart) {
-            try library.validateDSLinkSoloSelection(first: game, second: second)
-        }
-        attempt { try library.markPlayed(game) }
-    }
-
     private func canDownloadPlay(_ game: Game) -> Bool {
         game.platform == .ds && library.games.contains { $0.platform == .ds && $0.id != game.id } &&
-            (try? runtime.paths.core(DSInfraredSession.coreName)) != nil
+            dsAccessories?[.downloadPlay] != nil
     }
 
-    private var supportsDSHighResolution: Bool { (try? runtime.paths.core(DSResolution.coreName)) != nil }
+    private var supportsDSHighResolution: Bool { (try? runtime.paths.dsCore(resolution: .double)) != nil }
 
     private func gameBoyModelPicker(_ game: Game) -> some View {
         Picker("Game Boy 主机模式", selection: Binding(
@@ -943,38 +731,6 @@ struct StudioView: View {
         }
     }
 
-    private func launchWithPocketWalker(_ game: Game, images: PocketWalkerImages) async throws {
-        var cartridge = game
-        cartridge.slot2 = nil
-        try runtime.close()
-        let connection = try await pocketWalker.start(images: images)
-        do { try runtime.open(cartridge, pocketWalker: connection) }
-        catch { pocketWalker.close(); throw error }
-        attempt { try library.markPlayed(game) }
-    }
-
-    private func dsWirelessSheet(_ game: Game) -> some View {
-        VStack(alignment: .leading, spacing: 13) {
-            Text("DS 本地无线联机").font(.title2.weight(.semibold))
-            Text("在 melonDS 中选择 System → Multiplayer → Launch new instance，再在第二个窗口打开另一份 DS 游戏。")
-            Text("两个窗口的按键可以在 Config → Input and hotkeys 设置。melonDS 使用自己的游戏内存档。")
-                .foregroundStyle(.secondary)
-            HStack {
-                Spacer()
-                Button("取消") { dsWirelessGame = nil }.keyboardShortcut(.cancelAction)
-                Button("打开 melonDS") {
-                    dsWirelessGame = nil
-                    launchExternal(game, on: .melonDS)
-                }
-                .buttonStyle(.borderedProminent)
-                .keyboardShortcut(.defaultAction)
-            }
-        }
-        .font(.callout)
-        .padding(24)
-        .frame(width: 455)
-    }
-
     private func cartridgeIcon(inserted: Bool) -> some View {
         Image(systemName: "rectangle.inset.filled")
             .foregroundStyle(inserted ? StudioTheme.orange : StudioTheme.secondary)
@@ -984,15 +740,17 @@ struct StudioView: View {
 
     @ViewBuilder
     private func slot2Actions(_ game: Game) -> some View {
-        Button(game.slot2 == nil ? "插入 GBA 卡带…" : "更换 GBA 卡带…") { slot2Game = game }
+        Button(game.slot2 == nil ? "插入 GBA 卡带…" : "更换 GBA 卡带…") { presentGameSheet(.slot2, for: game) }
         if game.slot2?.pair != nil || game.slot2SaveAdoptions?.isEmpty == false {
-            Button("管理双卡迁移存档…") { slot2SaveGame = game }
+            Button("管理双卡迁移存档…") { presentGameSheet(.slot2Save, for: game) }
         }
         if let cartridge = game.slot2 {
             if cartridge.hasSave {
                 Button("导出 GBA 存档副本…") { exportSlot2(game, cartridge: cartridge) }
             }
-            Button("弹出 GBA 卡带") { attempt { try library.ejectSlot2(from: game) } }
+            Button("弹出 GBA 卡带") {
+                performSlot2SaveOperation { try await coordinator.updateSlot2(.eject(host: game)) }
+            }
         }
     }
 
@@ -1005,14 +763,6 @@ struct StudioView: View {
         case .threeDS: return Color(red: 0.91, green: 0.57, blue: 0.65)
         case .switchConsole: return Color(red: 0.97, green: 0.55, blue: 0.45)
         }
-    }
-
-    private func runsInternally(_ game: Game) -> Bool {
-        guard let core = game.platform.core else { return false }
-        if game.platform != .threeDS { return true }
-        if let enhanced = game.platform.romPlatform.optionalCoreName,
-           (try? runtime.paths.core(enhanced)) != nil { return true }
-        return (try? runtime.paths.core(core)) != nil
     }
 
     private func switchThreeDSRepresentation(for game: Game) {
@@ -1033,7 +783,7 @@ struct StudioView: View {
     }
 
     private func canSelectThreeDSResolution(_ game: Game) -> Bool {
-        game.threeDSLaunchMode == .automatic && runsInternally(game) && runtime.paths.threeDSVulkanRenderer() != nil
+        game.threeDSLaunchMode == .automatic && coordinator.runsInternally(game) && runtime.paths.threeDSVulkanRenderer() != nil
     }
 
     private func threeDSResolutionPicker(_ game: Game) -> some View {
@@ -1063,58 +813,44 @@ struct StudioView: View {
         }
     }
 
-    private struct WirelessRequest: Identifiable {
-        let game: Game
-        let console: LocalWirelessSession.Console
-        var id: UUID { game.id }
-    }
-
-    private func threeDSWirelessUpdateSource(for game: Game) throws -> ThreeDSUpdateStore? {
-        guard let titleID = game.threeDSBaseTitleID else { return nil }
-        let card: URL
-        switch game.threeDSLaunchMode {
-        case .automatic where ThreeDSFile.requiresInstallation(game.url) || runsInternally(game):
-            card = library.paths.azaharBuiltInSDCard(for: game)
-        case .compatibility:
-            card = try AzaharSDCard.compatibility(profile: library.paths.azaharCompatibilityProfile)
-        case .automatic, .standalone:
-            guard let application = ModernLauncher.installedApplication(for: .azahar, override: engineOverride(.azahar)) else {
-                throw ModernLaunchError.emulatorNotFound(.azahar)
-            }
-            card = try AzaharSDCard.standalone(application: application)
-        }
-        return ThreeDSUpdateStore(sdCard: card, baseTitleID: titleID)
-    }
-
     private func launch(_ game: Game, forceExternal: Bool = false, printer: Bool = false) {
-        guard !preparingThreeDSApplication else { return }
-        if game.platform == .threeDS, !forceExternal, runsInternally(game),
-           ThreeDSFile.requiresInstallation(game.url) {
-            preparingThreeDSApplication = true
-            Task { @MainActor in
-                defer { preparingThreeDSApplication = false }
-                do {
-                    let prepared = try await library.prepareThreeDSApplication(game)
-                    try runtime.open(prepared)
-                    try library.markPlayed(prepared)
-                } catch { errorMessage = error.localizedDescription }
+        guard !coordinator.gameTransitionInProgress else { return }
+        start(coordinator.launchPlan(for: game, forceExternal: forceExternal, printer: printer))
+    }
+
+    private func start(_ launch: StudioCoordinator.Launch) {
+        guard !coordinator.gameTransitionInProgress else { return }
+        switch launch {
+        case .builtIn(let game, let printer, let installing):
+            launchBuiltIn(game, printer: printer, installing: installing)
+        case .external(let request):
+            launchExternal(request)
+        }
+    }
+
+    private func launchBuiltIn(_ game: Game, printer: Bool, installing: Bool) {
+        Task { @MainActor in
+            guard !coordinator.gameTransitionInProgress else { return }
+            do {
+                try await coordinator.launchBuiltIn(game, printer: printer, installing: installing)
+            } catch is CancellationError {
+                return
+            } catch {
+                presentError(error)
             }
-            return
         }
-        if game.platform == .threeDS, !forceExternal, game.threeDSLaunchMode == .compatibility {
-            launchExternal(game, on: .azahar, useCompatibility: true)
-            return
-        }
-        if game.platform == .threeDS, game.threeDSLaunchMode == .standalone {
-            launchExternal(game, on: .azahar)
-            return
-        }
-        if let modern = game.platform.modern, forceExternal || !runsInternally(game) {
-            launchExternal(game, on: modern == .nintendoSwitch ? game.switchEngine : modern.defaultEngine)
-        } else {
-            attempt {
-                try runtime.open(game, printer: printer)
-                try library.markPlayed(game)
+    }
+
+    private func returnToLibrary(then action: @escaping @MainActor () -> Void = {}) {
+        Task { @MainActor in
+            guard !coordinator.gameTransitionInProgress else { return }
+            do {
+                try await coordinator.closeGame()
+                action()
+            } catch is CancellationError {
+                return
+            } catch {
+                presentError(error)
             }
         }
     }
@@ -1123,63 +859,22 @@ struct StudioView: View {
                                 azaharResolution: AzaharVulkanResolution? = nil,
                                 motionMode: SwitchMotionMode? = nil,
                                 applicationOverride: URL? = nil) {
-        Task { @MainActor in
-            do {
-                let application: URL?
-                if engine == .eden, applicationOverride == nil, game.preferredEdenGraphicsFix == true {
-                    application = try preferredEdenGraphicsApplication()
-                } else {
-                    application = applicationOverride ?? engineOverride(engine)
-                }
-                if engine == .ryubing,
-                   let installed = ModernLauncher.installedApplication(for: engine, override: application),
-                   let profile = SwitchSystemProfile(engine: engine, application: installed, game: game.url,
-                                                     ryubingHomebrewProfile: library.paths.ryubingHomebrewProfile) {
-                    let archive = game.url
-                    try await Task.detached { try RyubingUpdateStore.checkSelectedUpdate(for: archive, profile: profile) }.value
-                }
-                try runtime.close()
-                let compatibility = useCompatibility ? library.paths.azaharCompatibilityProfile : nil
-                func start(_ motion: EdenMotionSettings?) async throws {
-                    try await ModernLauncher.launch(game.url, on: engine, using: application,
-                                                    ryubingHomebrewProfile: library.paths.ryubingHomebrewProfile,
-                                                    azaharCompatibilityProfile: compatibility,
-                                                    azaharVulkanResolution: azaharResolution,
-                                                    edenGameUpdate: game.switchEdenUpdates?.startup,
-                                                    edenGameDLC: game.switchEdenDLC?.startup, edenMotion: motion,
-                                                    switchRenderScale: game.switchRenderScale(for: engine),
-                                                    switchTitleIDHint: game.switchModTitleIDs?[engine.rawValue] ??
-                                                        game.switchUpdateTitleID ?? game.switchDLCTitleID ?? game.switchSaveTitleID,
-                                                    onSwitchFailure: { failure in
-                                                        errorMessage = "「\(game.title)」已关闭。\n\(failure.localizedDescription)"
-                                                    })
-                }
-                if engine == .eden, let mode = motionMode ?? game.edenMotionMode {
-                    try await switchMotion.start(mode: mode) { try await start($0) }
-                } else {
-                    try await start(nil)
-                }
-                try library.markPlayed(game)
-            } catch { errorMessage = error.localizedDescription }
-        }
+        launchExternal(.init(game: game, engine: engine, useCompatibility: useCompatibility,
+                             azaharResolution: azaharResolution, motionMode: motionMode,
+                             applicationOverride: applicationOverride))
     }
 
-    private func preferredEdenGraphicsApplication() throws -> URL {
-        guard let repaired = ModernLauncher.edenGraphicsApplication() else {
-            throw StudioError("当前 Mac 无法使用 Eden 图形修复版。请在这款游戏的「Eden 应用」菜单中关闭图形修复版选项。")
+    private func launchExternal(_ request: StudioCoordinator.ExternalLaunch) {
+        Task { @MainActor in
+            guard !coordinator.gameTransitionInProgress else { return }
+            do {
+                try await coordinator.launchExternal(request) { failure in
+                    errorMessage = RuntimeAlerts.externalGameClosed(request.game.title, failure: failure)
+                }
+            } catch is CancellationError {
+                return
+            } catch { errorMessage = RuntimeAlerts.message(for: error) }
         }
-        if let standard = ModernLauncher.installedApplication(for: .eden, override: engineOverride(.eden)),
-           let standardProfile = SwitchSystemProfile(engine: .eden, application: standard),
-           let repairedProfile = SwitchSystemProfile(engine: .eden, application: repaired) {
-            func paths(_ profile: SwitchSystemProfile) -> [String] {
-                [profile.directory, profile.keys, profile.firmware, profile.modRoot, profile.saveRoot,
-                 profile.accountProfiles, profile.edenConfiguration].compactMap { $0?.resolvingSymlinksInPath().path }
-            }
-            guard paths(standardProfile) == paths(repairedProfile) else {
-                throw StudioError("图形修复版与当前 Eden 使用不同的系统资料或存档目录。请在这款游戏的「Eden 应用」菜单中关闭图形修复版选项。")
-            }
-        }
-        return repaired
     }
 
     private func edenApplicationMenu(_ game: Game) -> some View {
@@ -1221,25 +916,22 @@ struct StudioView: View {
         }
     }
 
-    private func engineOverride(_ engine: ModernEngine) -> URL? {
-        let path: String
-        switch engine {
-        case .melonDS: path = melonDSPath
-        case .azahar: path = azaharPath
-        case .eden: path = edenPath
-        case .ryubing: path = ryubingPath
-        }
-        return path.isEmpty ? nil : URL(fileURLWithPath: path)
-    }
-
     private func exportSlot2(_ game: Game, cartridge: Slot2Cartridge) {
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "\(cartridge.rom.deletingPathExtension().lastPathComponent)-slot2.sav"
         if panel.runModal() == .OK, let output = panel.url {
-            attempt {
-                let copy = try Slot2PairedSaves.exportCartridgeSave(paths: library.paths, host: game, cartridge: cartridge)
-                try copy.write(to: output, options: .atomic)
+            performSlot2SaveOperation {
+                try await coordinator.exportSlot2Save(for: game, cartridge: cartridge, to: output)
             }
+        }
+    }
+
+    private func performSlot2SaveOperation(_ operation: @escaping @MainActor () async throws -> Void) {
+        Task { @MainActor in
+            guard !coordinator.gameTransitionInProgress else { return }
+            do { try await operation() }
+            catch is CancellationError { return }
+            catch { presentError(error) }
         }
     }
 
@@ -1250,25 +942,20 @@ struct StudioView: View {
         panel.canChooseFiles = true
         panel.message = "选择 \(engine.name) 的 .app"
         if panel.runModal() == .OK, let url = panel.url {
-            guard ModernLauncher.installedApplication(for: engine, override: url) != nil else {
-                errorMessage = "这个应用无法作为 \(engine.name) 打开。"
-                return
-            }
-            switch engine {
-            case .melonDS: melonDSPath = url.path
-            case .azahar: azaharPath = url.path
-            case .eden: edenPath = url.path
-            case .ryubing: ryubingPath = url.path
-            }
+            attempt { try coordinator.selectEngineApplication(url, for: engine) }
         }
     }
 
     private func attempt(_ action: () throws -> Void) {
         do { try action() }
-        catch let error as DSBootIssue {
-            dsSystemNotice = error.localizedDescription
-            showingDSSystem = true
+        catch { presentError(error) }
+    }
+
+    private func presentError(_ error: Error) {
+        if let issue = (error as? DSBootIssue) ?? (error as? DSNativeLaunchFailure)?.bootIssue {
+            sheet = .dsSystem(issue: issue)
+        } else {
+            errorMessage = RuntimeAlerts.message(for: error)
         }
-        catch { errorMessage = error.localizedDescription }
     }
 }

@@ -1,4 +1,5 @@
 #include "RetroBridge.h"
+#include "../Sources/RetroBridge/RetroVideo.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -28,10 +29,54 @@ static const struct Fixture fixtures[] = {
 
 static void require(bool condition, const struct Fixture *fixture, const char *message) {
     if (!condition) {
-        fprintf(stderr, "%s: %s\n", fixture->game, message);
+        fprintf(stderr, "%s: %s\n", fixture ? fixture->game : "Software video", message);
         fflush(stderr);
         _Exit(EXIT_FAILURE);
     }
+}
+
+static void check_software_video(enum retro_pixel_format format, const void *words, size_t rowBytes,
+                                 const uint8_t expected[16]) {
+    uint8_t input[19];
+    uint8_t output[18];
+    const size_t pitch = rowBytes + 1;
+    memset(input, 0xD5, sizeof(input));
+    memset(output, 0xCC, sizeof(output));
+    memcpy(input + 1, words, rowBytes);
+    memcpy(input + 1 + pitch, (const uint8_t *)words + rowBytes, rowBytes);
+
+    const struct RBSoftwareVideo software = {input + 1, pitch, format};
+    struct RBVideoLayout layout;
+    require(rb_video_layout(2, 2, &software, &layout), NULL, "Padded source layout was rejected.");
+    require(layout.stride == 8 && layout.byteCount == 16, NULL, "RGBA output was not tightly packed.");
+    rb_video_pack_rgba(&software, &layout, output + 1);
+    require(memcmp(output + 1, expected, 16) == 0, NULL, "Converted RGBA channels or alpha are incorrect.");
+    require(output[0] == 0xCC && output[17] == 0xCC, NULL, "Conversion wrote outside the destination.");
+}
+
+static void check_software_video_formats(void) {
+    const uint16_t rgb1555[] = {0x7C00, 0x03E0, 0x001F, 0x80A1};
+    const uint16_t rgb565[] = {0xF800, 0x07E0, 0x001F, 0x0021};
+    const uint32_t xrgb8888[] = {0x11FF0000, 0x2200FF00, 0x330000FF, 0x4480A001};
+    const uint8_t expected1555[] = {255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 0, 41, 8, 255};
+    const uint8_t expected565[] = {255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 0, 4, 8, 255};
+    const uint8_t expected8888[] = {255, 0, 0, 255, 0, 255, 0, 255, 0, 0, 255, 255, 128, 160, 1, 255};
+    check_software_video(RETRO_PIXEL_FORMAT_0RGB1555, rgb1555, 4, expected1555);
+    check_software_video(RETRO_PIXEL_FORMAT_RGB565, rgb565, 4, expected565);
+    check_software_video(RETRO_PIXEL_FORMAT_XRGB8888, xrgb8888, 8, expected8888);
+
+    struct RBVideoLayout layout;
+    struct RBSoftwareVideo software = {xrgb8888, 7, RETRO_PIXEL_FORMAT_XRGB8888};
+    require(!rb_video_layout(2, 2, &software, &layout), NULL, "A truncated source row was accepted.");
+    software.pitch = SIZE_MAX;
+    require(!rb_video_layout(2, 2, &software, &layout), NULL, "An overflowing source pitch was accepted.");
+    software.pitch = 8;
+    software.format = RETRO_PIXEL_FORMAT_UNKNOWN;
+    require(!rb_video_layout(2, 2, &software, &layout), NULL, "An unsupported pixel format was accepted.");
+    require(!rb_video_layout(0, 2, NULL, &layout), NULL, "An empty readback buffer was accepted.");
+    require(!rb_video_layout(2, 8193, NULL, &layout), NULL, "An oversized readback buffer was accepted.");
+    require(rb_video_layout(8192, 8192, NULL, &layout), NULL, "The maximum readback dimensions were rejected.");
+    require(layout.stride == 32768 && layout.byteCount == 268435456, NULL, "The maximum readback size is incorrect.");
 }
 
 static bool frame_has_detail(RBFrame frame) {
@@ -118,6 +163,7 @@ int main(int argc, char **argv) {
         fprintf(stderr, "usage: %s CORE_DIRECTORY FIXTURE_DIRECTORY SYSTEM_DIRECTORY SAVE_DIRECTORY\n", argv[0]);
         return EXIT_FAILURE;
     }
+    check_software_video_formats();
     for (size_t index = 0; index < sizeof(fixtures) / sizeof(fixtures[0]); index++) {
         check_fixture(&fixtures[index], argv[1], argv[2], argv[3], argv[4]);
     }

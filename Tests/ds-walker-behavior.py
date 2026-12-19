@@ -236,7 +236,7 @@ def verify(work, core, host, screenshots):
 def main():
     cores = ROOT / "Cores" / os.uname().machine
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--core", type=Path, default=cores / "melondsds_infrared_libretro.dylib")
+    parser.add_argument("--core", type=Path, default=cores / "melondsds_unified_libretro.dylib")
     parser.add_argument("--host", type=Path, default=cores / "pocketwalker-host")
     parser.add_argument("--emit-rom", type=Path, help="build the original DS program without running it")
     parser.add_argument("--screenshots", type=Path, help="save the two verified diagnostic framebuffers")

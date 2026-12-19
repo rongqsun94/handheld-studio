@@ -113,21 +113,21 @@ func threeDSWirelessSaveLeasesRejectConflictsAndReleaseAfterTransfer() throws {
     for root in [first, second] { try files.createDirectory(at: root, withIntermediateDirectories: true) }
 
     let result = try LocalWirelessSession.withIdleThreeDSProfiles([first, first]) {
-        #expect(throws: (any Error).self) {
+        #expect(throws: LocalWirelessSession.LinkError.alreadyRunning) {
             try LocalWirelessSession.withIdleThreeDSProfiles([second, first]) { Issue.record("Acquired a busy 3DS profile") }
         }
         return try LocalWirelessSession.withIdleThreeDSProfiles([second]) { 5 }
     }
     #expect(result == 5)
     #expect(try LocalWirelessSession.withIdleThreeDSProfiles([first, second]) { 6 } == 6)
-    #expect(throws: (any Error).self) {
+    #expect(throws: LocalWirelessSession.LinkError.invalidProfiles) {
         try LocalWirelessSession.withIdleSwitchProfiles([(root: first, console: .threeDS)]) {
             Issue.record("Acquired a 3DS profile using the Switch API")
         }
     }
     let alias = base.appending(path: "Pair Alias", directoryHint: .isDirectory)
     try files.createSymbolicLink(at: alias, withDestinationURL: first)
-    #expect(throws: (any Error).self) {
+    #expect(throws: LocalWirelessSession.LinkError.invalidProfiles) {
         try LocalWirelessSession.withIdleThreeDSProfiles([alias]) { Issue.record("Acquired a symbolic link as a 3DS profile") }
     }
 }

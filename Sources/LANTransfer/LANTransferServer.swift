@@ -12,18 +12,10 @@ public struct LANTransferImportResult: Codable, Sendable {
     }
 }
 
-public enum LANTransferStartError: LocalizedError {
+public enum LANTransferStartError: Error, Sendable {
     case noLocalNetwork
     case alreadyStarting
     case unavailable
-
-    public var errorDescription: String? {
-        switch self {
-        case .noLocalNetwork: "请先连接具有 IPv4 地址的 Wi-Fi 或以太网，再开启上传。"
-        case .alreadyStarting: "局域网上传正在启动。"
-        case .unavailable: "暂时无法开启局域网上传。请检查网络连接后重试。"
-        }
-    }
 }
 
 /// An opt-in, upload-only HTTP server. Keep it alive while the transfer screen is active.
@@ -32,13 +24,22 @@ public final class LANTransferServer: @unchecked Sendable {
 
     private let queue = DispatchQueue(label: "HandheldStudio.LANTransfer")
     private let importFile: ImportFile
+    private let localization: LANTransferPage.Localization
     private var listener: NWListener?
     private var startup: CheckedContinuation<URL, any Error>?
     private var address: URL?
     private var clients: [UUID: LANTransferConnection] = [:]
 
     /// The callback must finish copying or moving the temporary file before returning.
-    public init(importFile: @escaping ImportFile) {
+    public convenience init(importFile: @escaping ImportFile) {
+        self.init(browserLanguage: "zh-Hans", browserMessage: { LANTransferPage.defaultMessage(for: $0) },
+                  importFile: importFile)
+    }
+
+    public init(browserLanguage: String,
+                browserMessage: @escaping @Sendable (LANTransferBrowserMessage) -> String,
+                importFile: @escaping ImportFile) {
+        localization = .init(language: browserLanguage, message: browserMessage)
         self.importFile = importFile
     }
 
@@ -105,7 +106,8 @@ public final class LANTransferServer: @unchecked Sendable {
                 let id = UUID()
                 let client = LANTransferConnection(
                     connection: connection, queue: self.queue,
-                    host: "\(local.address):\(port.rawValue)", token: token, importFile: self.importFile
+                    host: "\(local.address):\(port.rawValue)", token: token, localization: self.localization,
+                    importFile: self.importFile
                 ) { [weak self] in
                     self?.clients.removeValue(forKey: id)
                 }

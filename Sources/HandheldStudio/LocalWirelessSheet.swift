@@ -87,7 +87,7 @@ struct LocalWirelessSheet: View {
                         Task { @MainActor in
                             defer { starting = false }
                             do { try await start(selected, followsContent) }
-                            catch { errorMessage = error.localizedDescription }
+                            catch { errorMessage = RuntimeAlerts.message(for: error) }
                         }
                     }
                     .buttonStyle(.borderedProminent)
@@ -154,10 +154,25 @@ struct LocalRoomView: View {
         .frame(width: 470)
     }
 
+    @ViewBuilder
     private func selectionLabels(_ connection: LocalWirelessSession.Connection) -> some View {
-        ForEach(connection.updateLabels.indices, id: \.self) { index in
-            if let label = connection.updateLabels[index] {
-                LabeledContent(console == .threeDS ? "玩家 \(index + 1)" : "玩家 \(index + 1) 已选", value: label)
+        if console == .threeDS {
+            ForEach(connection.threeDSUpdateSelections.indices, id: \.self) { index in
+                if let selection = connection.threeDSUpdateSelections[index] {
+                    let player = String(index + 1)
+                    let title = String(localized: "runtime.wireless.threeDSUpdate.playerLabel",
+                                       defaultValue: "玩家 \(player)", table: "RuntimeAlerts")
+                    LabeledContent(title, value: RuntimeAlerts.wirelessThreeDSUpdateLabel(selection))
+                }
+            }
+        } else {
+            ForEach(connection.switchContentSelections.indices, id: \.self) { index in
+                if let selection = connection.switchContentSelections[index] {
+                    let player = String(index + 1)
+                    let title = String(localized: "runtime.wireless.content.playerSelection",
+                                       defaultValue: "玩家 \(player) 已选", table: "RuntimeAlerts")
+                    LabeledContent(title, value: RuntimeAlerts.wirelessSwitchContentLabel(selection))
+                }
             }
         }
     }

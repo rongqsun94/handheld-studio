@@ -19,15 +19,13 @@ public struct DSSystemImages: Sendable {
         case missing, invalid, available
     }
 
+    public enum Issue: Error, Equatable, Sendable {
+        case changedImage(Kind)
+    }
+
     private struct Image: Sendable {
         let status: Status
         let location: URL?
-    }
-
-    private struct InvalidImage: LocalizedError {
-        let kind: Kind
-
-        var errorDescription: String? { "The DS system image \(kind.rawValue) is no longer usable." }
     }
 
     private struct FirmwareCandidate {
@@ -62,13 +60,13 @@ public struct DSSystemImages: Sendable {
             // Recheck the bytes, in case a discovered file changed before the caller copied it.
             guard let size = Self.regularSize(of: location),
                   kind.biosSize.map({ size == $0 }) ?? Self.firmwareSizes.contains(size) else {
-                throw InvalidImage(kind: kind)
+                throw Issue.changedImage(kind)
             }
             let maxSize = kind.biosSize ?? 512 * 1024
             let data = try Self.read(atMost: maxSize + 1, from: location)
             let usable = kind.biosSize.map { data.count == $0 }
                 ?? (Self.firmwareSizes.contains(data.count) && Self.firmwareRank(data, fileSize: data.count) != nil)
-            guard usable else { throw InvalidImage(kind: kind) }
+            guard usable else { throw Issue.changedImage(kind) }
             result[kind] = data
         }
         return result

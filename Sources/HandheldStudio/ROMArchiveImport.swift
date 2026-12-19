@@ -5,12 +5,33 @@ import ROMArchiveBridge
 import ROMCatalog
 
 enum ROMArchiveImport {
-    private static let chunkSize = 1024 * 1024
-
-    private struct ImportError: LocalizedError {
-        let message: String
-        var errorDescription: String? { message }
+    enum ArchiveKind {
+        case zip, switchCompressed, switchSplit
     }
+
+    enum Issue: Error {
+        case archive(kind: ArchiveKind, filename: String, underlying: any Error)
+        case invalidCompressedFilename
+        case invalidExpandedSwitchArchive
+        case insufficientSplitStorage(String)
+        case invalidSplitFilename
+        case invalidAssembledSwitchArchive
+        case splitPartChanged(String)
+        case nonLocalZIP
+        case invalidZIPFileType
+        case unreadableZIP(detail: String?)
+        case encryptedZIPEntry(String)
+        case invalidZIPEntrySize(String)
+        case insufficientZIPStorage(String)
+        case unrecognizedZIPEntry(String)
+        case noSupportedZIPEntries
+        case oversizedZIPEntry
+        case incompleteZIPEntry
+        case changedLocalCopy
+        case invalidImportDirectory
+    }
+
+    private static let chunkSize = 1024 * 1024
 
     private struct GameCopy {
         let stagingDirectory: URL
@@ -25,10 +46,12 @@ enum ROMArchiveImport {
         var splitInputs: Set<URL> = []
         for url in urls {
             try Task.checkCancellation()
+            let isZIP = url.pathExtension.lowercased() == "zip"
+            let expandedExtension = expandedSwitchExtension(url)
             do {
-                if url.pathExtension.lowercased() == "zip" {
+                if isZIP {
                     games += try extract(url, in: directory)
-                } else if let suffix = expandedSwitchExtension(url) {
+                } else if let suffix = expandedExtension {
                     games.append(try unpackSwitch(url, as: suffix, in: directory) { _ in }.archive)
                 } else if let backup = try SwitchSplitBackup.resolve(url) {
                     if splitInputs.insert(backup.identifier).inserted {
@@ -40,11 +63,11 @@ enum ROMArchiveImport {
             } catch is CancellationError {
                 throw CancellationError()
             } catch {
-                let type: String
-                if url.pathExtension.lowercased() == "zip" { type = "ZIP 压缩包" }
-                else if expandedSwitchExtension(url) != nil { type = "Switch 压缩备份" }
-                else { type = "Switch 分卷" }
-                throw ImportError(message: "无法导入\(type)「\(url.lastPathComponent)」。\(error.localizedDescription)")
+                let kind: ArchiveKind
+                if isZIP { kind = .zip }
+                else if expandedExtension != nil { kind = .switchCompressed }
+                else { kind = .switchSplit }
+                throw Issue.archive(kind: kind, filename: url.lastPathComponent, underlying: error)
             }
         }
         return games
@@ -90,7 +113,7 @@ enum ROMArchiveImport {
     private static func expandSwitch(_ source: URL, as suffix: String, in candidate: URL) throws -> GameCopy {
         let stem = source.deletingPathExtension().lastPathComponent
         guard let name = filename(for: "\(stem).\(suffix)") else {
-            throw ImportError(message: "压缩备份的文件名无效。")
+            throw Issue.invalidCompressedFilename
         }
         let output = candidate.appendingPathComponent(name)
         let available = try? candidate.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity
@@ -98,7 +121,7 @@ enum ROMArchiveImport {
         let size = try SwitchCompressedArchive.expand(source, to: output, maximumOutputSize: maximumOutputSize)
         guard let inspection = SwitchContainerInspection.inspect(output), inspection.issue == nil,
               let hash = try digest(of: output, size: size) else {
-            throw ImportError(message: "还原后的 Switch 游戏文件不完整或格式无效。")
+            throw Issue.invalidExpandedSwitchArchive
         }
         return GameCopy(stagingDirectory: candidate, name: name,
                         key: storageKey(platform: .switchConsole, file: output, digest: hash),
@@ -110,10 +133,10 @@ enum ROMArchiveImport {
         defer { try? FileManager.default.removeItem(at: staging) }
         if let available = try? root.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity,
            available >= 0, backup.totalSize > UInt64(available) {
-            throw ImportError(message: "可用存储空间不足，无法合并「\(backup.filename)」。")
+            throw Issue.insufficientSplitStorage(backup.filename)
         }
         guard let name = filename(for: backup.filename) else {
-            throw ImportError(message: "分卷备份的文件名无效。")
+            throw Issue.invalidSplitFilename
         }
         let candidate = staging.appendingPathComponent(UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: candidate, withIntermediateDirectories: false,
@@ -129,7 +152,7 @@ enum ROMArchiveImport {
         }
         try writer.close()
         guard let inspection = SwitchContainerInspection.inspect(file), inspection.issue == nil else {
-            throw ImportError(message: "合并后的游戏文件不完整或格式无效，请检查所有分卷是否来自同一次备份。")
+            throw Issue.invalidAssembledSwitchArchive
         }
         try Task.checkCancellation()
         let digest = hash.finalize()
@@ -145,7 +168,7 @@ enum ROMArchiveImport {
         guard descriptor >= 0 else { throw fileError() }
         let reader = FileHandle(fileDescriptor: descriptor, closeOnDealloc: true)
         defer { try? reader.close() }
-        let changed = ImportError(message: "分卷「\(part.lastPathComponent)」大小无效或在合并期间发生变化。")
+        let changed = Issue.splitPartChanged(part.lastPathComponent)
         var before = stat()
         guard fstat(descriptor, &before) == 0, before.st_mode & S_IFMT == S_IFREG,
               before.st_size > 0, UInt64(before.st_size) == bytes else { throw changed }
@@ -172,7 +195,7 @@ enum ROMArchiveImport {
 
     private static func extract(_ archive: URL, in directory: URL) throws -> [URL] {
         guard archive.isFileURL, directory.isFileURL else {
-            throw ImportError(message: "请选择本地 ZIP 文件。")
+            throw Issue.nonLocalZIP
         }
         let accessed = archive.startAccessingSecurityScopedResource()
         defer { if accessed { archive.stopAccessingSecurityScopedResource() } }
@@ -182,7 +205,7 @@ enum ROMArchiveImport {
         defer { close(descriptor) }
         var metadata = stat()
         guard fstat(descriptor, &metadata) == 0, metadata.st_mode & S_IFMT == S_IFREG else {
-            throw ImportError(message: "请选择普通 ZIP 文件。")
+            throw Issue.invalidZIPFileType
         }
 
         let errorCapacity = 1024
@@ -217,14 +240,14 @@ enum ROMArchiveImport {
                 continue
             }
             guard !entry.is_encrypted else {
-                throw ImportError(message: "ZIP 内的游戏文件「\(name)」需要密码。")
+                throw Issue.encryptedZIPEntry(name)
             }
             guard entry.size > 0 else {
-                throw ImportError(message: "ZIP 内的游戏文件「\(name)」大小无效。")
+                throw Issue.invalidZIPEntrySize(name)
             }
             if let available = try? staging.resourceValues(forKeys: [.volumeAvailableCapacityKey]).volumeAvailableCapacity,
                entry.size > available {
-                throw ImportError(message: "可用存储空间不足，无法导入「\(name)」。")
+                throw Issue.insufficientZIPStorage(name)
             }
 
             let candidate = staging.appendingPathComponent(UUID().uuidString, isDirectory: true)
@@ -243,7 +266,7 @@ enum ROMArchiveImport {
                 try FileManager.default.removeItem(at: file)
             } else {
                 guard let platform = Platform.detect(file) else {
-                    throw ImportError(message: "无法识别 ZIP 内的游戏文件「\(name)」。")
+                    throw Issue.unrecognizedZIPEntry(name)
                 }
                 copy = GameCopy(stagingDirectory: candidate, name: name,
                                 key: storageKey(platform: platform, file: file, digest: digest),
@@ -256,7 +279,7 @@ enum ROMArchiveImport {
             }
         }
         guard !stagedGames.isEmpty else {
-            throw ImportError(message: "压缩包里没有支持的游戏文件。")
+            throw Issue.noSupportedZIPEntries
         }
         try Task.checkCancellation()
         // A verified member directory is published atomically. Other processes may reuse
@@ -322,7 +345,7 @@ enum ROMArchiveImport {
             guard count >= 0 else { throw zipError(String(cString: hs_zip_error(reader))) }
             if count == 0 { break }
             guard count <= chunkSize, UInt64(count) <= size - written else {
-                throw ImportError(message: "ZIP 条目的实际大小超出了记录的大小。")
+                throw Issue.oversizedZIPEntry
             }
             let bytes = Data(bytesNoCopy: buffer, count: Int(count), deallocator: .none)
             try writer.write(contentsOf: bytes)
@@ -331,7 +354,7 @@ enum ROMArchiveImport {
         }
         try writer.close()
         guard written == size else {
-            throw ImportError(message: "ZIP 条目不完整，解压大小与记录不一致。")
+            throw Issue.incompleteZIPEntry
         }
         return hash.finalize()
     }
@@ -348,7 +371,7 @@ enum ROMArchiveImport {
         guard entries.count == 1, let existing = entries.first,
               existing.pathExtension == (copy.name as NSString).pathExtension,
               try digest(of: existing, size: copy.size) == copy.digest else {
-            throw ImportError(message: "同一游戏的本机副本已修改或损坏。")
+            throw Issue.changedLocalCopy
         }
         return existing.resolvingSymlinksInPath()
     }
@@ -381,7 +404,7 @@ enum ROMArchiveImport {
     private static func requireDirectory(_ directory: URL) throws {
         var metadata = stat()
         guard lstat(directory.path, &metadata) == 0, metadata.st_mode & S_IFMT == S_IFDIR else {
-            throw ImportError(message: "本机游戏目录无效。")
+            throw Issue.invalidImportDirectory
         }
     }
 
@@ -389,7 +412,7 @@ enum ROMArchiveImport {
         POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
     }
 
-    private static func zipError(_ detail: String) -> ImportError {
-        ImportError(message: detail.isEmpty ? "ZIP 文件损坏或无法读取。" : "ZIP 文件无法读取（\(detail.prefix(240))）。")
+    private static func zipError(_ detail: String) -> Issue {
+        .unreadableZIP(detail: detail.isEmpty ? nil : String(detail.prefix(240)))
     }
 }

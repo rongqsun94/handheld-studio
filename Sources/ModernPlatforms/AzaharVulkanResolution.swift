@@ -6,15 +6,8 @@ public enum AzaharVulkanResolution: Int, CaseIterable, Sendable {
 
     public var title: String { "\(rawValue)×" }
 
-    public enum Issue: LocalizedError, Equatable {
+    public enum Issue: Error, Equatable, Sendable {
         case titleIDRequired, invalidConfiguration
-
-        public var errorDescription: String? {
-            switch self {
-            case .titleIDRequired: "此游戏缺少可验证的 3DS Title ID，无法设置 Azahar 的单游戏分辨率。"
-            case .invalidConfiguration: "无法安全更新 Azahar 的单游戏设置。请检查该设置文件及所在目录。"
-            }
-        }
     }
 
     public static func isAvailable(for game: URL) -> Bool {

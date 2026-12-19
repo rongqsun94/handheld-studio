@@ -20,15 +20,16 @@ public struct EdenWirelessContent: Sendable {
             return false
         }
 
-        var label: String {
-            var parts = [String]()
-            if let update { parts.append(update.package?.lastPathComponent ?? "本体（禁用更新）") }
-            switch dlc?.mode {
-            case .disabled: parts.append("禁用 DLC")
-            case .additionalPackages(let packages): parts.append("DLC 包 × \(Set(packages.map { $0.resolvingSymlinksInPath() }).count)")
-            case nil: break
+        var summary: WirelessContentSelection {
+            let selectedUpdate: WirelessContentSelection.Update? = update.map {
+                $0.package.map { .package($0.lastPathComponent) } ?? .disabled
             }
-            return parts.joined(separator: " · ")
+            let selectedDLC: WirelessContentSelection.DLC? = switch dlc?.mode {
+            case .disabled: .disabled
+            case .additionalPackages(let packages): .packages(Set(packages.map { $0.resolvingSymlinksInPath() }).count)
+            case nil: nil
+            }
+            return WirelessContentSelection(update: selectedUpdate, dlc: selectedDLC)
         }
     }
 
@@ -44,7 +45,7 @@ public struct EdenWirelessContent: Sendable {
         guard games.count == 2 else { throw EdenWirelessContentIssue.invalidProfiles }
         let locations = try Self.validatedLocations(environments)
 
-        var prepared = EdenWirelessContentSession(environments: environments, labels: [nil, nil], profiles: [:])
+        var prepared = EdenWirelessContentSession(environments: environments, selections: [nil, nil], profiles: [:])
         do {
             for (index, choice) in [first, second].enumerated() {
                 guard let choice, !choice.isEmpty else { continue }
@@ -70,7 +71,7 @@ public struct EdenWirelessContent: Sendable {
                                                   restoreExternalPaths: choice.changesExternalPaths)
                 prepared.profiles[index]?.initial = try EdenWirelessContentSession.settings(at: session.configuration.appending(path: "eden"))
                 prepared.environments[index]["XDG_CONFIG_HOME"] = session.configuration.path
-                prepared.labels[index] = choice.label
+                prepared.selections[index] = choice.summary
             }
             return prepared
         } catch {
@@ -137,7 +138,7 @@ struct EdenWirelessContentSession: Sendable {
     }
 
     fileprivate(set) var environments: [[String: String]]
-    fileprivate(set) var labels: [String?]
+    fileprivate(set) var selections: [WirelessContentSelection?]
     fileprivate var profiles: [Int: Profile]
 
     private static let mainSettings = "qt-config.ini"
@@ -149,7 +150,7 @@ struct EdenWirelessContentSession: Sendable {
             do {
                 try Self.persist(profile)
             } catch {
-                Self.log.error("Could not persist Eden settings for player \(index + 1): \(error.localizedDescription, privacy: .private)")
+                Self.log.error("Could not persist Eden settings for player \(index + 1): \(String(reflecting: error), privacy: .private)")
             }
         }
     }
@@ -302,22 +303,10 @@ struct EdenWirelessContentSession: Sendable {
     }
 }
 
-private enum EdenWirelessContentIssue: LocalizedError {
+public enum EdenWirelessContentIssue: Error, Equatable {
     case invalidProfiles
     case missingKeys(Int)
     case portableProfile(Int)
     case externalStorage(Int?)
     case titleMismatch(Int)
-
-    var errorDescription: String? {
-        switch self {
-        case .invalidProfiles: "Eden 联机配置文件无法安全使用。请检查两位玩家各自的设置目录。"
-        case .missingKeys(let player): "玩家 \(player) 缺少可读取的 Switch 密钥。请先取消同步并打开联机窗口，在该窗口导入系统资料。"
-        case .portableProfile(let player): "玩家 \(player) 的联机存储中有优先使用的 Eden 便携目录。请移出该 user 文件夹，保留玩家各自的 XDG 配置。"
-        case .externalStorage(let player):
-            if let player { "玩家 \(player) 的 Eden 存储路径在其联机目录以外。请为该玩家选择联机目录内的存储路径。" }
-            else { "Eden 存储路径在该玩家的联机目录以外。" }
-        case .titleMismatch(let player): "玩家 \(player) 所选内容与游戏本体的 Title ID 不匹配。请核对游戏库里的 Eden 更新和 DLC。"
-        }
-    }
 }

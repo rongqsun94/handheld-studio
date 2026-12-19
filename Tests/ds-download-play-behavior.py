@@ -15,7 +15,7 @@ TESTS = Path(__file__).resolve().parent
 ROOT = TESTS.parent
 CARTRIDGE = runpy.run_path(str(TESTS / "ds-cartridge-behavior.py"))
 FIXTURE = runpy.run_path(str(TESTS / "build-ds-download-play-fixture.py"))
-CORE_NAME = "melondsds_infrared_libretro.dylib"
+CORE_NAME = "melondsds_unified_libretro.dylib"
 
 
 class Frame(C.Structure):
@@ -45,6 +45,8 @@ def run_role(bridge, core, fixture, label, receiver):
     session, error = start(bridge, core, fixture / f"{probe}.nds", system, saves, receiver)
     assert session, (label, error)
     try:
+        assert not bridge.rb_snapshots_supported(session), "Download Play must block raw snapshots"
+        assert bridge.rb_state_size(session) == 0
         assert bridge.rb_memory_size(session, 0) == len(seed), "receiver must keep its source cartridge mounted"
         assert bridge.rb_write_memory(session, 0, seed, len(seed)), "could not seed game save"
         for _ in range(50):
@@ -88,6 +90,8 @@ def main(core):
         bridge.rb_create_ds_transfer.argtypes = [C.c_char_p] * 4 + [C.c_bool, C.c_bool, C.c_void_p, C.c_size_t]
         bridge.rb_create_ds_transfer.restype = C.c_void_p
         bridge.rb_frame.argtypes, bridge.rb_frame.restype = [C.c_void_p], Frame
+        bridge.rb_snapshots_supported.argtypes, bridge.rb_snapshots_supported.restype = [C.c_void_p], C.c_bool
+        bridge.rb_state_size.argtypes, bridge.rb_state_size.restype = [C.c_void_p], C.c_size_t
         empty = work / "without-firmware"
         empty.mkdir()
         session, error = start(bridge, core, fixture / "slot1-probe.nds", empty, empty, True)

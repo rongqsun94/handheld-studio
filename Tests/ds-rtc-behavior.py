@@ -21,7 +21,7 @@ WORK = ROOT / ".build/ds-rtc-independent"
 DIST_CORES = ROOT / "dist/Handheld Studio.app/Contents/Resources/Cores/arm64"
 FILES = {
     "software": "melondsds_clock_libretro.dylib",
-    "slot2": "melondsds_slot2_libretro.dylib",
+    "slot2": "melondsds_opengl_libretro.dylib",
     "opengl": "melondsds_opengl_libretro.dylib",
     "infrared": "melondsds_infrared_libretro.dylib",
 }
@@ -71,9 +71,10 @@ def make_fixture(folder):
 def make_bridge(folder):
     library = folder / "ds-rtc-bridge.dylib"
     source = ROOT / "Sources/RetroBridge"
-    subprocess.run(["xcrun", "clang", "-std=c11", "-dynamiclib", "-O2", "-Wall", "-Wextra", "-Werror",
-                    "-DHANDHELD_NATIVE_OPENGL", "-I", source / "include", source / "RetroBridge.c",
-                    source / "RetroGL.c", "-framework", "OpenGL", "-o", library], check=True)
+    subprocess.run([ROOT / "Scripts/clang-retro-bridge.sh", "-std=c11", "-dynamiclib", "-O2", "-Wall", "-Wextra", "-Werror",
+                    "-DHANDHELD_NATIVE_OPENGL",
+                    source / "RetroGL.c",
+                    "-framework", "OpenGL", "-o", library], check=True)
     bridge = C.CDLL(str(library))
     for name, inputs, output in (
         ("create", [S] * 4 + [P, C.c_size_t], P),
@@ -84,6 +85,7 @@ def make_bridge(folder):
         ("destroy", [P], None),
         ("error", [P], S),
         ("library_version", [P], S),
+        ("set_input", [P, C.c_uint16, C.c_int16, C.c_int16, C.c_bool], None),
         ("memory_size", [P, C.c_uint], C.c_size_t),
         ("read_memory", [P, C.c_uint, P, C.c_size_t], C.c_bool),
         ("state_size", [P], C.c_size_t),
@@ -159,6 +161,40 @@ def probe(bridge, session, zone, label, native_scale):
 def near_host(sample):
     clock, host = sample
     assert -2.0 <= clock - host <= 1.0, sample
+
+
+def verify_brightness_reset(bridge, folder, core, role, rom, zone):
+    session = start(bridge, folder, core, role, rom, slot2=False)
+    data = C.create_string_buffer(4 * 1024 * 1024)
+
+    def brightness():
+        assert bridge.rb_read_memory(session, 2, data, len(data))
+        marker, registers = struct.unpack_from("<II", data, REPORT_ADDRESS + 12 - RAM_BASE)
+        assert marker == 0x31435452, f"missing clock guest marker: {marker:#x}"
+        return registers
+
+    try:
+        run(bridge, session)
+        assert brightness() == 0, f"unexpected boot brightness: {brightness():#x}"
+        bridge.rb_set_input(session, 1 << 8, 0, 0, False)  # Libretro joypad A
+        run(bridge, session)
+        assert brightness() == 0x4008800C, f"guest did not change both registers: {brightness():#x}"
+        bridge.rb_set_input(session, 0, 0, 0, False)
+        run(bridge, session)
+        size = bridge.rb_state_size(session)
+        checkpoint = C.create_string_buffer(size) if size else None
+        if checkpoint is not None:
+            assert bridge.rb_save_state(session, checkpoint, size)
+        bridge.rb_reset(session)
+        run(bridge, session)
+        assert brightness() == 0, f"game brightness survived reset: {brightness():#x}"
+        probe(bridge, session, zone, "reset display brightness", 3 if role == "opengl" else 1)
+        if checkpoint is not None:
+            assert bridge.rb_load_state(session, checkpoint, size)
+            run(bridge, session)
+            assert brightness() == 0x4008800C, f"saved display brightness was lost: {brightness():#x}"
+    finally:
+        bridge.rb_destroy(session)
 
 
 def verify(bridge, folder, core, role, rom, zone, slot2=False):
@@ -255,6 +291,7 @@ def main():
     parser.add_argument("--time-zone", default="UTC")
     parser.add_argument("--output", type=Path, default=WORK)
     parser.add_argument("--build-only", action="store_true")
+    parser.add_argument("--verify-brightness-reset", action="store_true")
     parser.add_argument("--skip-writable", action="store_true")
     args = parser.parse_args()
     output = args.output.resolve()
@@ -268,9 +305,15 @@ def main():
     zone = ZoneInfo(args.time_zone)
     bridge = make_bridge(output)
     for role in args.core or FILES:
-        core = (args.cores / FILES[role]).resolve()
+        unified = args.cores / "melondsds_unified_libretro.dylib"
+        core = (unified if role != "infrared" and unified.is_file() else args.cores / FILES[role]).resolve()
         with tempfile.TemporaryDirectory(prefix=f"ds-rtc-{role}-", dir=output) as temporary:
-            verify(bridge, Path(temporary), core, role, rom, zone)
+            if args.verify_brightness_reset:
+                verify_brightness_reset(bridge, Path(temporary), core, role, rom, zone)
+            else:
+                verify(bridge, Path(temporary), core, role, rom, zone)
+        if args.verify_brightness_reset:
+            continue
         if role in ("slot2", "opengl") and not args.skip_writable:
             with tempfile.TemporaryDirectory(prefix=f"ds-rtc-{role}-slot2-", dir=output) as temporary:
                 verify(bridge, Path(temporary), core, role, rom, zone, slot2=True)

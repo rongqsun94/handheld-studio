@@ -22,9 +22,11 @@ struct DSSaveImportTests {
 
         var unsupported = native
         unsupported[unsupported.count - 20] = 1
-        #expect(throws: StudioError.self) { try DSSaveImport.decode(unsupported, expectedSize: flashSize) }
+        #expect(throws: MacCartridgeSaveError.deSmuMEUnsupportedVersion) {
+            try DSSaveImport.decode(unsupported, expectedSize: flashSize)
+        }
         let dirtyTail = padded.dropLast() + Data([0x7E])
-        #expect(throws: StudioError.self) {
+        #expect(throws: MacCartridgeSaveError.deSmuMEExceedsCapacity) {
             try DSSaveImport.decode(dsv(dirtyTail, written: probeAddress + 1), expectedSize: flashSize)
         }
     }
@@ -38,13 +40,13 @@ struct DSSaveImportTests {
         for wrapped in [uncompressed, compressed] {
             #expect(try DSSaveImport.decode(wrapped, expectedSize: payload.count) == payload)
         }
-        #expect(throws: StudioError.self) {
+        #expect(throws: MacCartridgeSaveError.noCashIncomplete) {
             try DSSaveImport.decode(compressed.dropLast(), expectedSize: payload.count)
         }
-        #expect(throws: StudioError.self) {
+        #expect(throws: MacCartridgeSaveError.noCashIncomplete) {
             try DSSaveImport.decode(noCash(packed, unpacked: payload.count - 1), expectedSize: payload.count)
         }
-        #expect(throws: StudioError.self) {
+        #expect(throws: MacCartridgeSaveError.noCashExceedsCapacity) {
             try DSSaveImport.decode(compressed, expectedSize: 4)
         }
     }
@@ -52,10 +54,10 @@ struct DSSaveImportTests {
 
 extension RuntimeTests {
     @Test(arguments: [DSResolution.native, .triple]) @MainActor
-    func importedDSBatteryReachesTheRunningCartridge(_ resolution: DSResolution) throws {
+    func importedDSBatteryReachesTheRunningCartridge(_ resolution: DSResolution) async throws {
         let paths = StudioPaths(data: FileManager.default.temporaryDirectory
             .appending(path: "handheld-ds-save-test-\(UUID())", directoryHint: .isDirectory))
-        if resolution != .native, (try? paths.core(DSResolution.coreName)) == nil { return }
+        if resolution != .native, (try? paths.dsCore(resolution: resolution)) == nil { return }
         let files = FileManager.default
         try files.createDirectory(at: paths.data, withIntermediateDirectories: true)
         defer { try? files.removeItem(at: paths.data) }
@@ -81,8 +83,8 @@ extension RuntimeTests {
 
         let runtime = Runtime(paths: paths)
         runtime.muted = true
-        defer { try? runtime.close() }
-        try runtime.open(game)
+        defer { runtime.terminate() }
+        try await runtime.openInBackground(game)
         runtime.togglePause()
 
         var raw = original
@@ -90,32 +92,61 @@ extension RuntimeTests {
         let source = paths.data.appending(path: "DeSmuME.dsv")
         let wrapped = dsv(raw, written: probeAddress + 1)
         try wrapped.dropLast().write(to: source)
-        #expect(throws: StudioError.self) { try runtime.importSave(from: source) }
+        await #expect(throws: MacCartridgeSaveError.unsupportedDSFormatOrSize) { try await runtime.importSave(from: source) }
         #expect(try Data(contentsOf: live) == original)
         #expect(!files.fileExists(atPath: backup.path))
         try wrapped.write(to: source)
 
-        try runtime.importSave(from: source)
+        let session = runtime.snapshotSessionIdentity
+        try await cartridgeCommandBehindCoreGate(runtime) { try await runtime.importSave(from: source) }
+        #expect(runtime.paused && runtime.snapshotSessionIdentity == session)
         #expect(try Data(contentsOf: backup) == original)
         #expect(try Data(contentsOf: source) == wrapped)
-        try verifyGuestReadback(runtime, files: paths.gameDirectory(game), byte: 0x5E)
-        try runtime.close()
+        try await verifyGuestReadback(runtime, files: paths.gameDirectory(game), byte: 0x5E)
+        try await cartridgeCommandBehindCoreGate(runtime) { try await runtime.reset() }
+        #expect(runtime.paused && runtime.snapshotSessionIdentity == session)
+        try await verifyGuestReadback(runtime, files: paths.gameDirectory(game), byte: 0x5E)
+        try await runtime.closeInBackground()
         #expect(try Data(contentsOf: live) == raw)
-        try runtime.open(game)
+        try await runtime.openInBackground(game)
         runtime.togglePause()
-        try verifyGuestReadback(runtime, files: paths.gameDirectory(game), byte: 0x5E)
+        try await verifyGuestReadback(runtime, files: paths.gameDirectory(game), byte: 0x5E)
     }
 
     @MainActor
-    private func verifyGuestReadback(_ runtime: Runtime, files: URL, byte: UInt8) throws {
+    private func verifyGuestReadback(_ runtime: Runtime, files: URL, byte: UInt8) async throws {
         for _ in 0..<6 { runtime.advanceOneFrame() }
-        try runtime.saveSnapshot(1)
+        try await runtime.saveSnapshot(1)
         let snapshot = try JSONDecoder().decode(Snapshot.self,
                                                from: Data(contentsOf: files.appending(path: "Slot 1.state")))
         // The guest records the SPI ID, the byte before and after its read, and SLT1 into its RAM.
         let result = Data([0, 0, 0, 0, byte, 0, 0, 0, byte, 0, 0, 0, 0x53, 0x4C, 0x54, 0x31])
         #expect(snapshot.bytes.range(of: result) != nil)
     }
+}
+
+@MainActor
+func cartridgeCommandBehindCoreGate(_ runtime: Runtime, _ command: @escaping @MainActor () async throws -> Void) async throws {
+    let gate = MacCoreWorkerGate()
+    defer { gate.release() }
+    try await gate.waitUntilHeld()
+    let probe = MainRunLoopProbe()
+    defer { probe.stop() }
+    let original = runtime.snapshotSessionIdentity
+    let operation = Task { @MainActor in try await command() }
+    do {
+        try await waitForMacCoreTestCondition("The cartridge command blocked the main run loop while the worker was busy") {
+            gate.isHoldingWorker && runtime.isGameTransitionInProgress && probe.ticks >= 4
+        }
+        #expect(runtime.snapshotSessionIdentity == original)
+    } catch {
+        gate.release()
+        _ = await operation.result
+        throw error
+    }
+    gate.release()
+    try await operation.value
+    #expect(!runtime.isGameTransitionInProgress)
 }
 
 private func word(_ value: Int) -> Data {

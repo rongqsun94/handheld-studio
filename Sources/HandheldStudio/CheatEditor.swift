@@ -1,8 +1,9 @@
 import Foundation
+import StudioCoreSupport
 import SwiftUI
 import UniformTypeIdentifiers
 
-struct GameCheat: Codable, Identifiable, Equatable {
+struct GameCheat: Codable, EmulationCheatEntry, Identifiable, Equatable, Sendable {
     var id = UUID()
     var name: String
     var code: String
@@ -63,14 +64,15 @@ struct GameCheat: Codable, Identifiable, Equatable {
 @MainActor
 struct CheatEditor: View {
     let platform: Platform
-    let apply: ([GameCheat]) throws -> Void
+    let apply: @MainActor ([GameCheat]) async throws -> Void
     @Environment(\.dismiss) private var dismiss
     @State private var entries: [GameCheat]
     @State private var selection: GameCheat.ID?
     @State private var errorMessage: String?
     @State private var importing = false
+    @State private var applying = false
 
-    init(platform: Platform, entries: [GameCheat], apply: @escaping ([GameCheat]) throws -> Void) {
+    init(platform: Platform, entries: [GameCheat], apply: @escaping @MainActor ([GameCheat]) async throws -> Void) {
         self.platform = platform
         self.apply = apply
         _entries = State(initialValue: entries)
@@ -124,25 +126,42 @@ struct CheatEditor: View {
                         .disabled(importing || entries.count >= GameCheat.maximumEntries)
                 }
                 Spacer()
-                Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("应用") {
-                    do {
-                        try apply(entries)
-                        dismiss()
-                    } catch {
-                        errorMessage = error.localizedDescription
-                    }
+                if applying {
+                    ProgressView().controlSize(.small).accessibilityLabel("正在应用作弊码")
                 }
-                .buttonStyle(.borderedProminent)
-                .keyboardShortcut(.defaultAction)
+                Button("取消") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("应用", action: submit)
+                    .buttonStyle(.borderedProminent)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(importing)
             }
         }
+        .disabled(applying)
+        .interactiveDismissDisabled(applying)
         .padding(22)
         .frame(width: 610)
         .tint(StudioTheme.orange)
         .fileImporter(isPresented: $importing, allowedContentTypes: [.plainText]) { result in
             do { try addAzaharEntries(from: result.get()) }
             catch { errorMessage = error.localizedDescription }
+        }
+    }
+
+    private func submit() {
+        guard !applying else { return }
+        let draft = entries
+        errorMessage = nil
+        applying = true
+        Task {
+            defer { applying = false }
+            do {
+                try await apply(draft)
+                dismiss()
+            } catch is CancellationError {
+                dismiss()
+            } catch {
+                errorMessage = RuntimeAlerts.message(for: error)
+            }
         }
     }
 

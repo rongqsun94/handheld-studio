@@ -2,23 +2,13 @@ import Darwin
 import Foundation
 import ROMCatalog
 
-enum RyubingWirelessProfiles {
+public enum RyubingWirelessProfiles {
     private static let configName = "Config.json"
     private static let defaultsName = "Ryubing-Wireless-Defaults.json"
     private static let configVersion = 70
 
-    enum Issue: LocalizedError, Equatable {
+    public enum Issue: Error, Equatable, Sendable {
         case invalidProfiles, bundleConfiguration, missingDefaults, invalidConfiguration, unresolvedThreading
-
-        var errorDescription: String? {
-            switch self {
-            case .invalidProfiles: "无法为两位玩家建立独立的 Ryubing 联机资料目录。"
-            case .bundleConfiguration: "当前 Ryubing 的应用包内设置优先。请使用游戏库随附的 Ryubing 开启联机。"
-            case .missingDefaults: "找不到 Ryubing 联机的默认设置文件。"
-            case .invalidConfiguration: "无法读取联机用的 Ryubing 设置。请在对应的玩家目录中检查 Config.json。"
-            case .unresolvedThreading: "无法识别本次游戏的 Title ID，而 Ryubing 联机资料中存在不同的游戏渲染线程设置。"
-            }
-        }
     }
 
     static func prepare(

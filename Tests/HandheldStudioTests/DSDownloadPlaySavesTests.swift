@@ -2,6 +2,140 @@ import Foundation
 import Testing
 @testable import HandheldStudio
 
+@Test(.enabled(if: FileManager.default.fileExists(atPath: ".build/fixtures/varooom-3d.gba") &&
+                   (try? StudioPaths().core("mgba_libretro.dylib")) != nil)) @MainActor
+func studioCoordinatorAdoptsDownloadPlayAfterAsyncClose() async throws {
+    let fixture = try DownloadPlayFixture()
+    defer { try? FileManager.default.removeItem(at: fixture.root) }
+    let hostResult = Data(repeating: 0x31, count: fixture.originalHost.count)
+    let sourceResult = Data(repeating: 0x52, count: fixture.originalSource.count)
+    do {
+        let workspace = try fixture.work.prepare()
+        defer { withExtendedLifetime(workspace) {} }
+        try fixture.writeRole(1, hostResult)
+        try fixture.writeRole(2, sourceResult)
+    }
+
+    let rom = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appending(path: ".build/fixtures/varooom-3d.gba")
+    let game = try #require(try fixture.library.insert([rom]))
+    let runtime = Runtime(paths: fixture.paths)
+    runtime.muted = true
+    defer { runtime.terminate() }
+    try await runtime.openInBackground(game)
+    let coordinator = StudioCoordinator(library: fixture.library, runtime: runtime, switchMotion: SwitchMotionSession(),
+                                        engineOverride: { _ in nil })
+    let session = DSInfraredSession()
+
+    let gate = MacCoreWorkerGate()
+    defer { gate.release() }
+    try await gate.waitUntilHeld()
+    let probe = MainRunLoopProbe()
+    defer { probe.stop() }
+    let adoption = Task { @MainActor in
+        try await coordinator.adoptDSDownloadPlaySaves(host: fixture.host, source: fixture.source, session: session)
+    }
+    try await waitForMacCoreTestCondition("Adopting DS Download Play saves blocked the main actor during close") {
+        runtime.isRetiringGame && gate.isHoldingWorker && probe.ticks >= 4
+    }
+    #expect(runtime.game?.id == game.id)
+    #expect(fixture.library.dsDownloadPlaySelection(host: fixture.host, source: fixture.source) == nil)
+    gate.release()
+    try await adoption.value
+    #expect(runtime.game == nil)
+
+    let reopened = Library(paths: fixture.paths)
+    let host = try #require(reopened.games.first { $0.id == fixture.host.id })
+    let source = try #require(reopened.games.first { $0.id == fixture.source.id })
+    #expect(reopened.dsDownloadPlaySelection(host: host, source: source) == .migrated)
+    #expect(try Data(contentsOf: fixture.paths.dsBatteryURL(host)) == hostResult)
+    #expect(try Data(contentsOf: fixture.paths.dsBatteryURL(source)) == sourceResult)
+    #expect(try Data(contentsOf: fixture.paths.dsBatteryURL(fixture.host)) == fixture.originalHost)
+    #expect(try Data(contentsOf: fixture.paths.dsBatteryURL(fixture.source)) == fixture.originalSource)
+}
+
+@Test(arguments: [false, true]) @MainActor
+func downloadPlayKeepsSaveLocksAndResolvesArchiveCommitOffMain(commit: Bool) async throws {
+    let fixture = try DownloadPlayFixture()
+    defer { try? FileManager.default.removeItem(at: fixture.root) }
+    _ = try fixture.work.prepare()
+    let result = Data(repeating: 0x35, count: fixture.originalHost.count)
+    try fixture.writeRole(1, result)
+    let originalArchive = try Data(contentsOf: fixture.paths.library)
+    let gate = DownloadPlayArchiveGate()
+    let persistence = LibraryPersistence(paths: fixture.paths) { bytes, url in
+        gate.hold()
+        guard commit else { throw CocoaError(.fileWriteUnknown) }
+        try bytes.write(to: url, options: .atomic)
+    }
+    let library = Library(persistence: persistence)
+    let probe = MainRunLoopProbe()
+    defer { probe.stop() }
+    let adoption = Task { @MainActor in
+        try await library.updateDownloadPlayInBackground(.adopt(host: fixture.host, source: fixture.source))
+    }
+    defer { gate.release() }
+    try await waitForMacCoreTestCondition("Download Play archive write blocked the main run loop") {
+        gate.isHolding && probe.ticks >= 4
+    }
+    #expect(library.dsDownloadPlaySelection(host: fixture.host, source: fixture.source) == nil)
+    #expect(try Data(contentsOf: fixture.paths.library) == originalArchive)
+    #expect(throws: StudioError.self) { try fixture.work.lockWorkspace() }
+    #expect(throws: StudioError.self) { try SaveProfileAccess(fixture.work.role(1)) }
+    #expect(throws: StudioError.self) { try SaveProfileAccess(fixture.paths.gameDirectory(fixture.host)) }
+    #expect(throws: StudioError.self) { try SaveProfileAccess(fixture.paths.gameDirectory(fixture.source)) }
+    #expect(throws: StudioError.self) { try library.markPlayed(fixture.host) }
+
+    if commit { adoption.cancel() }
+    gate.release()
+    if commit {
+        try await adoption.value
+        #expect(library.dsDownloadPlaySelection(host: fixture.host, source: fixture.source) == .migrated)
+        let host = try #require(library.games.first { $0.id == fixture.host.id })
+        #expect(try Data(contentsOf: fixture.paths.dsBatteryURL(host)) == result)
+    } else {
+        await #expect(throws: CocoaError.self) { try await adoption.value }
+        #expect(try Data(contentsOf: fixture.paths.library) == originalArchive)
+        #expect(library.dsDownloadPlaySelection(host: fixture.host, source: fixture.source) == nil)
+        for game in [fixture.host, fixture.source] {
+            var profile = game
+            profile.dsSaveProfile = UUID()
+            let parent = fixture.paths.dsBatteryDirectory(profile).deletingLastPathComponent()
+            #expect(try FileManager.default.contentsOfDirectory(atPath: parent.path).isEmpty)
+        }
+    }
+    #expect(try Data(contentsOf: fixture.paths.dsBatteryURL(fixture.host)) == fixture.originalHost)
+    #expect(try Data(contentsOf: fixture.paths.dsBatteryURL(fixture.source)) == fixture.originalSource)
+    #expect(try fixture.readRole(1) == result)
+    _ = try fixture.work.lockWorkspace()
+}
+
+@Test(arguments: [false, true]) @MainActor
+func delayedDownloadPlayPublicationPreservesNewerLibraryEdit(reloadStaleSettings: Bool) async throws {
+    let fixture = try DownloadPlayFixture()
+    defer { try? FileManager.default.removeItem(at: fixture.root) }
+    _ = try fixture.work.prepare()
+    try fixture.writeRole(1, Data(repeating: 0x44, count: fixture.originalHost.count))
+    let persistence = LibraryPersistence(paths: fixture.paths)
+    let library = Library(persistence: persistence)
+    let games = library.games
+    let action = DSDownloadPlayLibrary.Action.adopt(host: fixture.host, source: fixture.source)
+    let result = try await Task.detached { try persistence.performDownloadPlay(action, games: games) }.value
+    let adopted = try #require(result)
+
+    if reloadStaleSettings {
+        try Library(paths: fixture.paths).markPlayed(fixture.host)
+        #expect(throws: StudioError.self) { try library.setDSInterpreter(true, for: fixture.host) }
+    } else {
+        try library.markPlayed(fixture.host)
+    }
+    let latest = library.games
+    #expect(latest.first { $0.id == fixture.host.id }?.lastPlayed != nil)
+    #expect(library.dsDownloadPlaySelection(host: fixture.host, source: fixture.source) == .migrated)
+    library.acceptArchiveSnapshot(adopted)
+    #expect(library.games == latest)
+    #expect(Library(paths: fixture.paths).games == latest)
+}
+
 @Test @MainActor
 func adoptsDownloadPlayPairWithoutReplacingEitherOriginalSave() throws {
     let fixture = try DownloadPlayFixture()
@@ -244,4 +378,20 @@ private struct DownloadPlayFixture {
     func writeRole(_ number: Int, _ data: Data) throws {
         try data.write(to: work.role(number).appending(path: "Game.sav"), options: .atomic)
     }
+}
+
+private final class DownloadPlayArchiveGate: @unchecked Sendable {
+    private let lock = NSLock()
+    private let resume = DispatchSemaphore(value: 0)
+    private var holding = false
+
+    var isHolding: Bool { lock.withLock { holding } }
+
+    func hold() {
+        lock.withLock { holding = true }
+        _ = resume.wait(timeout: .now() + .seconds(3))
+        lock.withLock { holding = false }
+    }
+
+    func release() { resume.signal() }
 }

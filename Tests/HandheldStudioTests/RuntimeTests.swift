@@ -1,5 +1,6 @@
 import AppKit
 import CryptoKit
+import ROMCatalog
 import RetroBridge
 import Testing
 @testable import HandheldStudio
@@ -18,7 +19,12 @@ struct RuntimeTests {
         let library = Library(paths: paths)
         let game = try #require(try library.insert([fixtures.appendingPathComponent("quina.nds")]))
         let gba = fixtures.appendingPathComponent("varooom-3d.gba")
-        let hasWritableCore = (try? paths.core(Slot2Cartridge.saveCore)) != nil
+        let writableCore = try? paths.writableSlot2Core()
+        let hasWritableCore = writableCore != nil
+        if let writableCore {
+            #expect([ROMPlatform.dsUnifiedCore, DSResolution.coreName, Slot2Cartridge.legacySaveCore]
+                .contains(writableCore.lastPathComponent))
+        }
         let original = folder.appendingPathComponent("original.sav")
         let contents = Data(repeating: 0x47, count: 32768)
         try contents.write(to: original)
@@ -30,12 +36,12 @@ struct RuntimeTests {
         #expect(cartridge.rom == gba)
         #expect(cartridge.hasSave == hasWritableCore)
         let runtime = Runtime(paths: paths)
-        defer { try? runtime.close() }
-        try runtime.open(attached)
+        defer { runtime.terminate() }
+        try await runtime.openInBackground(attached)
         #expect(runtime.supportsSnapshots != hasWritableCore)
         try await Task.sleep(for: .milliseconds(500))
         #expect(runtime.video.frame?.touch != nil)
-        try runtime.close()
+        try await runtime.closeInBackground()
         #expect(try Data(contentsOf: original) == contents)
         if hasWritableCore {
             #expect(try Data(contentsOf: paths.slot2Save(attached, cartridge: cartridge)) == contents)
@@ -60,17 +66,17 @@ struct RuntimeTests {
         let battery = Data(repeating: 0xff, count: 8 * 1024)
         try battery.write(to: solo)
         let runtime = Runtime(paths: paths)
-        defer { try? runtime.close() }
+        defer { runtime.terminate() }
 
         let link = CableLinkRequest(opponent: second, firstSave: nil, secondSave: nil)
-        try runtime.open(first, link: link)
+        try await runtime.openInBackground(first, link: link)
         try await Task.sleep(for: .milliseconds(250))
         let frame = try #require(runtime.video.frame)
-        #expect(frame.full.width == 320 && frame.full.height == 144)
+        #expect(frame.width == 320 && frame.height == 144)
         #expect(frame.top?.width == 160 && frame.touch?.width == 160)
         #expect(!runtime.supportsSnapshots)
         #expect(!runtime.supportsCheats)
-        try runtime.close()
+        try await runtime.closeInBackground()
 
         let linkFolder = paths.linkDirectory(.gameBoy, first, with: second)
         let linkedBattery = linkFolder.appendingPathComponent("Player 1.sav")
@@ -83,11 +89,11 @@ struct RuntimeTests {
         let wrongSize = folder.appendingPathComponent("truncated.sav")
         try Data([0]).write(to: wrongSize)
         let invalid = CableLinkRequest(opponent: second, firstSave: wrongSize, secondSave: nil)
-        #expect(throws: StudioError.self) { try runtime.open(first, link: invalid) }
+        await #expect(throws: StudioError.self) { try await runtime.openInBackground(first, link: invalid) }
         #expect(runtime.game == nil)
         #expect(try Data(contentsOf: linkedBattery) == saved)
-        try runtime.open(first, link: link)
-        try runtime.close()
+        try await runtime.openInBackground(first, link: link)
+        try await runtime.closeInBackground()
     }
 
     @Test @MainActor
@@ -127,14 +133,14 @@ struct RuntimeTests {
         try interruptedClock.write(to: paths.classicClockURL(first))
         let runtime = Runtime(paths: paths)
         runtime.muted = true
-        defer { try? runtime.close() }
+        defer { runtime.terminate() }
         func observedHour(_ phase: String, secondPlayer: Bool = false, after oldValue: UInt8 = .max) async throws -> UInt8 {
             let export = root.appending(path: "Observed.sav")
             let clock = ContinuousClock()
             let deadline = clock.now + .seconds(3)
             var value: UInt8
             repeat {
-                try runtime.exportSave(to: export, secondPlayer: secondPlayer)
+                try await runtime.exportSave(to: export, secondPlayer: secondPlayer)
                 value = try Data(contentsOf: export)[10]
                 if value < 24, value != oldValue { return value }
                 try await Task.sleep(for: .milliseconds(35))
@@ -142,12 +148,18 @@ struct RuntimeTests {
             throw StudioError("The diagnostic cartridge did not report a fresh RTC hour during \(phase). Last value \(value).")
         }
 
-        try runtime.open(first, link: CableLinkRequest(opponent: second, firstSave: nil, secondSave: nil))
+        try await runtime.openInBackground(first, link: CableLinkRequest(opponent: second, firstSave: nil, secondSave: nil))
         #expect(try await observedHour("linked player 1") == 6)
         #expect(try await observedHour("linked player 2", secondPlayer: true) == 21)
         #expect(!files.fileExists(atPath: journal.path))
-        try runtime.close()
         let linkFolder = paths.linkDirectory(.gameBoy, first, with: second)
+        await #expect(throws: MacCartridgeSaveError.exportOverwritesOtherActiveSave(name: "Player 1.sav")) {
+            try await runtime.exportSave(to: linkFolder.appending(path: "Player 1.sav"), secondPlayer: true)
+        }
+        await #expect(throws: MacCartridgeSaveError.exportOverwritesOtherActiveSave(name: "Player 1.rtc")) {
+            try await runtime.exportSave(to: linkFolder.appending(path: "Player 1.rtc"))
+        }
+        try await runtime.closeInBackground()
         let firstClock = try Data(contentsOf: linkFolder.appending(path: "Player 1.rtc"))
         let secondClock = try Data(contentsOf: linkFolder.appending(path: "Player 2.rtc"))
         #expect(firstClock.count == 32 && secondClock.count == 32)
@@ -169,9 +181,9 @@ struct RuntimeTests {
         let adoptedSecond = try #require(reopened.games.first { $0.id == second.id })
         for (original, adopted, hour) in [(first, adoptedFirst, UInt8(7)), (second, adoptedSecond, UInt8(22))] {
             #expect(try Data(contentsOf: paths.classicClockURL(adopted)).count == 48)
-            try runtime.open(adopted)
+            try await runtime.openInBackground(adopted)
             #expect(try await observedHour(adopted.title) == hour)
-            try runtime.close()
+            try await runtime.closeInBackground()
             #expect(try Data(contentsOf: paths.classicClockURL(original)) == originals[original.id])
         }
         #expect(try Data(contentsOf: linkFolder.appending(path: "Player 1.rtc")) == firstClock)
@@ -180,14 +192,14 @@ struct RuntimeTests {
         try reopened.selectCableSaves(.previous, first: adoptedFirst, second: adoptedSecond)
         let restored = try #require(reopened.games.first { $0.id == first.id })
         let selectedSecond = try #require(reopened.games.first { $0.id == second.id })
-        try runtime.open(restored)
+        try await runtime.openInBackground(restored)
         #expect(try await observedHour("previous") == 6)
-        try runtime.close()
+        try await runtime.closeInBackground()
         try reopened.selectCableSaves(.adopted, first: restored, second: selectedSecond)
         let selectedAgain = try #require(reopened.games.first { $0.id == first.id })
-        try runtime.open(selectedAgain)
+        try await runtime.openInBackground(selectedAgain)
         #expect(try await observedHour("adopted again", after: 7) == 8)
-        try runtime.close()
+        try await runtime.closeInBackground()
 
         // Profiles created before clock adoption used the original clock path.
         var legacy = restored
@@ -195,9 +207,9 @@ struct RuntimeTests {
         try files.createDirectory(at: paths.classicBatteryDirectory(legacy), withIntermediateDirectories: true)
         try battery.write(to: paths.classicBatteryURL(legacy))
         let baseClock = try Data(contentsOf: paths.classicClockURL(restored))
-        try runtime.open(legacy)
+        try await runtime.openInBackground(legacy)
         #expect(try await observedHour("legacy profile") == 7)
-        try runtime.close()
+        try await runtime.closeInBackground()
         #expect(try Data(contentsOf: paths.classicClockURL(legacy))[28] == 8)
         #expect(try Data(contentsOf: paths.classicClockURL(restored)) == baseClock)
     }
@@ -232,7 +244,7 @@ struct RuntimeTests {
     }
 
     @Test @MainActor
-    func gameBoyInfraredKeepsBothLinkSavesWhenSwitchingFromCable() throws {
+    func gameBoyInfraredKeepsBothLinkSavesWhenSwitchingFromCable() async throws {
         let files = FileManager.default
         let fixtures = URL(fileURLWithPath: files.currentDirectoryPath).appending(path: ".build/fixtures")
         let folder = files.temporaryDirectory.appending(path: "handheld-gbc-infrared-\(UUID())")
@@ -249,37 +261,39 @@ struct RuntimeTests {
         #expect(mono.platform == .gb)
         let runtime = Runtime(paths: paths)
         runtime.muted = true
-        defer { try? runtime.close() }
+        defer { runtime.terminate() }
 
-        try runtime.open(first, link: CableLinkRequest(opponent: second, firstSave: nil, secondSave: nil))
+        try await runtime.openInBackground(first, link: CableLinkRequest(opponent: second, firstSave: nil, secondSave: nil))
         #expect(!runtime.linkedByInfrared)
-        try runtime.close()
+        try await runtime.closeInBackground()
         let saveFolder = paths.linkDirectory(.gameBoy, first, with: second)
         let firstSave = try Data(contentsOf: saveFolder.appending(path: "Player 1.sav"))
         let secondSave = try Data(contentsOf: saveFolder.appending(path: "Player 2.sav"))
         #expect(!firstSave.isEmpty && !secondSave.isEmpty)
 
-        try runtime.open(first, link: CableLinkRequest(opponent: second, firstSave: nil, secondSave: nil,
+        try await runtime.openInBackground(first, link: CableLinkRequest(opponent: second, firstSave: nil, secondSave: nil,
                                                        infraredOnly: true))
         #expect(runtime.linkedByInfrared)
         #expect(runtime.linkedGame == second)
         #expect(runtime.currentSaveDirectory == saveFolder)
         let firstExport = folder.appending(path: "First.sav")
         let secondExport = folder.appending(path: "Second.sav")
-        try runtime.exportSave(to: firstExport)
-        try runtime.exportSave(to: secondExport, secondPlayer: true)
+        try await runtime.exportSave(to: firstExport)
+        try await runtime.exportSave(to: secondExport, secondPlayer: true)
         #expect(try Data(contentsOf: firstExport) == firstSave)
         #expect(try Data(contentsOf: secondExport) == secondSave)
 
         let invalid = CableLinkRequest(opponent: mono, firstSave: nil, secondSave: nil, infraredOnly: true)
-        #expect(throws: StudioError.self) { try runtime.open(first, link: invalid) }
+        await #expect(throws: MacLaunchError.infraredRequiresGameBoyColor) {
+            try await runtime.openInBackground(first, link: invalid)
+        }
         #expect(runtime.linkedByInfrared && runtime.linkedGame == second)
-        try runtime.close()
+        try await runtime.closeInBackground()
         #expect(!runtime.linkedByInfrared)
     }
 
     @Test @MainActor
-    func gameBoyPrinterUsesCartridgeSaveAndIsolatesCoreClock() throws {
+    func gameBoyPrinterUsesCartridgeSaveAndIsolatesCoreClock() async throws {
         let files = FileManager.default
         let fixtures = URL(fileURLWithPath: files.currentDirectoryPath).appending(path: ".build/fixtures")
         let data = files.temporaryDirectory.appending(path: "handheld-printer-\(UUID())")
@@ -290,36 +304,37 @@ struct RuntimeTests {
         let clockGame = try #require(try library.insert([fixtures.appending(path: "rtc3test.gb")]))
         let runtime = Runtime(paths: paths)
         runtime.muted = true
-        defer { try? runtime.close() }
+        defer { runtime.terminate() }
 
-        try runtime.open(batteryGame)
+        try await runtime.openInBackground(batteryGame)
         #expect(runtime.supportsInputReplay && !runtime.supportsGameBoyPrinter)
-        try runtime.close()
+        try await runtime.closeInBackground()
         let save = paths.gameDirectory(batteryGame).appending(path: "Game.sav")
         let originalSave = try Data(contentsOf: save)
         #expect(!originalSave.isEmpty)
 
-        try runtime.open(batteryGame, printer: true)
+        try await runtime.openInBackground(batteryGame, printer: true)
         #expect(runtime.supportsGameBoyPrinter && runtime.gameBoyPrinterConnected && !runtime.supportsSnapshots)
         let imported = data.appending(path: "Printer SRAM.sav")
-        try runtime.exportSave(to: imported)
+        try await runtime.exportSave(to: imported)
         #expect(try Data(contentsOf: imported) == originalSave)
-        try runtime.setGameBoyPrinterConnected(false)
+        let printerSession = try #require(runtime.snapshotSessionIdentity)
+        try await runtime.setGameBoyPrinterConnectedInBackground(false, sessionID: printerSession)
         #expect(!runtime.gameBoyPrinterConnected)
-        try runtime.setGameBoyPrinterConnected(true)
-        runtime.reset()
+        try await runtime.setGameBoyPrinterConnectedInBackground(true, sessionID: printerSession)
+        try await runtime.reset()
         #expect(runtime.gameBoyPrinterConnected)
-        try runtime.close()
+        try await runtime.closeInBackground()
         #expect(try Data(contentsOf: save) == originalSave)
 
-        try runtime.open(clockGame)
-        try runtime.close()
+        try await runtime.openInBackground(clockGame)
+        try await runtime.closeInBackground()
         let normalClock = paths.gameDirectory(clockGame).appending(path: "Clock.rtc")
         let printerClock = paths.gameDirectory(clockGame).appending(path: "Printer Clock.rtc")
         let originalClock = try Data(contentsOf: normalClock)
         #expect(!originalClock.isEmpty)
-        try runtime.open(clockGame, printer: true)
-        try runtime.close()
+        try await runtime.openInBackground(clockGame, printer: true)
+        try await runtime.closeInBackground()
         #expect(try Data(contentsOf: normalClock) == originalClock)
         #expect(try !Data(contentsOf: printerClock).isEmpty)
         #expect(!runtime.gameBoyPrinterConnected && runtime.gameBoyPrints.isEmpty)
@@ -341,38 +356,38 @@ struct RuntimeTests {
         let second = try #require(try library.insert([secondROM]))
         let runtime = Runtime(paths: paths)
         runtime.muted = true
-        defer { try? runtime.close() }
+        defer { runtime.terminate() }
 
-        try runtime.open(first, link: CableLinkRequest(opponent: second, firstSave: nil, secondSave: nil))
+        try await runtime.openInBackground(first, link: CableLinkRequest(opponent: second, firstSave: nil, secondSave: nil))
         #expect(!runtime.linkedByGBAWireless)
-        try runtime.close()
+        try await runtime.closeInBackground()
         let saves = paths.linkDirectory(.gameBoyAdvance, first, with: second)
         let firstSave = try Data(contentsOf: saves.appending(path: "Player 1.sav"))
         let secondSave = try Data(contentsOf: saves.appending(path: "Player 2.sav"))
         #expect(firstSave.count == 128 * 1024 && secondSave.count == 128 * 1024)
 
-        try runtime.open(first, link: CableLinkRequest(opponent: second, firstSave: nil, secondSave: nil,
+        try await runtime.openInBackground(first, link: CableLinkRequest(opponent: second, firstSave: nil, secondSave: nil,
                                                        wirelessAdapter: true))
         #expect(runtime.linkedByGBAWireless && runtime.linkedGame == second)
         #expect(runtime.currentSaveDirectory == saves)
         #expect(!runtime.supportsSnapshots)
         let firstCopy = folder.appending(path: "First.sav")
         let secondCopy = folder.appending(path: "Second.sav")
-        try runtime.exportSave(to: firstCopy)
-        try runtime.exportSave(to: secondCopy, secondPlayer: true)
+        try await runtime.exportSave(to: firstCopy)
+        try await runtime.exportSave(to: secondCopy, secondPlayer: true)
         #expect(try Data(contentsOf: firstCopy) == firstSave)
         #expect(try Data(contentsOf: secondCopy) == secondSave)
 
         try await Task.sleep(for: .milliseconds(300))
         let frame = try #require(runtime.video.frame)
-        #expect(frame.full.width == 480 && frame.full.height == 160)
+        #expect(frame.width == 480 && frame.height == 160)
         #expect(frame.top?.width == 240 && frame.touch?.width == 240)
-        try runtime.close()
+        try await runtime.closeInBackground()
         #expect(!runtime.linkedByGBAWireless)
     }
 
     @Test @MainActor
-    func cheatEditsSurviveReopenAndStayWithTheExactROM() throws {
+    func cheatEditsSurviveReopenAndStayWithTheExactROM() async throws {
         let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
         let source = root.appending(path: ".build/fixtures/varooom-3d.gba")
         let folder = FileManager.default.temporaryDirectory
@@ -386,35 +401,38 @@ struct RuntimeTests {
         let library = Library(paths: paths)
         let game = try #require(try library.insert([rom]))
         let runtime = Runtime(paths: paths)
-        defer { try? runtime.close() }
+        defer { runtime.terminate() }
 
         let code = GameCheat(name: "Preserved test code", code: "3203FFFF 0001", enabled: false)
-        try runtime.open(game)
+        try await runtime.openInBackground(game)
         #expect(runtime.supportsCheats)
-        try runtime.saveCheats([code])
+        let firstSession = try #require(runtime.snapshotSessionIdentity)
+        try await runtime.saveCheats([code], sessionID: firstSession)
         var invalid = code
         invalid.code = "3210 invalid"
-        #expect(throws: StudioError.self) { try runtime.saveCheats([invalid]) }
+        await #expect(throws: MacCheatTransaction.Issue.invalidCode(code.name)) {
+            try await runtime.saveCheats([invalid], sessionID: firstSession)
+        }
         #expect(runtime.cheats == [code])
-        try runtime.close()
+        try await runtime.closeInBackground()
 
         var amended = original
         amended.append(0)
         try amended.write(to: rom)
-        try runtime.open(game)
+        try await runtime.openInBackground(game)
         #expect(runtime.cheats.isEmpty)
-        try runtime.close()
+        try await runtime.closeInBackground()
         try original.write(to: rom)
-        try runtime.open(game)
+        try await runtime.openInBackground(game)
         #expect(runtime.cheats == [code])
-        try runtime.saveCheats([])
-        try runtime.close()
-        try runtime.open(game)
+        try await runtime.saveCheats([], sessionID: #require(runtime.snapshotSessionIdentity))
+        try await runtime.closeInBackground()
+        try await runtime.openInBackground(game)
         #expect(runtime.cheats.isEmpty)
     }
 
     @Test @MainActor
-    func loadsStockMGBAStatesAfterInstallingReversibleCheats() throws {
+    func loadsStockMGBAStatesAfterInstallingReversibleCheats() async throws {
         let fixtures = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
             .appending(path: ".build/fixtures", directoryHint: .isDirectory)
         let folder = FileManager.default.temporaryDirectory
@@ -425,7 +443,7 @@ struct RuntimeTests {
         let coreID = SHA256.hash(data: try Data(contentsOf: core)).description
         let library = Library(paths: paths)
         let runtime = Runtime(paths: paths)
-        defer { try? runtime.close() }
+        defer { runtime.terminate() }
         try FileManager.default.createDirectory(at: paths.system, withIntermediateDirectories: true)
 
         for file in ["dmg-acid2.gb", "conways-conquerors.gbc", "varooom-3d.gba"] {
@@ -449,11 +467,11 @@ struct RuntimeTests {
                                   romID: SHA256.hash(data: try Data(contentsOf: rom)).description,
                                   date: .now, bytes: bytes, preview: nil)
             try JSONEncoder().encode(legacy).write(to: directory.appending(path: "Slot 1.state"))
-            try runtime.open(game)
+            try await runtime.openInBackground(game)
             #expect(runtime.supportsCheats)
             #expect(runtime.slots.map(\.id) == [1])
-            try runtime.loadSnapshot(1)
-            try runtime.close()
+            try await runtime.loadSnapshot(1)
+            try await runtime.closeInBackground()
         }
     }
 
@@ -475,18 +493,18 @@ struct RuntimeTests {
         let paths = StudioPaths(data: temporary)
         let library = Library(paths: paths)
         let runtime = Runtime(paths: paths)
-        defer { try? runtime.close() }
+        defer { runtime.terminate() }
 
         for (file, platform, width, height) in cases {
             let game = try #require(try library.insert([fixtures.appendingPathComponent(file)]))
             #expect(game.platform == platform)
-            try runtime.open(game)
+            try await runtime.openInBackground(game)
             try await Task.sleep(for: .milliseconds(750))
-            let hasEnhancedCore = platform.romPlatform.optionalCoreName.map { (try? paths.core($0)) != nil } ?? false
+            let hasEnhancedCore = paths.enhancedCore(for: platform.romPlatform) != nil
             #expect(runtime.supportsCheats == (platform == .ds || hasEnhancedCore))
             let frame = try #require(runtime.video.frame)
-            #expect(frame.full.width == width)
-            #expect(frame.full.height == height)
+            #expect(frame.width == width)
+            #expect(frame.height == height)
             if platform == .ds || platform == .threeDS {
                 #expect(frame.top != nil)
                 #expect(frame.touch != nil)
@@ -499,33 +517,43 @@ struct RuntimeTests {
                 for _ in 0..<8 where !runtime.historyAvailable {
                     try await Task.sleep(for: .milliseconds(200))
                 }
-                #expect(runtime.rewindOneCheckpoint())
-            } else {
-                #expect(runtime.supportsSnapshots == hasEnhancedCore)
-                #expect(!runtime.rewindOneCheckpoint())
             }
             runtime.togglePause()
             #expect(runtime.paused)
+            if platform != .threeDS {
+                try await waitForMacCoreTestCondition("The forward frame did not retire after pausing") {
+                    !runtime.hasContinuousFrameInFlight
+                }
+                let beforeRewind = runtime.completedCoreFrames
+                try #require(runtime.requestRewindCheckpoint())
+                for _ in 0..<8 where runtime.rewindStepInProgress {
+                    try await Task.sleep(for: .milliseconds(100))
+                }
+                #expect(runtime.completedCoreFrames == beforeRewind + 1)
+            } else {
+                #expect(runtime.supportsSnapshots == hasEnhancedCore)
+                #expect(!runtime.requestRewindCheckpoint())
+            }
             if runtime.supportsSnapshots {
-                try runtime.saveSnapshot(1)
+                try await runtime.saveSnapshot(1)
                 let slot = try #require(runtime.slots.first)
                 #expect(slot.preview != nil)
-                try runtime.loadSnapshot(1)
+                try await runtime.loadSnapshot(1)
             }
             let screenshot = temporary.appendingPathComponent("\(platform.rawValue).png")
-            try runtime.screenshot(to: screenshot)
+            try await runtime.screenshot(to: screenshot, sessionID: #require(runtime.snapshotSessionIdentity))
             #expect(NSImage(contentsOf: screenshot) != nil)
             if platform == .gba {
                 let backup = temporary.appendingPathComponent("GBA.sav")
-                try runtime.exportSave(to: backup)
+                try await runtime.exportSave(to: backup)
                 #expect(try Data(contentsOf: backup).count > 0)
-                try runtime.importSave(from: backup)
-                try runtime.close()
-                try runtime.open(game)
+                try await runtime.importSave(from: backup)
+                try await runtime.closeInBackground()
+                try await runtime.openInBackground(game)
                 #expect(runtime.slots.contains { $0.id == 1 })
             }
             try library.markPlayed(game)
-            try runtime.close()
+            try await runtime.closeInBackground()
             #expect(runtime.video.frame == nil)
         }
         let reopened = Library(paths: paths)

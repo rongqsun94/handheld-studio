@@ -76,7 +76,7 @@ struct ThreeDSTexturePackSheet: View {
             enabled = value
             error = nil
         } catch {
-            self.error = error.localizedDescription
+            self.error = RuntimeAlerts.message(for: error)
         }
     }
 
@@ -104,7 +104,7 @@ struct ThreeDSTexturePackSheet: View {
                 let pack = self.pack
                 try await Task.detached(priority: .userInitiated) { try operation(pack) }.value
             } catch {
-                self.error = error.localizedDescription
+                self.error = RuntimeAlerts.message(for: error)
             }
         }
     }

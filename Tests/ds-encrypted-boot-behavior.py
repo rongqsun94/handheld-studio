@@ -28,7 +28,7 @@ CANONICAL_MARKER = struct.pack("<2I", UNDEFINED_ARM, UNDEFINED_ARM)
 LITERAL_MARKER = b"encryObj"
 VARIANTS = {
     "software": ("melondsds_clock_libretro.dylib", 1, False),
-    "slot2": ("melondsds_slot2_libretro.dylib", 1, True),
+    "slot2": ("melondsds_opengl_libretro.dylib", 1, True),
     "opengl": ("melondsds_opengl_libretro.dylib", 3, False),
     "opengl-slot2": ("melondsds_opengl_libretro.dylib", 3, True),
     "infrared": ("melondsds_infrared_libretro.dylib", 1, False),
@@ -299,19 +299,33 @@ def main():
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("--app", type=Path, default=ROOT / "dist/Handheld Studio.app")
     cli.add_argument("--cores", type=Path, help="exercise staged cores separately from the packaged audit")
+    cli.add_argument("--infrared-core", type=Path,
+                     help="verify one infrared dylib using generated fixtures without a packaged app")
     cli.add_argument("--mode", action="append", choices=VARIANTS)
     cli.add_argument("--baseline", action="store_true", help="verify the old silent secure-area failure")
     cli.add_argument("--skip-audit", action="store_true")
     args = cli.parse_args()
     app = args.app.resolve() / "Contents"
     cores = args.cores or app / "Resources/Cores" / os.uname().machine
-    samples = app / "Resources/Test Games"
-    if not (samples / "quina.nds").is_file():
-        samples = ROOT / ".build/fixtures"
-    assert all((samples / name).is_file() for name in ("quina.nds", "varooom-3d.gba"))
-    build = subprocess.check_output(
-        ["/usr/libexec/PlistBuddy", "-c", "Print CFBundleVersion", app / "Info.plist"], text=True).strip()
-    print(f"Signed application build {build}; cores {cores}", flush=True)
+    variants = args.mode or VARIANTS
+    if args.infrared_core:
+        if args.cores or args.mode or args.baseline:
+            cli.error("--infrared-core cannot be combined with --cores, --mode, or --baseline")
+        if not args.infrared_core.is_file():
+            cli.error(f"missing infrared dylib: {args.infrared_core}")
+        variants = ("infrared",)
+        samples = None
+        for name in tuple(os.environ):
+            if name.startswith("HANDHELD_DS_"):
+                del os.environ[name]
+    else:
+        samples = app / "Resources/Test Games"
+        if not (samples / "quina.nds").is_file():
+            samples = ROOT / ".build/fixtures"
+        assert all((samples / name).is_file() for name in ("quina.nds", "varooom-3d.gba"))
+        build = subprocess.check_output(
+            ["/usr/libexec/PlistBuddy", "-c", "Print CFBundleVersion", app / "Info.plist"], text=True).strip()
+        print(f"Signed application build {build}; cores {cores}", flush=True)
 
     with tempfile.TemporaryDirectory(prefix="handheld-ds-encrypted-") as temporary:
         scratch = Path(temporary)
@@ -325,28 +339,31 @@ def main():
         make_cartridge(literal, "IRBJ", guest, plaintext_marker=LITERAL_MARKER)
         mismatched = scratch / "encrypted-with-another-key.nds"
         make_cartridge(mismatched, "IRBJ", guest, patterned_key=True)
-        audit_rom = scratch / "non-catalog-original.nds"
-        make_cartridge(audit_rom, "XQ7J", guest)
-        audit_literal = scratch / "non-catalog-literal.nds"
-        make_cartridge(audit_literal, "XQ7J", guest, plaintext_marker=LITERAL_MARKER)
-        audit_mismatched = scratch / "non-catalog-another-key.nds"
-        make_cartridge(audit_mismatched, "XQ7J", guest, patterned_key=True)
         tampered = scratch / "tampered-original.nds"
         corrupt_cart(rom, tampered)
-        bad_audit_rom = scratch / "non-catalog-tampered.nds"
-        corrupt_cart(audit_rom, bad_audit_rom)
         missing = scratch / "no-system-files"
         missing.mkdir()
         stubs = scratch / "synthetic-system-files"
         synthetic_system_files(stubs)
         wrong = scratch / "wrong-but-correct-size-bios"
         synthetic_system_files(wrong, wrong_key=True)
-        if not args.skip_audit:
+        if not args.infrared_core and not args.skip_audit:
+            audit_rom = scratch / "non-catalog-original.nds"
+            make_cartridge(audit_rom, "XQ7J", guest)
+            audit_literal = scratch / "non-catalog-literal.nds"
+            make_cartridge(audit_literal, "XQ7J", guest, plaintext_marker=LITERAL_MARKER)
+            audit_mismatched = scratch / "non-catalog-another-key.nds"
+            make_cartridge(audit_mismatched, "XQ7J", guest, patterned_key=True)
+            bad_audit_rom = scratch / "non-catalog-tampered.nds"
+            corrupt_cart(audit_rom, bad_audit_rom)
             check_audit(app, audit_rom, audit_literal, bad_audit_rom, audit_mismatched, stubs, wrong,
                         baseline=args.baseline)
-        for variant in args.mode or VARIANTS:
+        for variant in variants:
             filename, resolution, use_slot2 = VARIANTS[variant]
-            core = (cores / filename).resolve()
+            unified = "melondsds_unified_libretro.dylib"
+            if variant != "infrared" and not args.baseline and (cores / unified).is_file():
+                filename = unified
+            core = (args.infrared_core or cores / filename).resolve()
             assert core.is_file(), core
             work = scratch / variant
             work.mkdir()
@@ -355,7 +372,7 @@ def main():
                 gba_save = work / "Slot-2 Working.sav"
                 gba_save.write_bytes(b"\xff" * 32768)
                 slot2 = (samples / "varooom-3d.gba", gba_save)
-            print(f"=== {variant} {filename} {hashlib.sha256(core.read_bytes()).hexdigest()} ===", flush=True)
+            print(f"=== {variant} {core} {hashlib.sha256(core.read_bytes()).hexdigest()} ===", flush=True)
             outcome = check_missing_files(bridge, core, resolution, rom, missing, work / "missing", slot2=slot2)
             print(f"Missing system: {outcome}", flush=True)
             for label, card, system in (("tampered cart", tampered, stubs), ("wrong BIOS", mismatched, wrong)):
@@ -376,8 +393,9 @@ def main():
             else:
                 check_secure_boot(bridge, core, resolution, literal, missing, work / "literal", guest=guest, slot2=slot2)
                 print("PASS plaintext encryObj ARM9 entry and cartridge Flash without native files", flush=True)
-            regions = check_quina(bridge, core, resolution, samples / "quina.nds", missing, work / "public", slot2=slot2)
-            print(f"PASS public Quina with built-in files, touch changed both framebuffer regions: {regions}", flush=True)
+            if samples is not None:
+                regions = check_quina(bridge, core, resolution, samples / "quina.nds", missing, work / "public", slot2=slot2)
+                print(f"PASS public Quina with built-in files, touch changed both framebuffer regions: {regions}", flush=True)
 
 
 if __name__ == "__main__":

@@ -20,16 +20,16 @@ extension RuntimeTests {
         let game = try #require(try library.insert([original]))
         let runtime = Runtime(paths: paths)
         runtime.muted = true
-        defer { try? runtime.close() }
+        defer { runtime.terminate() }
 
-        try runtime.open(game)
+        try await runtime.openInBackground(game)
         runtime.togglePause()
         for _ in 0..<180 { runtime.advanceOneFrame() }
-        let normalImage = try #require(runtime.video.frame?.full.dataProvider?.data) as Data
-        try runtime.saveSnapshot(1)
+        let normalImage = try #require(runtime.video.frame?.full?.dataProvider?.data) as Data
+        try await runtime.saveSnapshot(1)
         let normalSlot = paths.gameDirectory(game).appending(path: "Slot 1.state")
         let normalState = try Data(contentsOf: normalSlot)
-        try runtime.close()
+        try await runtime.closeInBackground()
 
         let patch = folder.appending(path: "Palette invert.ips")
         let duplicate = folder.appending(path: "Renamed palette.ips")
@@ -52,13 +52,13 @@ extension RuntimeTests {
         let reopened = Library(paths: paths)
         let restored = try #require(reopened.games.first(where: { $0.id == variant.id }))
         #expect(restored.title == variant.title)
-        try runtime.open(restored)
+        try await runtime.openInBackground(restored)
         #expect(runtime.slots.isEmpty)
         runtime.togglePause()
         for _ in 0..<180 { runtime.advanceOneFrame() }
-        let patchedImage = try #require(runtime.video.frame?.full.dataProvider?.data) as Data
+        let patchedImage = try #require(runtime.video.frame?.full?.dataProvider?.data) as Data
         #expect(patchedImage.count == normalImage.count && patchedImage != normalImage)
-        try runtime.saveSnapshot(1)
+        try await runtime.saveSnapshot(1)
         #expect(try Data(contentsOf: normalSlot) == normalState)
         #expect(files.fileExists(atPath: paths.gameDirectory(variant).appending(path: "Slot 1.state").path))
     }

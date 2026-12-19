@@ -33,8 +33,8 @@ struct GameBoyBatteryInterchangeTests {
         #expect(ClassicRTC.importMBC3Footer(Data(footer.prefix(47)), now: now) == nil)
     }
 
-    @Test
-    func failedReopenRestoresBothSaveFilesAndEarlierBackups() throws {
+    @Test(arguments: [false, true]) @MainActor
+    func failedReopenRestoresBothSaveFilesAndEarlierBackups(hadEarlierBackups: Bool) async throws {
         let folder = try makeGameBoyBatteryInterchangeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let battery = folder.appending(path: "Game.sav")
@@ -43,23 +43,65 @@ struct GameBoyBatteryInterchangeTests {
         let clockBackup = folder.appending(path: "Before import.rtc")
         try Data([1]).write(to: battery)
         try Data([2]).write(to: clock)
-        try Data([3]).write(to: backup)
-        try Data([4]).write(to: clockBackup)
+        if hadEarlierBackups {
+            try Data([3]).write(to: backup)
+            try Data([4]).write(to: clockBackup)
+        }
 
-        #expect(throws: StudioError.self) {
-            try GameBoyBatteryImport(battery: battery, clock: clock).replace(battery: Data([5]), clock: Data([6])) {
-                #expect(try Data(contentsOf: battery) == Data([5]))
-                #expect(try Data(contentsOf: clock) == Data([6]))
-                #expect(try Data(contentsOf: backup) == Data([1]))
-                #expect(try Data(contentsOf: clockBackup) == Data([2]))
-                throw StudioError("Restart failed")
-            }
+        func failReopen() throws {
+            #expect(try Data(contentsOf: battery) == Data([5]))
+            #expect(try Data(contentsOf: clock) == Data([6]))
+            #expect(try Data(contentsOf: backup) == Data([1]))
+            #expect(try Data(contentsOf: clockBackup) == Data([2]))
+            throw StudioError("Restart failed")
+        }
+        let transaction = GameBoyBatteryImport(battery: battery, clock: clock)
+        await #expect(throws: StudioError.self) {
+            try await transaction.replace(battery: Data([5]), clock: Data([6])) { try failReopen() }
         }
         #expect(try Data(contentsOf: battery) == Data([1]))
         #expect(try Data(contentsOf: clock) == Data([2]))
-        #expect(try Data(contentsOf: backup) == Data([3]))
-        #expect(try Data(contentsOf: clockBackup) == Data([4]))
+        if hadEarlierBackups {
+            #expect(try Data(contentsOf: backup) == Data([3]))
+            #expect(try Data(contentsOf: clockBackup) == Data([4]))
+        } else {
+            #expect(!FileManager.default.fileExists(atPath: backup.path))
+            #expect(!FileManager.default.fileExists(atPath: clockBackup.path))
+        }
         #expect(!FileManager.default.fileExists(atPath: folder.appending(path: ".mbc3-import.json").path))
+    }
+
+    @Test @MainActor
+    func failedGameBoyRollbackKeepsBothErrorsAndTheRecoveryJournal() async throws {
+        let files = FileManager.default
+        let folder = try makeGameBoyBatteryInterchangeFolder()
+        defer { try? files.removeItem(at: folder) }
+        let battery = folder.appending(path: "Game.sav")
+        let clock = folder.appending(path: "Clock.rtc")
+        let backup = folder.appending(path: "Before import.sav")
+        let clockBackup = folder.appending(path: "Before import.rtc")
+        let journal = folder.appending(path: ".mbc3-import.json")
+        let originals = [(battery, Data([1])), (clock, Data([2])), (backup, Data([3])), (clockBackup, Data([4]))]
+        for (file, bytes) in originals { try bytes.write(to: file) }
+        let transaction = GameBoyBatteryImport(battery: battery, clock: clock)
+
+        do {
+            let _: Void = try await transaction.replace(battery: Data([5]), clock: Data([6])) {
+                try files.removeItem(at: clock)
+                try files.createDirectory(at: clock, withIntermediateDirectories: false)
+                throw POSIXError(.EIO)
+            }
+            Issue.record("The obstructed clock file should prevent rollback.")
+        } catch let failure as GameBoyBatteryImport.RecoveryRequired {
+            #expect((failure.cause as? POSIXError)?.code == .EIO)
+            #expect(failure.rollbackError as? MacCartridgeSaveError == .unreadableSavedFile(name: "Clock.rtc"))
+        }
+        #expect(files.fileExists(atPath: journal.path))
+
+        try files.removeItem(at: clock)
+        try transaction.recoverInterruptedImport()
+        for (file, bytes) in originals { #expect(try Data(contentsOf: file) == bytes) }
+        #expect(!files.fileExists(atPath: journal.path))
     }
 
     @Test
@@ -106,48 +148,177 @@ extension RuntimeTests {
 
         let runtime = Runtime(paths: paths)
         runtime.muted = true
-        defer { try? runtime.close() }
+        defer { runtime.terminate() }
         let exported = folder.appending(path: "Exported.sav")
         let source = folder.appending(path: "Legacy.sav")
-        try runtime.open(game)
+        try await runtime.openInBackground(game)
         #expect(runtime.supportsMBC3BatteryExchange)
         let old = try await observed(in: runtime, export: exported, hour: 5)
         #expect(old.count == original.count)
 
         let legacySRAM = Data(repeating: 0x42, count: size)
         try (legacySRAM + clockAt(hour: 17).prefix(44)).write(to: source)
-        try runtime.importSave(from: source)
+        let originalSession = try #require(runtime.snapshotSessionIdentity)
+        try await cartridgeCommandBehindCoreGate(runtime) { try await runtime.importSave(from: source) }
+        #expect(!runtime.paused && runtime.snapshotSessionIdentity != originalSession)
+        #expect((try? SaveProfileAccess(saveDirectory)) == nil)
         let restored = try await observed(in: runtime, export: exported, hour: 17)
         #expect(restored[22] == 0x42)
         #expect(try Data(contentsOf: saveDirectory.appending(path: "Before import.sav")) == old)
         let savedClock = try Data(contentsOf: saveDirectory.appending(path: "Before import.rtc"))
         #expect(savedClock.count == 48 && savedClock[28] == 5)
-        #expect(throws: StudioError.self) { try runtime.exportSave(to: battery, includingGameBoyClock: true) }
-        try runtime.exportSave(to: exported, includingGameBoyClock: true)
+        await #expect(throws: MacCartridgeSaveError.clockedExportOverwritesActiveSave) {
+            try await runtime.exportSave(to: battery, includingGameBoyClock: true)
+        }
+        try await cartridgeCommandBehindCoreGate(runtime) {
+            try await runtime.exportSave(to: exported, includingGameBoyClock: true)
+        }
         let nativeExport = try Data(contentsOf: exported)
         #expect(nativeExport.count == size + 48)
         #expect(nativeExport.prefix(size) == restored)
         #expect(nativeExport[size + 8] == 17 && nativeExport[size + 28] == 17)
         #expect(nativeExport[size + 36] == 0x40)
 
-        try runtime.close()
-        try runtime.open(game)
+        try await runtime.closeInBackground()
+        try await runtime.openInBackground(game)
         _ = try await observed(in: runtime, export: exported, hour: 17)
         let rawSRAM = Data(repeating: 0x62, count: size)
         try rawSRAM.write(to: source)
-        try runtime.importSave(from: source)
+        try await runtime.importSave(from: source)
         let kept = try await observed(in: runtime, export: exported, hour: 17)
         #expect(kept[22] == 0x62)
 
         var invalid = nativeExport
         invalid[size + 28] = 0xff
         try invalid.write(to: source)
-        #expect(throws: StudioError.self) { try runtime.importSave(from: source) }
+        await #expect(throws: MacCartridgeSaveError.invalidGameBoyClock) { try await runtime.importSave(from: source) }
         #expect(try await observed(in: runtime, export: exported, hour: 17) == kept)
 
         try nativeExport.write(to: source)
-        try runtime.importSave(from: source)
+        try await runtime.importSave(from: source)
         #expect(try await observed(in: runtime, export: exported, hour: 17) == restored)
+    }
+
+    @Test @MainActor
+    func mGBAImportWithDamagedRecoveryJournalRetiresTheLiveSession() async throws {
+        let files = FileManager.default
+        let folder = try makeGameBoyBatteryInterchangeFolder()
+        defer { try? files.removeItem(at: folder) }
+        let paths = StudioPaths(data: folder.appending(path: "Studio"))
+        let cartridge = folder.appending(path: "MBC3 probe.gb")
+        try makeProbe(color: false).write(to: cartridge)
+        let library = Library(paths: paths)
+        let game = try #require(try library.insert([cartridge]))
+        let battery = paths.classicBatteryURL(game)
+        let clock = paths.classicClockURL(game)
+        let saveDirectory = battery.deletingLastPathComponent()
+        let size = 32 * 1024
+        try files.createDirectory(at: saveDirectory, withIntermediateDirectories: true)
+        try Data(repeating: 0x55, count: size).write(to: battery)
+        try clockAt(hour: 5).write(to: clock)
+
+        let runtime = Runtime(paths: paths)
+        runtime.muted = true
+        defer { runtime.terminate() }
+        try await runtime.openInBackground(game)
+        try #require(runtime.supportsMBC3BatteryExchange && runtime.snapshotSessionIdentity != nil)
+        let export = folder.appending(path: "Observed.sav")
+        let liveBattery = try await observed(in: runtime, export: export, hour: 5)
+        runtime.togglePause()
+        try #require(runtime.paused)
+        #expect((try? SaveProfileAccess(saveDirectory)) == nil)
+
+        let source = folder.appending(path: "Import.sav")
+        try (Data(repeating: 0x62, count: size) + clockAt(hour: 17)).write(to: source)
+        let backup = saveDirectory.appending(path: "Before import.sav")
+        // Let the real import path flush the paused core, then stop before creating a journal.
+        try files.createDirectory(at: backup, withIntermediateDirectories: false)
+        await #expect(throws: MacCartridgeSaveError.unreadableSavedFile(name: "Before import.sav")) {
+            try await runtime.importSave(from: source)
+        }
+        try files.removeItem(at: backup)
+        try #require(runtime.game?.id == game.id && runtime.paused)
+        #expect(try Data(contentsOf: battery) == liveBattery)
+        let activeClock = try Data(contentsOf: clock)
+        try #require(activeClock.count == ClassicRTC.Format.mgba.byteCount)
+
+        let journal = saveDirectory.appending(path: ".mbc3-import.json")
+        let damagedJournal = Data("{".utf8)
+        try damagedJournal.write(to: journal)
+        do {
+            try await runtime.importSave(from: source)
+            Issue.record("The unreadable journal should retire the live core before importing.")
+        } catch let failure as GameBoyBatteryImport.RecoveryRequired {
+            #expect(failure.cause == nil)
+            #expect(failure.rollbackError is DecodingError)
+        }
+
+        #expect(runtime.game == nil && runtime.snapshotSessionIdentity == nil)
+        #expect(!runtime.isGameTransitionInProgress)
+        #expect(try Data(contentsOf: journal) == damagedJournal)
+        #expect(try Data(contentsOf: battery) == liveBattery)
+        #expect(try Data(contentsOf: clock) == activeClock)
+        #expect(!files.fileExists(atPath: backup.path))
+        #expect(!files.fileExists(atPath: saveDirectory.appending(path: "Before import.rtc").path))
+        _ = try SaveProfileAccess(saveDirectory)
+    }
+
+    @Test @MainActor
+    func mGBAImportReopensAdoptedBatteryProfileUnderTheOriginalLock() async throws {
+        let folder = try makeGameBoyBatteryInterchangeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let paths = StudioPaths(data: folder.appending(path: "Studio"))
+        let cartridge = folder.appending(path: "Adopted MBC3 probe.gbc")
+        try makeProbe(color: true).write(to: cartridge)
+        let library = Library(paths: paths)
+        let base = try #require(try library.insert([cartridge]))
+        var active = base
+        active.classicSaveProfile = UUID()
+        let size = 64 * 1024
+        let baseBattery = Data(repeating: 0x23, count: size)
+        let baseClock = clockAt(hour: 3)
+        let activeBattery = Data(repeating: 0x55, count: size)
+        let activeDirectory = paths.classicBatteryDirectory(active)
+        let lockDirectory = paths.gameDirectory(base)
+        try FileManager.default.createDirectory(at: activeDirectory, withIntermediateDirectories: true)
+        try baseBattery.write(to: paths.classicBatteryURL(base))
+        try baseClock.write(to: paths.classicClockURL(base))
+        try activeBattery.write(to: paths.classicBatteryURL(active))
+        try clockAt(hour: 5).write(to: paths.classicClockURL(active))
+
+        let runtime = Runtime(paths: paths)
+        runtime.muted = true
+        defer { runtime.terminate() }
+        try await runtime.openInBackground(active)
+        let exported = folder.appending(path: "Exported.sav")
+        let before = try await observed(in: runtime, export: exported, hour: 5)
+        let firstSession = try #require(runtime.snapshotSessionIdentity)
+        runtime.togglePause()
+        runtime.setSpeed(2)
+        #expect(runtime.paused && runtime.speed == 2)
+
+        let source = folder.appending(path: "Import.sav")
+        let newBattery = Data(repeating: 0x42, count: size)
+        try (newBattery + clockAt(hour: 17).prefix(44)).write(to: source)
+        try await cartridgeCommandBehindCoreGate(runtime) { try await runtime.importSave(from: source) }
+
+        #expect(runtime.snapshotSessionIdentity != firstSession)
+        #expect(runtime.paused && runtime.speed == 2)
+        #expect(runtime.game?.classicSaveProfile == active.classicSaveProfile)
+        #expect(runtime.currentSaveDirectory?.path == activeDirectory.path)
+        #expect((try? SaveProfileAccess(lockDirectory)) == nil)
+        #expect(try Data(contentsOf: paths.classicBatteryURL(base)) == baseBattery)
+        #expect(try Data(contentsOf: paths.classicClockURL(base)) == baseClock)
+        #expect(!FileManager.default.fileExists(atPath: lockDirectory.appending(path: "Before import.sav").path))
+        #expect(try Data(contentsOf: paths.classicBatteryURL(active)) == newBattery)
+        #expect(try Data(contentsOf: activeDirectory.appending(path: "Before import.sav")) == before)
+        #expect(try Data(contentsOf: activeDirectory.appending(path: "Before import.rtc"))[28] == 5)
+        try await Task.sleep(for: .milliseconds(80))
+        #expect(runtime.completedCoreFrames == 1)
+
+        runtime.togglePause()
+        let restored = try await observed(in: runtime, export: exported, hour: 17)
+        #expect(restored[22] == 0x42)
     }
 
     private func clockAt(hour: UInt8) -> Data {
@@ -164,7 +335,7 @@ extension RuntimeTests {
         let timer = ContinuousClock()
         let deadline = timer.now + .seconds(3)
         repeat {
-            try runtime.exportSave(to: export)
+            try await runtime.exportSave(to: export)
             let battery = try Data(contentsOf: export)
             if battery[10] == hour, battery[11] == 0x99 { return battery }
             try await Task.sleep(for: .milliseconds(35))

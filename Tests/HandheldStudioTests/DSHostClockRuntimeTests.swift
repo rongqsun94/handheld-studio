@@ -9,7 +9,8 @@ private let rtcFixture = URL(fileURLWithPath: FileManager.default.currentDirecto
 
 extension RuntimeTests {
     @Test(.enabled(if: FileManager.default.fileExists(atPath: rtcFixture.path) &&
-                   (try? StudioPaths().core(ROMPlatform.dsClockCore)) != nil))
+                   [(try? StudioPaths().core(ROMPlatform.dsUnifiedCore)),
+                    (try? StudioPaths().core(ROMPlatform.dsClockCore))].contains { $0 != nil }))
     @MainActor
     func dsHostClockTracksLiveTimeAndIsolatesInputReplay() async throws {
         let folder = FileManager.default.temporaryDirectory.appending(path: "ds-clock-\(UUID())")
@@ -20,53 +21,53 @@ extension RuntimeTests {
         #expect(game.dsClock == .mac)
 
         let runtime = Runtime(paths: paths)
-        defer { try? runtime.close() }
+        defer { runtime.terminate() }
         runtime.muted = true
-        try runtime.open(game)
+        try await runtime.openInBackground(game)
         runtime.togglePause()
         advanceClockFrames(18, runtime)
         let initial = try clockReading(runtime)
-        try runtime.saveSnapshot(1)
+        try await runtime.saveSnapshot(1)
         try await Task.sleep(for: .milliseconds(2200))
         advanceClockFrames(4, runtime)
         let resumed = try clockReading(runtime)
         #expect(clockAdvance(from: initial, to: resumed) >= 2)
 
-        try runtime.loadSnapshot(1)
+        try await runtime.loadSnapshot(1)
         advanceClockFrames(4, runtime)
         let restored = try clockReading(runtime)
         #expect(clockAdvance(from: resumed, to: restored) <= 1)
 
         let replay = folder.appending(path: "clock.hhreplay")
-        try runtime.startInputRecording(to: replay)
+        try await runtime.startInputRecordingInBackground(to: replay)
         advanceClockFrames(4, runtime)
         let recordStart = try clockReading(runtime)
         try await Task.sleep(for: .milliseconds(2200))
         advanceClockFrames(4, runtime)
         let recordEnd = try clockReading(runtime)
         #expect(clockAdvance(from: recordStart, to: recordEnd) <= 1)
-        try runtime.stopInputRecording()
+        try await runtime.stopInputRecordingInBackground()
         advanceClockFrames(4, runtime)
         let normal = try clockReading(runtime)
         #expect(clockAdvance(from: recordStart, to: normal) >= 2)
 
-        try runtime.playInputReplay(from: replay)
+        try await runtime.playInputReplayInBackground(from: replay)
         advanceClockFrames(8, runtime)
         #expect(runtime.inputReplayMode == .finished)
         #expect(runtime.status?.contains("最后一帧一致") == true)
         #expect(try clockReading(runtime) == recordEnd)
-        try runtime.stopInputReplay()
+        try await runtime.stopInputReplayInBackground()
         try await Task.sleep(for: .milliseconds(2200))
         advanceClockFrames(4, runtime)
         #expect(try clockAdvance(from: normal, to: clockReading(runtime)) >= 2)
-        try runtime.close()
+        try await runtime.closeInBackground()
 
         try library.setDSClock(.emulated, for: game)
         let emulated = try #require(Library(paths: paths).selection)
         #expect(emulated.dsClock == .emulated)
-        try runtime.open(emulated)
+        try await runtime.openInBackground(emulated)
         runtime.togglePause()
-        try runtime.loadSnapshot(1)
+        try await runtime.loadSnapshot(1)
         advanceClockFrames(4, runtime)
         #expect(try clockAdvance(from: initial, to: clockReading(runtime)) <= 1)
     }

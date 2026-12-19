@@ -1,0 +1,322 @@
+{
+  "schemaVersion": 1,
+  "ipadStateCompatibility": {
+    "mgba": {
+      "stateFormat": "mgba-0756cfb-ipad/v1",
+      "capabilities": 7,
+      "legacyBuildIDs": {
+        "iphoneos": ["2f5b110580617b0236c80e8bfcaec7ed915e2bb48ddc1884cd3a5bcc8655fd6a"],
+        "iphonesimulator": ["3310c999d0088ad05fc0c4a25ce5538fdd78cb3ab21ddb136eb6325c582ef853"]
+      }
+    },
+    "melonDS": {
+      "stateFormat": "melonds-16f127d-ipad/v1",
+      "capabilities": 72,
+      "legacyBuildIDs": {
+        "iphoneos": ["e9f9f4494ee7bd5fef8c4c0fbaede18eb6c7918c8311d631863075bccfc13e07"],
+        "iphonesimulator": ["365a396a2e842387d4648410bbabde1a37f591f029ff91cb2598afdf300113cd"]
+      }
+    }
+  },
+  "legacyStateCompatibility": {
+    "pinnedMGBAStockSource": ["https://github.com/libretro/mgba.git", "0756cfb071bf1031b60777cfa02efa360a015c32"],
+    "mgbaSnapshotArtifacts": [
+      "66cceab1b4b0f818e2a9076afb8a60143ba6cfa3a279e8369f03f225c281d254",
+      "3a10bcdf7888252f898f53105ee6cb90e171f26c96ff7216d681d29d980108a8",
+      "6782a9d38524db88ba38bc1def2365ca0cac9f1ee002594e71720257e61fabca",
+      "c86f1954c3b42d7f02a526c236608e62a4aeec218f73d7f9a8fa8c8ba8d82959",
+      "f595eb588e80496ceb99991937376fd797803a8c4924ace9bb6d8fd7807b4da4",
+      "3326ba07ce5cb07f6219ab91ce0af737ed9913d1abbbd1abb53d99179f120d7e",
+      "fd1530e2cb235ecdebe071b02c1b3e807e613291a6bf906571ea2fe9e280b455",
+      "e966be6a98f148a8c7945e1390839ac3dd2b49e932908d70951bfa98f34caaac",
+      "1b1bf7680886474c07693f33cda0c1d0c2e8e949ac177a36c0bc9e15fe3e922d",
+      "ee1b777ebfdad5cbde75415feba369f2e02441c33c9a09ae42366866e9625734"
+    ],
+    "azaharSnapshotArtifacts": [
+      "40530e001c8ec5b516460dbc6ac47f3df1bc48b85cbc2dd2e4f011956038514c",
+      "0c1bc5d53bbc14aba52f11a169226805a9733ad6060fb08089bc42517dd02112",
+      "c309949292f9fdc108ea3770f73742dd5eb0f6b346402268f7f68c4fb5a89fa2",
+      "30418767d778f2b7e2e82060cc0432952050a698b2beeea09d295bd24a44a017",
+      "c37cf38e5fdd0cabea8f0311352ce1a1f5b4fbf3df4f584ba5dacc785d23d7a0",
+      "f7524c8e4546d8f380c4e43c43c732d90541c4965c49575901476743e28e1cdd"
+    ],
+    "azaharRendererSnapshotArtifacts": [
+      "ec515146b46599c6b808683db58d39dd5802979040fad0352a02df0384101197",
+      "25704a09d008d5cb062938bd8f657158df0e004977ecad87e282cbcb80e188a1",
+      "adffbf977d0bfca4e7531c50299e7fd00df5d70dd2794ae511772961ee5d0ba4",
+      "6187b5744a072809ff1a0fc496ff077066005f53ecaccff038218d7ea351a340",
+      "5c205df623365d32f6ff2c357e44332279ed39a51c6ab4fddfea8c2c28ba47e7",
+      "109178cac7f3cdf2204b6493d4472490409b0ee4f0abaae8b14f844a40713b67",
+      "5ac0ae8efd5f4c13c617ff16a95aa9b5c98179ce91e9544dab3ce09d8f9ee385",
+      "e757ec6c9a97f0608a2aeae0d11a3366a84983e9bab93f6d4ac94db90b01e6a7",
+      "0ea0b53769d467620b3bdfa50cbc94f7526d34e07e85d4956b83ec095642d672",
+      "6c5662beacb4baae73344d96641856958df030aff232c09beebb43349b2d17e2",
+      "4957ba31eeb12615ae6bf12098adda5dbce842e65946a36b4a3d3a113f283c0d",
+      "61fed55b7af1ce562ca799fa9986928fb44c94592e5d349e0b29fba72c6738f7",
+      "f6025a9fbf53fa7ba0572f85ba6a091a5eed18557ae56e0c2b0348795e9014f6",
+      "4b92a482d06e2d79b6059cc9774362c608725d7ac6f36ff91d5cba33dacadf19",
+      "d653662fc0070d34681b4fc60b65d6fe58ad35e9d11d4b20bb348be46893cc33",
+      "28d926418dd0545721ef2a7d64d785cba527cdf166f918d5bd35113c73bdd149",
+      "75d98b96aa778444e4f8efda712a0baaae06f37f4c38a8d478316e4c544d2f78",
+      "8451d9c5c7db6ec064ab601865dff0bdc0e3ace60c6bbf35c80019e257648c45",
+      "97194e7718a4424eb5eaab15dd290930c844733309c0bf779f9a81b15af19319",
+      "89087fb7eae2329b08561aea884a91a0d2eef7a12ea4008fda0950d54b443864",
+      "5ee218f19dcb738ee031df2f5705164624e9c9eb78fd76d3937118ed47c2e1df",
+      "75d114163ecb257dc7e6c61e92e3b1e20175611ff29aeadae0bf88e5c9262c53",
+      "760697ac1cd7eb89b64b2073b5e40188637b3c147f170d8eceedf698e87687f8",
+      "cf4fd5b92655f971d388ce8f2d550538e0f7c4954c820034733443a0f7bb4aa1",
+      "b118bb1ed593849b84a54b8c2f6a3315b5dc75f681b52f46102b002bcf707aa0",
+      "6c8e098023aa30268a932ab23a9144d31f677c5e1745b183085297a9787d7843",
+      "404a74325b4855c349a5f7f0c3676f586690f7c78456a7205cd77d3cf9c15f51",
+      "5c7b8985dfc420d9087555958253dbfeb9746cd3ea119c00174b0ce22ec946c2",
+      "3f55743f8dbe0d9774cc9925e436a90b676e3abb0e2bd0a25b3789f1b409f90d",
+      "81afe84b0d378476d4a2117d93fe95ef86a9b4974889d7b315a0848fa4ef0c98"
+    ],
+    "dsReplayArtifacts": {
+      "software": [
+        "81ac8a8d0dd97dcea99839c0587b18a2cf42a593e4cb1a59f2b0b7ae7af71852",
+        "8926ac7ddda58c61d87b6c420b8006d7600ddecbaab55839079d035e22a3807a",
+        "4c9008cc1cd9b91f85de91258253079aec90a9f688a16c8216dd9cc6cfb5c894",
+        "6e8b63c815ade185f018a728d736051fd3f773bac3e0d1f8dc6268bc2259c65e",
+        "a1d93f1b99362db071f5204deab045e5777d892a1a113a9b5900e7a3040f8897",
+        "20d14deb90bdf45bb1aa5e18fa66be1c487b07f56842bd5201e21b42d90e040d",
+        "7111baae76ea5e0e31cc0aef6f41a2d9795030a284b5cf364650301f8a0745db",
+        "d45370254f0c42b5c7a9044aa2af0303b141bc04028370b074c99359ca97952a"
+      ],
+      "opengl": [
+        "fb9fe8fa2f8847b9bd0d8820de8e09bb953b6b434764cc906e473a6425689138",
+        "97506a8de991ab8d5046c1166987ba0ae0f252bc3d52f55ccd860182c3726d3e",
+        "6a2d2e5cbb436f1ce1a6a3495c045e80ace3765454e15ede99b8e876ccfe41ca",
+        "0ba95ce979c9bd9701d0e8fe933221a66432c71e127541978b75dfc14b273663",
+        "a0f394ca176caf4531d56acd0ff5092615c9f4ae4ed17bf4dbe3ce7890fe9de4",
+        "d4efd8b4b67cc627fb3e6bcb2c07a9ed7a1b4af28b717d32c05ed34b1ab629e6",
+        "ceeed64e6ea49f7b52450878b7611f076acc062c4251db064e7d32b1d51fe288",
+        "eb90145bf9d78f673f7b373ad2bd6e85bc727662bca0472fe830e107a807e652"
+      ]
+    },
+    "dsClockMigration": {
+      "artifacts": [
+        "2853b56ebc02fdf1d79aeeeacf973721f1af61045245d3905a12521826d11450",
+        "20913ed07e29e7cf1337037047f55510ce28fd4d7d06143406fbb23fa9e83589"
+      ],
+      "buildKey": "70ffc1d90d5ac4ada0882d0247e54973b0dc639a2aaf8326ba1a7a2187e9f9bf"
+    }
+  },
+  "baselines": {
+    "mgba": {
+      "source": ["https://github.com/libretro/mgba.git", "0756cfb071bf1031b60777cfa02efa360a015c32"],
+      "capabilities": ["gb", "gbc", "gba"],
+      "stateFormat": "mgba-0756cfb/v1",
+      "stateArchitectures": ["arm64"],
+      "stateInputsSHA256": ["a723e5db6d2150492bba274bc6fac4477ee61865d6675cdb34397474cf28735f"]
+    },
+    "melondsds": {
+      "source": ["https://github.com/JesseTG/melonds-ds.git", "f394adbacb5722ee97c1b37c8064da9a25818310"],
+      "capabilities": ["ds", "ds_touch"]
+    },
+    "azahar": {
+      "release": "2127.1.1",
+      "source": ["https://github.com/azahar-emu/azahar.git", "5f885223e336d9059835cc37255a3999f7dcb042"],
+      "archiveSHA256": {
+        "arm64": "4f8a438e47b5b81f97c2f042b16f4ea38955604f2dfe3b03197c8de8fbeb74cd",
+        "x86_64": "b1fe94c6ab1cbac2473014024abbd6efdc4491685422e93cfea89d143eff7798"
+      },
+      "librarySHA256": {
+        "arm64": "5f3b77c5da705cebf06707343ffb03830136a4d6002766ee80eb3999962585c8",
+        "x86_64": "684c3c54749e1189e0486fc15eba5bae36acd0caff8f894f1cea9bce521e4010"
+      },
+      "capabilities": ["3ds"]
+    }
+  },
+  "melonDSDependencies": {
+    "melonds": [
+      "https://github.com/JesseTG/melonDS.git",
+      "16f127dbb587a73371827ce79689c5d237c4b59b"
+    ],
+    "libretro-common": [
+      "https://github.com/libretro/libretro-common.git",
+      "fa8a1b572a444fcb552007019f8caf68281108aa"
+    ],
+    "embed-binaries": [
+      "https://github.com/andoalon/embed-binaries.git",
+      "078b62beba97e8192c99bfb16d5e17220cfc7598"
+    ],
+    "glm": [
+      "https://github.com/g-truc/glm.git",
+      "6f14f4792a0cde5d0cf2c910506724d61cb95834"
+    ],
+    "libslirp": [
+      "https://github.com/JesseTG/libslirp-mirror.git",
+      "e61dbd459c8c06607b3a84694489427e8ec60f17"
+    ],
+    "pntr": [
+      "https://github.com/robloach/pntr.git",
+      "a47fe167703b0ac3bfad00785b20b0dce6712509"
+    ],
+    "fmt": [
+      "https://github.com/fmtlib/fmt.git",
+      "1be298e1bd68957e4cd352e1f676f00e07dcfb57"
+    ],
+    "yamc": [
+      "https://github.com/yohhoy/yamc.git",
+      "4e015a7e8eb0d61c34e6928676c8c78881a72d73"
+    ],
+    "span-lite": [
+      "https://github.com/martinmoene/span-lite.git",
+      "f63fe2974943b5f555b928b10d910e457fbb93d4"
+    ],
+    "date": [
+      "https://github.com/HowardHinnant/date.git",
+      "179a6b921ccd6179b5b04dce812a89f71a51b4df"
+    ],
+    "zlib": [
+      "https://github.com/madler/zlib.git",
+      "da607da739fa6047df13e66a2af6b8bec7c2a498"
+    ]
+  },
+  "variants": {
+    "mgba_cheats": {
+      "recipe": ["build-mgba-cheats.sh"],
+      "patches": ["mgba-cheat-reset", "mgba-mbc3-rtc", "mgba-gba-rtc-tail", "mgba-gba-rtc-save", "mgba-mbc3-carry", "mgba-native-manifest", "mgba-ereader", "mgba-enhanced-ereader"],
+      "nativeManifestInputs": ["Scripts/native-core-manifests/mgba-cheats.c", "Sources/RetroBridge/include/StudioCoreManifest.h", "Sources/RetroBridge/include/StudioGBACapabilities.h"],
+      "capabilities": ["cheat_reset", "gb_rtc", "gba_rtc", "ereader"],
+      "stateFormat": "mgba-0756cfb/v1",
+      "stateArchitectures": ["arm64"],
+      "stateInputsSHA256": [
+        "daa3f8195cbaa602aea31f37d48c1b59a1f8b3c928532fc740f78785c7354d7c",
+        "be904241f5b79cd48a8da6c891f8a856fe4b67ac136d4fd9b488c7f75151097f",
+        "893e222ec5b1b7e104d10576d2e9bdec5ce155ee448f35a2f347eb4d34915b28",
+        "4d09787c5ca4f0edfb8af067aedd3c01c6383305242a170eb09a6948188f0411",
+        "381c94b528f805dc77f59e694339697224cc22e749460371b03d99e13ce5b226",
+        "33af3e49e2a11f52cc287cd09e03a88d0e227ecf35a1051f76265fca211445a7"
+      ],
+      "legacyStateCapabilities": {
+        "daa3f8195cbaa602aea31f37d48c1b59a1f8b3c928532fc740f78785c7354d7c": ["cheat_reset", "gb_rtc", "gba_rtc"],
+        "be904241f5b79cd48a8da6c891f8a856fe4b67ac136d4fd9b488c7f75151097f": ["cheat_reset", "gb_rtc", "gba_rtc"],
+        "893e222ec5b1b7e104d10576d2e9bdec5ce155ee448f35a2f347eb4d34915b28": ["cheat_reset", "gb_rtc", "gba_rtc"],
+        "4d09787c5ca4f0edfb8af067aedd3c01c6383305242a170eb09a6948188f0411": ["cheat_reset", "gb_rtc", "gba_rtc"]
+      }
+    },
+    "mgba_splitscreen": {
+      "recipe": ["build-mgba-splitscreen.sh"],
+      "patches": ["mgba-splitscreen-games", "mgba-splitscreen-wireless", "mgba-ereader", "mgba-ereader-splitscreen", "mgba-gba-rtc-tail", "mgba-gba-rtc-save", "mgba-splitscreen-rtc", "mgba-splitscreen-native-manifest"],
+      "nativeManifestInputs": ["Scripts/native-core-manifests/mgba-splitscreen.c", "Sources/RetroBridge/include/StudioCoreManifest.h", "Sources/RetroBridge/include/StudioGBACapabilities.h"],
+      "capabilities": ["gba_link", "gba_wireless", "gba_rtc", "ereader"]
+    },
+    "mgba_ereader": {
+      "recipe": ["build-mgba-ereader.sh"],
+      "patches": ["mgba-cheat-reset", "mgba-ereader", "mgba-ereader-libretro", "mgba-native-manifest", "mgba-ereader-manifest-markers"],
+      "nativeManifestInputs": ["Scripts/native-core-manifests/mgba-ereader.c", "Sources/RetroBridge/include/StudioCoreManifest.h", "Sources/RetroBridge/include/StudioGBACapabilities.h"],
+      "capabilities": ["ereader", "cheat_reset"]
+    },
+    "sameboy": {
+      "recipe": ["build-sameboy.sh"],
+      "patches": ["sameboy-link-infrared", "sameboy-game-boy-printer", "sameboy-native-manifest"],
+      "nativeManifestInputs": ["Scripts/native-core-manifests/sameboy.c", "Sources/RetroBridge/include/StudioCoreManifest.h", "Sources/RetroBridge/include/StudioCoreAccessoryCapabilities.h"],
+      "capabilities": ["gb_link", "gb_infrared", "gb_printer"]
+    },
+    "melondsds_clock": {
+      "recipe": ["build-melonds.sh", "--clock"],
+      "patches": ["melonds-host-clock", "melonds-secure-area", "melonds-secure-area-engine", "melonds-slot2-flash-engine", "melonds-native-manifest"],
+      "nativeManifestInputs": ["Scripts/native-core-manifests/melonds-clock.c", "Scripts/native-core-manifests/melonds-legacy.h", "Sources/RetroBridge/include/StudioCoreManifest.h"],
+      "capabilities": ["ds_host_clock", "ds_secure_area", "ds_slot2_flash", "ds_jit"],
+      "stateFormat": "melonds-16f127d/v1",
+      "stateArchitectures": ["arm64"],
+      "stateInputsSHA256": [
+        "9831199e899f8ce8f0baa43b4cfd02b081ceb8df0b9b85cbb97b08c77d434cb8",
+        "c0897a7e4d65e2e8778827330b7b70cfe0e762e14e4a11b177e6ebca13880853",
+        "5aec704995c24a36ed4d07af442d82cb03a5d3d0ff66c734d749c9718b98f6da",
+        "af7baf1f51a0241d3ab922ebbbe26d94a13cd550b88b6218a7a0a91c268bf636",
+        "14c458a154e5a2384f063f42927a4fd03e80c1a8470f91c4729b2f6e9ccab995"
+      ],
+      "legacyStateCapabilities": {
+        "9831199e899f8ce8f0baa43b4cfd02b081ceb8df0b9b85cbb97b08c77d434cb8": ["ds_host_clock", "ds_secure_area", "ds_slot2_flash"],
+        "c0897a7e4d65e2e8778827330b7b70cfe0e762e14e4a11b177e6ebca13880853": ["ds_host_clock", "ds_secure_area", "ds_slot2_flash"],
+        "5aec704995c24a36ed4d07af442d82cb03a5d3d0ff66c734d749c9718b98f6da": ["ds_host_clock", "ds_secure_area", "ds_slot2_flash"]
+      }
+    },
+    "melondsds_slot2": {
+      "recipe": ["build-melonds.sh"],
+      "patches": ["melonds-slot2-sram", "melonds-host-clock", "melonds-secure-area", "melonds-secure-area-engine", "melonds-slot2-flash-engine", "melonds-native-manifest"],
+      "nativeManifestInputs": ["Scripts/native-core-manifests/melonds-slot2.c", "Scripts/native-core-manifests/melonds-legacy.h", "Sources/RetroBridge/include/StudioCoreManifest.h"],
+      "capabilities": ["ds_host_clock", "ds_secure_area", "ds_slot2_flash", "ds_slot2_sram"]
+    },
+    "melondsds_opengl": {
+      "recipe": ["build-melonds.sh", "--opengl"],
+      "patches": ["melonds-slot2-sram", "melonds-opengl", "melonds-opengl-restore", "melonds-host-clock", "melonds-secure-area", "melonds-secure-area-engine", "melonds-slot2-flash-engine", "melonds-native-manifest"],
+      "nativeManifestInputs": ["Scripts/native-core-manifests/melonds-opengl.c", "Scripts/native-core-manifests/melonds-legacy.h", "Sources/RetroBridge/include/StudioCoreManifest.h"],
+      "additionalOutputs": ["melondsds-opengl-LICENSE.txt"],
+      "capabilities": ["ds_host_clock", "ds_secure_area", "ds_slot2_flash", "ds_slot2_sram", "ds_opengl", "ds_opengl_state_restore"],
+      "stateFormat": "melonds-16f127d/v1",
+      "stateArchitectures": ["arm64"],
+      "stateInputsSHA256": [
+        "bea68a98cd9dcf4b47bcfe6fabdbb328c2b2f583c5ad9542311f540a455b0aeb",
+        "1b5b758965e587e16d46fc985f36e345b1f5e95d3ad3f45c6aab653d1fa4c2d2",
+        "2f5245a2df7f80921588c4bdcb3049a2d05fc22d2738d00265e8782db4fc199b",
+        "7ff685feb2f6f7d1fdf1129c51a4287a7481455fa9770f599ed8497c9be20185",
+        "06092bd8fd212d5610039ef8b9676e7602b96b9fae2115e420fd1409ffe8c3b1"
+      ]
+    },
+    "melondsds_unified": {
+      "recipe": ["build-melonds.sh", "--unified"],
+      "patches": ["melonds-slot2-sram", "melonds-opengl", "melonds-opengl-restore", "melonds-host-clock", "melonds-secure-area", "melonds-secure-area-engine", "melonds-slot2-flash-engine", "melonds-native-manifest", "melonds-gpu-brightness-reset", "melonds-link-polling", "melonds-ds-menu", "melonds-infrared"],
+      "nativeManifestInputs": ["Scripts/native-core-manifests/melonds-unified.c", "Sources/RetroBridge/include/StudioCoreManifest.h", "Sources/RetroBridge/include/StudioDSCapabilities.h"],
+      "additionalOutputs": ["melondsds-unified-LICENSE.txt"],
+      "capabilities": ["ds_host_clock", "ds_secure_area", "ds_slot2_flash", "ds_slot2_sram", "ds_opengl", "ds_opengl_state_restore", "ds_jit", "ds_local_link", "ds_infrared", "ds_native_menu"],
+      "stateFormat": "melonds-16f127d/v1",
+      "stateArchitectures": ["arm64"],
+      "stateInputsSHA256": [
+        "fe1f0dcd39245f01c25d71741c0ca71e3151e3e6e73f55485054876fa07fdd69",
+        "7e8e1d9fe87cd52ea5b9c8bc5260317082d2a36cbc1dbf2dfefc1b67f7da8110",
+        "9e11457753277c3d80e3b8db13aaa79e9d5c1f7de21ebe9477d36d8ba9440bbb",
+        "c9d731df5c9f0f38425f89ed9aaea867f21e1e50a756380b5a549fca0a23684f",
+        "417d649f328c51376db746958672b11699a4da20a4fb617e5b8d63b08e90a308",
+        "ec23a1e50e1b1fa0f5e7790649795b15a2d946b6862ee5345c532f5b03d88bc5"
+      ],
+      "legacyStateCapabilities": {
+        "fe1f0dcd39245f01c25d71741c0ca71e3151e3e6e73f55485054876fa07fdd69": ["ds_host_clock", "ds_secure_area", "ds_slot2_flash", "ds_slot2_sram", "ds_opengl", "ds_opengl_state_restore", "ds_jit"],
+        "7e8e1d9fe87cd52ea5b9c8bc5260317082d2a36cbc1dbf2dfefc1b67f7da8110": ["ds_host_clock", "ds_secure_area", "ds_slot2_flash", "ds_slot2_sram", "ds_opengl", "ds_opengl_state_restore", "ds_jit"],
+        "9e11457753277c3d80e3b8db13aaa79e9d5c1f7de21ebe9477d36d8ba9440bbb": ["ds_host_clock", "ds_secure_area", "ds_slot2_flash", "ds_slot2_sram", "ds_opengl", "ds_opengl_state_restore", "ds_jit"]
+      },
+      "replayCompatibleArtifacts": {
+        "software": ["6cdea714a4e7bb463552ef620b0eec2dd0319ab1f3c0fbf8b0fb769ff17f0c94", "0a9ecd5068c8a8baa575b42c6ca82d45a63f912d420680dd2b84232373c70529"],
+        "opengl": ["6cdea714a4e7bb463552ef620b0eec2dd0319ab1f3c0fbf8b0fb769ff17f0c94", "0a9ecd5068c8a8baa575b42c6ca82d45a63f912d420680dd2b84232373c70529"]
+      }
+    },
+    "melondsds_infrared": {
+      "recipe": ["build-melonds-infrared.sh"],
+      "patches": ["melonds-infrared", "melonds-link-polling", "melonds-ds-menu", "melonds-host-clock", "melonds-secure-area", "melonds-secure-area-engine", "melonds-gpu-brightness-reset", "melonds-native-manifest", "melonds-infrared-manifest-markers"],
+      "nativeManifestInputs": ["Scripts/native-core-manifests/melonds-infrared.c", "Sources/RetroBridge/include/StudioCoreManifest.h", "Sources/RetroBridge/include/StudioDSCapabilities.h"],
+      "capabilities": ["ds_host_clock", "ds_secure_area", "ds_local_link", "ds_infrared", "ds_native_menu"]
+    },
+    "azahar_states": {
+      "recipe": ["build-azahar.sh"],
+      "patches": ["azahar-state-workers", "azahar-save-roots", "azahar-still-camera", "azahar-software-stereo", "azahar-libretro-cheats", "azahar-libretro-motion", "azahar-state-stream", "azahar-host-clock", "azahar-compression-state-rebind", "azahar-software-anaglyph-atlas", "azahar-dynarmic-mig-build-tree"],
+      "nativeManifestInputs": ["Scripts/native-core-manifests/azahar.c", "Scripts/native-core-manifests/azahar.cmake", "Sources/RetroBridge/Studio3DSFrameAtlas.h", "Sources/RetroBridge/include/StudioCoreManifest.h"],
+      "capabilities": ["3ds_states", "3ds_stereo", "3ds_camera", "3ds_motion", "3ds_cheats", "3ds_host_clock", "3ds_state_rebind"],
+      "stateFormat": "azahar-2127.1.1/v1",
+      "stateArchitectures": ["arm64"],
+      "stateInputsSHA256": [
+        "74f74a3db43ee8fa1b3452ced71ebfa0bbe0b1addc2f852188ae17ba933ec3a8",
+        "323cee706485302c604233eb23602e7e458c26b0dc59dd874558e05e7ed4025d",
+        "75e0423840a41699e6c1be303cb08b8f074ba6f07d1e274551d84a7ae62120fd",
+        "632b9e0e38e9030bac55e2fcd78f57e9316810b3763749f3f2ce40daa37d3e59"
+      ]
+    },
+    "azahar_vulkan": {
+      "recipe": ["build-azahar.sh", "--vulkan"],
+      "patches": ["azahar-state-workers", "azahar-save-roots", "azahar-still-camera", "azahar-software-stereo", "azahar-libretro-vulkan", "azahar-texture-decode", "azahar-libretro-cheats", "azahar-libretro-motion", "azahar-state-stream", "azahar-host-clock", "azahar-compression-state-rebind", "azahar-software-anaglyph-atlas", "azahar-dynarmic-mig-build-tree"],
+      "nativeManifestInputs": ["Scripts/native-core-manifests/azahar.c", "Scripts/native-core-manifests/azahar.cmake", "Sources/RetroBridge/Studio3DSFrameAtlas.h", "Sources/RetroBridge/include/StudioCoreManifest.h"],
+      "capabilities": ["3ds_states", "3ds_stereo", "3ds_camera", "3ds_motion", "3ds_cheats", "3ds_host_clock", "3ds_state_rebind", "3ds_vulkan", "3ds_textures"],
+      "stateFormat": "azahar-2127.1.1/v1",
+      "stateArchitectures": ["arm64"],
+      "stateInputsSHA256": [
+        "4dd1ae2239afe1355b8c83e712ebc4308b6dd176c24b12e8fd844e52187905f4",
+        "f9c7cf3eb18f23bd8e3f5185a38f28be9589a1f57d80158032973550db0008d4",
+        "8fe70eb039d8de23d8c444d5ee1f4f46e58d067aee06ed7b717dd01b2fd7cf86",
+        "6726043a767b60e7f2e1f1a894eb9b0d7fddc1a7604ee08444d47ce0f936c529",
+        "834e1c3382caeaca21b8aa244c1428b80b31cbfa793654a25e74e7d5150ca612"
+      ]
+    }
+  }
+}

@@ -1,7 +1,6 @@
-import CryptoKit
-import Darwin
 import Foundation
 import ROMCatalog
+import StudioCoreSupport
 
 struct DSNetworkDNS: Equatable, Sendable {
     let address: String
@@ -22,7 +21,6 @@ struct DSNetworkDNS: Equatable, Sendable {
 }
 
 struct DSSystemProfile {
-    private static let wifiSettings = "melonDS DS/wfcsettings.bin"
     private static let builtInPrefix = "Built-In/"
 
     let system: URL
@@ -75,7 +73,7 @@ struct DSSystemProfile {
             throw StudioError("所选目录的 DS 系统资料不完整，请核对两个 BIOS 文件和 DS 模式固件。")
         }
         let id = fingerprint(images)
-        try seed(images, at: seedFolder(id))
+        try DSWorkingImages.seed(images, at: seedFolder(id), existingImages: .requireRegularFile)
         try Data(id.utf8).write(to: selected, options: .atomic)
     }
 
@@ -84,8 +82,9 @@ struct DSSystemProfile {
         let runtime = (profile ?? root).appending(path: "Runtime", directoryHint: .isDirectory)
         let ordinary = runtime.appending(path: id, directoryHint: .isDirectory)
         let folder = runtime.appending(path: id + language.profileSuffix, directoryHint: .isDirectory)
-        try seedRuntime(images, at: folder, reusing: language == .firmware ? nil : ordinary,
-                        wifiSource: profile == nil ? system : nil)
+        try DSWorkingImages.seed(images, at: folder, existingImages: .requireRegularFile,
+                                 reusing: language == .firmware ? nil : ordinary,
+                                 wifiSource: profile == nil ? system : nil)
         return folder
     }
 
@@ -94,22 +93,9 @@ struct DSSystemProfile {
         let folder = root.appending(path: "Network Runtime/\(id)-DNS-\(dns.address)\(language.profileSuffix)",
                                    directoryHint: .isDirectory)
         let ordinary = root.appending(path: "Runtime/\(id)\(language.profileSuffix)", directoryHint: .isDirectory)
-        try seedRuntime(images, at: folder, reusing: ordinary, wifiSource: system)
+        try DSWorkingImages.seed(images, at: folder, existingImages: .requireRegularFile,
+                                 reusing: ordinary, wifiSource: system)
         return folder
-    }
-
-    private func seedRuntime(_ images: [DSSystemImages.Kind: Data], at folder: URL, reusing ordinary: URL?,
-                             wifiSource: URL?) throws {
-        // melonDS writes firmware on exit. Give each explicit language its own working copy.
-        if FileManager.default.fileExists(atPath: folder.path) {
-            try seed(images, at: folder)
-        } else if let ordinary, FileManager.default.fileExists(atPath: ordinary.path) {
-            let workingImages = try DSSystemImages(folder: ordinary).readAvailable()
-            let snapshot = images.merging(workingImages) { _, current in current }
-            try seed(snapshot, at: folder, wifiSource: ordinary)
-        } else {
-            try seed(images, at: folder, wifiSource: wifiSource)
-        }
     }
 
     private func workingImages() throws -> (String, [DSSystemImages.Kind: Data]) {
@@ -122,63 +108,7 @@ struct DSSystemProfile {
     }
 
     private func fingerprint(_ images: [DSSystemImages.Kind: Data]) -> String {
-        var digest = SHA256()
-        for kind in DSSystemImages.Kind.allCases {
-            if let image = images[kind] {
-                digest.update(data: Data(kind.rawValue.utf8))
-                digest.update(data: image)
-            }
-        }
-        return digest.finalize().map { String(format: "%02x", $0) }.joined()
-    }
-
-    private func seed(_ images: [DSSystemImages.Kind: Data], at folder: URL,
-                      wifiSource: URL? = nil) throws {
-        let files = FileManager.default
-        if let attributes = try? files.attributesOfItem(atPath: folder.path) {
-            guard attributes[.type] as? FileAttributeType == .typeDirectory else {
-                throw StudioError("无法访问 DS 系统资料的工作目录。")
-            }
-            // Preserve settings already saved into a working firmware image. A missing file
-            // can be re-created from its seed without replacing the other profile files.
-            for (kind, image) in images {
-                let file = folder.appending(path: kind.rawValue)
-                if let current = try? files.attributesOfItem(atPath: file.path) {
-                    guard current[.type] as? FileAttributeType == .typeRegular else {
-                        throw StudioError("无法使用 DS 系统资料的工作文件 \(kind.rawValue)。")
-                    }
-                } else {
-                    do { try image.write(to: file, options: .withoutOverwriting) }
-                    catch CocoaError.fileWriteFileExists { }
-                }
-            }
-            return
-        }
-        let parent = folder.deletingLastPathComponent()
-        try files.createDirectory(at: parent, withIntermediateDirectories: true)
-        let stage = parent.appending(path: ".ds-\(UUID().uuidString)", directoryHint: .isDirectory)
-        try files.createDirectory(at: stage, withIntermediateDirectories: false,
-                                  attributes: [.posixPermissions: 0o700])
-        defer { try? files.removeItem(at: stage) }
-        for (kind, image) in images {
-            try image.write(to: stage.appending(path: kind.rawValue))
-        }
-        if let wifiSource {
-            let previous = wifiSource.appending(path: Self.wifiSettings)
-            if (try? previous.resourceValues(forKeys: [.fileSizeKey]).fileSize) == 2304,
-               let bytes = try? Data(contentsOf: previous), bytes.count == 2304 {
-                let output = stage.appending(path: Self.wifiSettings)
-                try files.createDirectory(at: output.deletingLastPathComponent(), withIntermediateDirectories: true)
-                try bytes.write(to: output)
-            }
-        }
-        if renamex_np(stage.path, folder.path, UInt32(RENAME_EXCL)) != 0 {
-            let code = errno
-            guard code == EEXIST,
-                  (try files.attributesOfItem(atPath: folder.path)[.type] as? FileAttributeType) == .typeDirectory else {
-                throw POSIXError(POSIXErrorCode(rawValue: code) ?? .EIO)
-            }
-        }
+        DSWorkingImages.fingerprint(images, includingFilenames: true)
     }
 }
 

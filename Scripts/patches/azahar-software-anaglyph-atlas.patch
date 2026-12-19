@@ -1,0 +1,119 @@
+--- a/src/citra_libretro/environment.h
++++ b/src/citra_libretro/environment.h
+@@ -12,6 +12,8 @@
+ #include "core/core.h"
+ #include "libretro.h"
+ 
++struct Studio3DSAnaglyphFrame;
++
+ namespace LibRetro {
+ 
+ /// May fetch a framebuffer that can be rendered into for software rendering
+@@ -23,6 +25,8 @@
+ /// Calls back to LibRetro to upload a particular video frame.
+ /// @see retro_video_refresh_t
+ void UploadVideoFrame(const void* data, unsigned width, unsigned height, size_t pitch);
++
++bool SubmitStudio3DSAnaglyph(Studio3DSAnaglyphFrame& frame);
+ 
+ /// Calls back to LibRetro to poll input.
+ /// @see retro_input_poll_t
+--- a/src/citra_libretro/environment.cpp
++++ b/src/citra_libretro/environment.cpp
+@@ -12,6 +12,7 @@
+ #include "core_settings.h"
+ #include "emu_window/libretro_window.h"
+ #include "environment.h"
++#include "Studio3DSFrameAtlas.h"
+ 
+ #ifdef HAVE_LIBRETRO_VFS
+ #include "streams/file_stream.h"
+@@ -45,6 +46,10 @@
+ 
+ void UploadVideoFrame(const void* data, unsigned width, unsigned height, size_t pitch) {
+     return video_cb(data, width, height, pitch);
++}
++
++bool SubmitStudio3DSAnaglyph(Studio3DSAnaglyphFrame& frame) {
++    return environ_cb(STUDIO_ENVIRONMENT_SUBMIT_3DS_ANAGLYPH, &frame);
+ }
+ 
+ bool SetHWSharedContext() {
+--- a/src/citra_libretro/emu_window/libretro_window.cpp
++++ b/src/citra_libretro/emu_window/libretro_window.cpp
+@@ -6,6 +6,8 @@
+ #include <glad/glad.h>
+ #endif
+ #include <libretro.h>
++
++#include "Studio3DSFrameAtlas.h"
+ 
+ #include "audio_core/audio_types.h"
+ #include "citra_libretro/citra_libretro.h"
+@@ -74,6 +76,40 @@
+            layout.render_3d_mode == Settings::StereoRenderOption::SideBySideFull;
+ }
+ 
++static bool SubmitNativeStudioAnaglyph(const SwRenderer::RendererSoftware& renderer,
++                                        const Layout::FramebufferLayout& layout) {
++    if (layout.render_3d_mode != Settings::StereoRenderOption::Anaglyph ||
++        layout.width != STUDIO_3DS_TOP_WIDTH || layout.height != STUDIO_3DS_SCREEN_HEIGHT * 2 ||
++        !layout.top_screen_enabled || !layout.bottom_screen_enabled ||
++        layout.top_screen.left != 0 || layout.top_screen.top != 0 ||
++        layout.top_screen.GetWidth() != STUDIO_3DS_TOP_WIDTH ||
++        layout.top_screen.GetHeight() != STUDIO_3DS_SCREEN_HEIGHT ||
++        layout.bottom_screen.left != (STUDIO_3DS_TOP_WIDTH - STUDIO_3DS_TOUCH_WIDTH) / 2 ||
++        layout.bottom_screen.top != STUDIO_3DS_SCREEN_HEIGHT ||
++        layout.bottom_screen.GetWidth() != STUDIO_3DS_TOUCH_WIDTH ||
++        layout.bottom_screen.GetHeight() != STUDIO_3DS_SCREEN_HEIGHT) {
++        return false;
++    }
++
++    const auto& left = renderer.Screen(VideoCore::ScreenId::TopLeft);
++    const auto& right = renderer.Screen(VideoCore::ScreenId::TopRight);
++    const auto& touch = renderer.Screen(VideoCore::ScreenId::Bottom);
++    if (left.width != STUDIO_3DS_SCREEN_HEIGHT || right.width != left.width ||
++        touch.width != left.width || left.height != STUDIO_3DS_TOP_WIDTH ||
++        right.height != left.height || touch.height != STUDIO_3DS_TOUCH_WIDTH) {
++        return false;
++    }
++
++    // ScreenInfo stores x as the outer index before the display transposition.
++    // Its contiguous rows already equal the native landscape blit's source.
++    Studio3DSAnaglyphFrame frame{
++        {left.pixels.data(), left.pixels.size()},
++        {right.pixels.data(), right.pixels.size()},
++        {touch.pixels.data(), touch.pixels.size()},
++    };
++    return LibRetro::SubmitStudio3DSAnaglyph(frame);
++}
++
+ void EmuWindow_LibRetro::SwapBuffers() {
+     if (suppressPresentation)
+         return;
+@@ -102,6 +138,14 @@
+         break;
+     }
+     case Settings::GraphicsAPI::Software: {
++        auto& system = Core::System::GetInstance();
++        const auto& renderer = static_cast<SwRenderer::RendererSoftware&>(system.GPU().Renderer());
++        const auto& layout = GetFramebufferLayout();
++        if (layout.render_3d_mode == Settings::StereoRenderOption::Anaglyph &&
++            !GetCursorInfo().visible && SubmitNativeStudioAnaglyph(renderer, layout)) {
++            break;
++        }
++
+         retro_framebuffer fb;
+         u8* data;
+         size_t pitch;
+@@ -116,10 +160,6 @@
+         }
+ 
+         std::memset(data, 0, pitch * height);
+-
+-        auto& system = Core::System::GetInstance();
+-        const auto& renderer = static_cast<SwRenderer::RendererSoftware&>(system.GPU().Renderer());
+-        const auto& layout = GetFramebufferLayout();
+ 
+         // Blit a single screen from ScreenInfo (column-major RGBA) to the
+         // output buffer (row-major XRGB8888), rotating and scaling as needed.

@@ -202,11 +202,10 @@ def make_rom(work, player, cgb):
 
 
 def make_bridge(work):
-    source = ROOT / "Sources" / "RetroBridge"
     library = work / "bridge.dylib"
     subprocess.run(
-        ["xcrun", "clang", "-std=c11", "-dynamiclib", "-O2", "-Wall", "-Wextra", "-Werror",
-         "-I", source / "include", source / "RetroBridge.c", "-o", library], check=True,
+        [ROOT / "Scripts/clang-retro-bridge.sh", "-std=c11", "-dynamiclib", "-O2", "-Wall", "-Wextra", "-Werror",
+         "-o", library], check=True,
     )
     bridge = C.CDLL(str(library))
     ptr = C.c_void_p

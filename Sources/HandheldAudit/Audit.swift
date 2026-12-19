@@ -3,7 +3,7 @@ import Foundation
 import RetroBridge
 import ROMCatalog
 
-private struct AuditError: LocalizedError {
+struct AuditError: LocalizedError {
     let errorDescription: String?
     init(_ message: String) { errorDescription = message }
 }
@@ -73,6 +73,7 @@ private struct Report: Encodable {
 enum Audit {
     private static let usage = """
     Usage: HandheldAudit [--boot] [--ds-system DIRECTORY] [--switch-keys FILE] [--catalog FILE] [--cores DIRECTORY] ROM-OR-DIRECTORY...
+           HandheldAudit --performance --core FILE [--frames N] [--warm-up N] [--scenario idle|buttons|quina|minesweeper] [--interpreter] [--vulkan FILE --scale N] ROM
     Print a JSON inventory with header and catalog evidence. Directories are scanned recursively.
     --boot observes video and audio from supported native cores in temporary profiles, including decrypted base CIA/ZCIA.
     --ds-system reports DS BIOS and firmware availability and copies valid images into temporary DS boot profiles.
@@ -80,6 +81,7 @@ enum Audit {
     nativeBootFiles counts rendered cartridge images matched by exact SHA-1.
     identityOnlyNativeBootFiles reports rendered files that matched by cartridge code or Title ID.
     A rendered frame is a startup result. Gameplay, saves and multiplayer require separate checks.
+    --performance profiles a single native core in a temporary profile and emits JSON.
     """
 
     static func main() {
@@ -87,19 +89,24 @@ enum Audit {
             let arguments = Array(CommandLine.arguments.dropFirst())
             if arguments.first == "--probe-one" {
                 try runWorker(Array(arguments.dropFirst()))
+            } else if arguments.first == "--performance" {
+                try writeJSON(PerformanceAudit.run(arguments.dropFirst()))
             } else if arguments.isEmpty || arguments == ["--help"] {
                 print(usage)
             } else {
-                let report = try inventory(arguments)
-                let encoder = JSONEncoder()
-                encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
-                FileHandle.standardOutput.write(try encoder.encode(report))
-                FileHandle.standardOutput.write(Data([10]))
+                try writeJSON(inventory(arguments))
             }
         } catch {
             FileHandle.standardError.write(Data("HandheldAudit: \(error.localizedDescription)\n".utf8))
             exit(1)
         }
+    }
+
+    private static func writeJSON(_ value: some Encodable) throws {
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys, .withoutEscapingSlashes]
+        FileHandle.standardOutput.write(try encoder.encode(value))
+        FileHandle.standardOutput.write(Data([10]))
     }
 
     private static func inventory(_ arguments: [String]) throws -> Report {
@@ -144,6 +151,10 @@ enum Audit {
             var readError: String?
             if shouldBoot {
                 do { dsSystemFiles = try images.readAvailable() }
+                catch DSSystemImages.Issue.changedImage(let kind) {
+                    status = "unreadable"
+                    readError = "The DS system image \(kind.rawValue) is no longer usable."
+                }
                 catch {
                     status = "unreadable"
                     readError = error.localizedDescription
@@ -282,10 +293,11 @@ enum Audit {
         }
 
         let manager = FileManager.default
-        if let enhanced = inspection.platform.optionalCoreName,
-           manager.isReadableFile(atPath: coreFolder.appendingPathComponent(enhanced).path) {
-            coreName = enhanced
-        }
+        let enhanced = inspection.platform.enhancedCoreNames
+        let preferred = inspection.platform == .nds ? [ROMPlatform.dsUnifiedCore] + enhanced : enhanced
+        coreName = preferred.first {
+            manager.isReadableFile(atPath: coreFolder.appendingPathComponent($0).path)
+        } ?? coreName
         let core = coreFolder.appendingPathComponent(coreName)
         guard manager.isReadableFile(atPath: core.path) else {
             return Probe(status: "missingCore", detail: core.path)
@@ -367,18 +379,8 @@ enum Audit {
 
     private static func probeApplication(_ url: URL, core: String, system: URL, saves: URL) -> Probe {
         do {
-            let archive = try ThreeDSApplicationArchive.inspect(url)
-            let title = String(format: "%016llx", archive.titleID)
-            let user = String(repeating: "0", count: 32)
-            let parent = saves.appending(path: "Azahar/sdmc/Nintendo 3DS/\(user)/\(user)/title", directoryHint: .isDirectory)
-                .appending(path: String(title.prefix(8)), directoryHint: .isDirectory)
-                .appending(path: String(title.suffix(8)), directoryHint: .isDirectory)
-            try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true,
-                                                    attributes: [.posixPermissions: 0o700])
-            let content = parent.appending(path: "content", directoryHint: .isDirectory)
-            try archive.extract(to: content)
-            return nativeProbe(rom: content.appending(path: archive.mainRelativePath).path,
-                               core: core, system: system, saves: saves)
+            let program = try prepareApplication(url, in: saves)
+            return nativeProbe(rom: program.path, core: core, system: system, saves: saves)
         } catch let issue as ThreeDSApplicationArchive.Issue {
             let status: String
             switch issue {
@@ -387,10 +389,24 @@ enum Audit {
             case .invalidDestination: status = "probeError"
             default: status = "invalid3DSApplicationContent"
             }
-            return Probe(status: status, detail: issue.localizedDescription)
+            return Probe(status: status, detail: issue.rawValue)
         } catch {
             return Probe(status: "probeError", detail: error.localizedDescription)
         }
+    }
+
+    static func prepareApplication(_ url: URL, in saves: URL) throws -> URL {
+        let archive = try ThreeDSApplicationArchive.inspect(url)
+        let title = String(format: "%016llx", archive.titleID)
+        let user = String(repeating: "0", count: 32)
+        let parent = saves.appending(path: "Azahar/sdmc/Nintendo 3DS/\(user)/\(user)/title", directoryHint: .isDirectory)
+            .appending(path: String(title.prefix(8)), directoryHint: .isDirectory)
+            .appending(path: String(title.suffix(8)), directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: parent, withIntermediateDirectories: true,
+                                                attributes: [.posixPermissions: 0o700])
+        let content = parent.appending(path: "content", directoryHint: .isDirectory)
+        try archive.extract(to: content)
+        return content.appending(path: archive.mainRelativePath)
     }
 
     private static func nativeProbe(rom: String, core: String, system: URL, saves: URL) -> Probe {

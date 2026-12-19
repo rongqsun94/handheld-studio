@@ -1,6 +1,7 @@
-import ROMCatalog
 import SwiftUI
 import UniformTypeIdentifiers
+
+private typealias Labels = IPadRuntimeMessages.Labels
 
 enum IPadTheme {
     static let background = Color(red: 0.067, green: 0.074, blue: 0.086)
@@ -49,16 +50,22 @@ private struct IPadStudioView: View {
                 } else {
                     IPadLibraryView(library: library, play: play, pickFiles: openFilePicker,
                                     openTransfer: { showingTransfer = true }, importing: importing)
+                        .disabled(runtime.isTransitioning)
+                        .overlay {
+                            if runtime.isTransitioning { ProgressView(Labels.startingGame) }
+                        }
                         .navigationTitle("Handheld Studio")
                         .toolbar {
                             ToolbarItemGroup(placement: .topBarTrailing) {
-                                Button("导入", systemImage: "plus", action: openFilePicker)
+                                Button(String(localized: "ipad.library.import", defaultValue: "导入", table: "RuntimeAlerts"),
+                                       systemImage: "plus", action: openFilePicker)
                                     .disabled(importing)
-                                Button("局域网上传", systemImage: "wifi") { showingTransfer = true }
+                                Button(Labels.lanUpload, systemImage: "wifi") { showingTransfer = true }
                                     .accessibilityIdentifier("openLANUpload")
-                                Menu("设置", systemImage: "ellipsis.circle") {
-                                    Button("DS 系统资料", systemImage: "gearshape") { showingDSSetup = true }
-                                    Button("使用指引", systemImage: "questionmark.circle") { showingGuide = true }
+                                Menu(String(localized: "ipad.library.settings", defaultValue: "设置", table: "RuntimeAlerts"),
+                                     systemImage: "ellipsis.circle") {
+                                    Button(Labels.dsSystemFiles, systemImage: "gearshape") { showingDSSetup = true }
+                                    Button(Labels.guide, systemImage: "questionmark.circle") { showingGuide = true }
                                 }
                             }
                         }
@@ -72,7 +79,7 @@ private struct IPadStudioView: View {
             case .success(let urls):
                 Task { await importGames(urls) }
             case .failure(let failure):
-                error = failure.localizedDescription
+                error = IPadRuntimeMessages.importFailure(failure)
             }
         }
         .sheet(isPresented: $showingGuide, onDismiss: { didReadGuide = true }) {
@@ -85,15 +92,15 @@ private struct IPadStudioView: View {
             IPadDSSetupView(library: library)
         }
         .alert("Handheld Studio", isPresented: Binding(
-            get: { error != nil },
-            set: { if !$0 { error = nil } }
+            get: { alertMessage != nil },
+            set: { if !$0 { dismissAlert() } }
         )) {
-            Button("好", role: .cancel) { error = nil }
+            Button(Labels.okay, role: .cancel, action: dismissAlert)
         } message: {
-            Text(error ?? "")
+            Text(alertMessage ?? "")
         }
         .onChange(of: runtime.saveError) { _, message in
-            if let message { error = message }
+            if let message, !runtime.isTransitioning, runtime.closeError == nil { error = message }
         }
         .onChange(of: phase) { _, phase in
             if phase == .active {
@@ -101,24 +108,51 @@ private struct IPadStudioView: View {
             } else {
                 runtime.pause()
             }
-            if phase == .background { upload.stop() }
+            if phase == .background {
+                upload.stop()
+                runtime.checkpointInBackground()
+            }
         }
         .onAppear { showingGuide = !didReadGuide }
+    }
+
+    private var alertMessage: String? {
+        runtime.closeError ?? error
+    }
+
+    private func dismissAlert() {
+        error = nil
+        runtime.dismissCloseError()
     }
 
     private var guide: some View {
         NavigationStack {
             List {
-                guideRow("导入游戏", icon: "folder", detail: "点「导入」从「文件」选择 .gb、.gbc、.gba 或 .nds。App 会识别平台并归入游戏库。")
-                guideRow("从同一网络上传", icon: "wifi", detail: "打开「局域网上传」。在同一 Wi‑Fi 的电脑或手机浏览器打开显示的网址，选择游戏并上传。")
-                guideRow("操作与存档", icon: "gamecontroller", detail: "横竖屏均可游玩。连接实体键盘后会自动隐藏虚拟按键，也可在游玩菜单切换。用方向键移动，X／Z 对应 A／B，回车开始。DS 下屏可直接触摸，游玩菜单支持即时存读档。")
-                guideRow("DS 系统资料", icon: "gearshape", detail: "如果游戏需要主机系统文件，打开设置菜单里的「DS 系统资料」导入。")
+                guideRow(String(localized: "ipad.guide.importTitle", defaultValue: "导入游戏", table: "RuntimeAlerts"),
+                         icon: "folder",
+                         detail: String(localized: "ipad.guide.importDetail",
+                                        defaultValue: "点「导入」从「文件」选择 .gb、.gbc、.gba 或 .nds。App 会识别平台并归入游戏库。",
+                                        table: "RuntimeAlerts"))
+                guideRow(String(localized: "ipad.guide.uploadTitle", defaultValue: "从同一网络上传", table: "RuntimeAlerts"),
+                         icon: "wifi",
+                         detail: String(localized: "ipad.guide.uploadDetail",
+                                        defaultValue: "打开「局域网上传」。在同一 Wi‑Fi 的电脑或手机浏览器打开显示的网址，选择游戏并上传。",
+                                        table: "RuntimeAlerts"))
+                guideRow(String(localized: "ipad.guide.controlsTitle", defaultValue: "操作与存档", table: "RuntimeAlerts"),
+                         icon: "gamecontroller",
+                         detail: String(localized: "ipad.guide.controlsDetail",
+                                        defaultValue: "横竖屏均可游玩。连接实体键盘后会自动隐藏虚拟按键，也可在游玩菜单切换。用方向键移动，X／Z 对应 A／B，回车开始。DS 下屏可直接触摸，游玩菜单支持即时存读档。",
+                                        table: "RuntimeAlerts"))
+                guideRow(Labels.dsSystemFiles, icon: "gearshape",
+                         detail: String(localized: "ipad.guide.dsFilesDetail",
+                                        defaultValue: "如果游戏需要主机系统文件，打开设置菜单里的「DS 系统资料」导入。",
+                                        table: "RuntimeAlerts"))
             }
-            .navigationTitle("使用指引")
+            .navigationTitle(Labels.guide)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("开始使用") { showingGuide = false }
+                    Button(String(localized: "ipad.guide.finish", defaultValue: "开始使用", table: "RuntimeAlerts")) { showingGuide = false }
                         .accessibilityIdentifier("finishGuide")
                 }
             }
@@ -141,10 +175,12 @@ private struct IPadStudioView: View {
     }
 
     private func play(_ game: IPadGame) {
-        do {
-            try runtime.start(game, in: library)
-        } catch let failure {
-            error = failure.localizedDescription
+        Task {
+            do {
+                try await runtime.start(game, in: library)
+            } catch let failure {
+                error = IPadRuntimeMessages.failure(failure, doing: .launch)
+            }
         }
     }
 
@@ -156,8 +192,8 @@ private struct IPadStudioView: View {
         for url in urls {
             do {
                 _ = try await library.importROM(url)
-            } catch let failure {
-                errors.append("\(url.lastPathComponent) · \(failure.localizedDescription)")
+            } catch {
+                errors.append(IPadRuntimeMessages.importFailure(error, fileName: url.lastPathComponent))
             }
         }
         if !errors.isEmpty { error = errors.joined(separator: "\n") }
@@ -180,23 +216,26 @@ private struct IPadDSSetupView: View {
                         HStack {
                             Text(name).font(.system(.body, design: .monospaced))
                             Spacer()
-                            Text(library.installedDSFiles.contains(name) ? "已导入" : "未导入")
+                            Text(library.installedDSFiles.contains(name)
+                                 ? String(localized: "ipad.dsSetup.imported", defaultValue: "已导入", table: "RuntimeAlerts")
+                                 : String(localized: "ipad.dsSetup.notImported", defaultValue: "未导入", table: "RuntimeAlerts"))
                                 .foregroundStyle(.secondary)
                         }
                     }
-                    Button("从文件导入", systemImage: "folder") { picking = true }
+                    Button(Labels.importFromFiles, systemImage: "folder") { picking = true }
                 } footer: {
-                    Text("需要时，选择从自己的 DS 主机备份的 BIOS 和固件文件。")
+                    Text(String(localized: "ipad.dsSetup.importHint",
+                                defaultValue: "需要时，选择从自己的 DS 主机备份的 BIOS 和固件文件。", table: "RuntimeAlerts"))
                 }
                 if let result {
                     Text(result)
                 }
             }
-            .navigationTitle("DS 系统资料")
+            .navigationTitle(Labels.dsSystemFiles)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("完成") { dismiss() }
+                    Button(Labels.done) { dismiss() }
                 }
             }
             .fileImporter(isPresented: $picking, allowedContentTypes: [.data], allowsMultipleSelection: true) { selection in
@@ -204,7 +243,7 @@ private struct IPadDSSetupView: View {
                 case .success(let urls):
                     Task { await importFiles(urls) }
                 case .failure(let error):
-                    result = error.localizedDescription
+                    result = IPadRuntimeMessages.importFailure(error, target: .dsSystemFiles)
                 }
             }
         }
@@ -215,9 +254,9 @@ private struct IPadDSSetupView: View {
         for url in urls {
             do {
                 let name = try await library.importDSFile(url)
-                messages.append("已导入 \(name)")
+                messages.append(IPadRuntimeMessages.importedDSFile(name))
             } catch {
-                messages.append("\(url.lastPathComponent) · \(error.localizedDescription)")
+                messages.append(IPadRuntimeMessages.importFailure(error, fileName: url.lastPathComponent, target: .dsSystemFiles))
             }
         }
         result = messages.joined(separator: "\n")

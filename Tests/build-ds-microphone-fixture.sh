@@ -66,17 +66,18 @@ if [[ $# -eq 1 ]]; then
     verification="$(mktemp -d "$work/verify.XXXXXX")"
     packed="$root/dist/Handheld Studio.app/Contents/Resources"
     core_directory="$packed/Cores/$(uname -m)"
-    xcrun clang -std=c11 -Wall -Wextra -Werror -O2 -ISources/RetroBridge/include \
-        Sources/RetroBridge/RetroBridge.c Tests/ds-microphone-behavior.c -o "$verification/check"
-    for core_name in melondsds_libretro melondsds_slot2_libretro; do
-        system="$verification/$core_name/system"
-        saves="$verification/$core_name/saves"
+    "$root/Scripts/clang-retro-bridge.sh" -std=c11 -Wall -Wextra -Werror -O2 \
+        Tests/ds-microphone-behavior.c -o "$verification/check"
+    unified="$core_directory/melondsds_unified_libretro.dylib"
+    for mode in single slot2; do
+        system="$verification/$mode/system"
+        saves="$verification/$mode/saves"
         mkdir -p "$system" "$saves"
         cartridge=-
-        if [[ "$core_name" == melondsds_slot2_libretro ]]; then
+        if [[ "$mode" == slot2 ]]; then
             cartridge="$packed/Test Games/varooom-3d.gba"
         fi
-        printf '\n%s\n' "$core_name"
-        "$verification/check" "$core_directory/$core_name.dylib" "$output" "$cartridge" "$system" "$saves"
+        printf '\n%s\n' "$mode"
+        "$verification/check" "$unified" "$output" "$cartridge" "$system" "$saves"
     done
 fi

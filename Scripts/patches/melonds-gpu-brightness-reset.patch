@@ -1,0 +1,15 @@
+Initialize both master brightness registers when resetting the GPU.
+
+diff --git a/src/GPU.cpp b/src/GPU.cpp
+--- a/src/GPU.cpp
++++ b/src/GPU.cpp
+@@ -128,7 +128,9 @@ void GPU::Reset() noexcept
+ {
+     ScreensEnabled = false;
+     ScreenSwap = false;
++    MasterBrightnessA = 0;
++    MasterBrightnessB = 0;
+ 
+     VCount = 0;
+     VCountOverride = false;
+     NextVCount = 0;

@@ -193,7 +193,7 @@ struct SwitchSaveSheet: View {
         case .failure(let error):
             model = nil
             failed = true
-            message = error.localizedDescription
+            message = RuntimeAlerts.message(for: error)
         }
     }
 
@@ -214,7 +214,7 @@ struct SwitchSaveSheet: View {
                 await refresh()
             } catch {
                 failed = true
-                message = error.localizedDescription
+                message = RuntimeAlerts.message(for: error)
             }
         }
     }

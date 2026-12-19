@@ -109,9 +109,15 @@ def run_seat(bridge_path, core, rom, room, seat, mode, frames=None, imported=Non
         CARTRIDGE["configure_bridge"](bridge)
         bridge.rb_frame.argtypes = [C.c_void_p]
         bridge.rb_frame.restype = Frame
+        bridge.rb_snapshots_supported.argtypes, bridge.rb_snapshots_supported.restype = [C.c_void_p], C.c_bool
+        bridge.rb_state_size.argtypes, bridge.rb_state_size.restype = [C.c_void_p], C.c_size_t
         session, error = CARTRIDGE["start"](bridge, core, rom, work)
         assert session, error
         try:
+            accessory_active = mode in ("alone", "pair")
+            assert bridge.rb_snapshots_supported(session) != accessory_active
+            if accessory_active:
+                assert bridge.rb_state_size(session) == 0, "active IR must block raw snapshots"
             ram = (C.c_ubyte * (4 * 1024 * 1024))()
             assert bridge.rb_memory_size(session, SYSTEM_RAM) == len(ram)
             flash = imported.read_bytes() if imported else BLANK_FLASH
@@ -200,7 +206,7 @@ def verify(work, core, roms, frames):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--core", type=Path, default=ROOT / "Cores" / os.uname().machine
-                        / "melondsds_infrared_libretro.dylib")
+                        / "melondsds_unified_libretro.dylib")
     parser.add_argument("--rom-dir", type=Path, help="use an already-built original fixture pair")
     parser.add_argument("--output", type=Path, help="build both original fixture ROMs without running them")
     parser.add_argument("--frames", type=Path, help="export the two verified PASS screens as PPM images")

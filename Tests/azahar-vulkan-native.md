@@ -1,13 +1,12 @@
 # 内置 3DS Vulkan 复测
 
-Handheld Studio 的内置 3DS Vulkan 模式通过 MoltenVK 把 Azahar 画面交给应用。前端建立离屏 Vulkan 设备，等待核心提交的绘图，再将双屏像素读回。测试机为 Apple M2 Max，MoltenVK 版本为 1.4.1，协商的应用接口为 Vulkan 1.1。曾用已知像素实测 libretro 默认 RGBA 与协商 v2 的 BGRA 图像，两路读回均逐字节一致。 [libretro Vulkan 接口](https://github.com/libretro/RetroArch/blob/master/libretro-common/include/libretro_vulkan.h) · [MoltenVK 文档](https://github.com/KhronosGroup/MoltenVK/blob/v1.4.1/Docs/MoltenVK_Runtime_UserGuide.md) · [验证日志](../dist/Verification/3DS-Native-Vulkan-Camera.log)
+Handheld Studio 的内置 3DS Vulkan 模式通过 MoltenVK 把 Azahar 画面交给应用。默认呈现路径由离屏 Vulkan 设备读回双屏像素。测试机为 Apple M2 Max，MoltenVK 版本为 1.4.1，协商的应用接口为 Vulkan 1.1。曾用已知像素实测 libretro 默认 RGBA 与协商 v2 的 BGRA 图像，两路读回均逐字节一致。 [libretro Vulkan 接口](https://github.com/libretro/RetroArch/blob/master/libretro-common/include/libretro_vulkan.h) · [MoltenVK 文档](https://github.com/KhronosGroup/MoltenVK/blob/v1.4.1/Docs/MoltenVK_Runtime_UserGuide.md) · [验证日志](../dist/Verification/3DS-Native-Vulkan-Camera.log)
 
 ## 构建与渲染复测
 
 在 Apple 芯片 Mac 上，从项目根目录运行。需要已获取的独立 Azahar，用来提供其随附的 MoltenVK 动态库。
 
 ```sh
-./Scripts/build-azahar.sh
 ./Scripts/build-azahar.sh --vulkan
 ./Scripts/build-app.sh
 Tests/build-azahar-stereo-fixture.sh
@@ -20,12 +19,24 @@ work="$PWD/.build/azahar-vulkan-replay"
 mkdir -p "$work/system" "$work/saves"
 cores="$PWD/dist/Handheld Studio.app/Contents/Resources/Cores/arm64"
 molten="$PWD/dist/Handheld Studio.app/Contents/Frameworks/libMoltenVK.dylib"
-xcrun clang -O2 -std=c11 -Wall -Wextra -Werror \
-  -DHANDHELD_NATIVE_OPENGL -DHANDHELD_NATIVE_VULKAN -I Sources/RetroBridge/include \
-  Sources/RetroBridge/RetroBridge.c Sources/RetroBridge/RetroGL.c \
+Scripts/clang-retro-bridge.sh -O2 -std=c11 -Wall -Wextra -Werror \
+  -DHANDHELD_NATIVE_OPENGL -DHANDHELD_NATIVE_VULKAN \
+  Sources/RetroBridge/RetroGL.c \
   Sources/RetroBridge/RetroVK.c Tests/azahar-vulkan-bridge.c -framework OpenGL -o "$work/check"
-"$work/check" "$cores/azahar_states_libretro.dylib" "$cores/azahar_vulkan_libretro.dylib" \
+"$work/check" "$cores/azahar_vulkan_libretro.dylib" "$cores/azahar_vulkan_libretro.dylib" \
   "$molten" "$PWD/.build/azahar-stereo-fixture/stereo.3dsx" "$work/system" "$work/saves"
+```
+
+同一个 3DS Stereo Demo 可用来验证实验性 Metal 直连。测试让 Metal 等待 Vulkan 导出的共享事件，然后读取 GPU 纹理，与按需生成的 CPU 帧逐字节比较。它还检查触控、三个纹理都被占用时的 CPU 回退、释放后的恢复，以及关闭会话后仍可使用已持有的纹理。 [原生验证源码](azahar-metal-handoff.m)
+
+```sh
+Scripts/clang-retro-bridge.sh -O2 -Wall -Wextra -Werror -fobjc-arc \
+  -DHANDHELD_NATIVE_OPENGL -DHANDHELD_NATIVE_VULKAN \
+  Sources/RetroBridge/RetroGL.c \
+  Sources/RetroBridge/RetroVK.c Tests/azahar-metal-handoff.m \
+  -framework Foundation -framework OpenGL -framework Metal -o "$work/check-metal"
+"$work/check-metal" "$cores/azahar_vulkan_libretro.dylib" "$molten" \
+  "$PWD/.build/azahar-stereo-fixture/stereo.3dsx" "$work/system" "$work/saves"
 ```
 
 两份 devkitPro 公开示例还通过了 Vulkan 3× 的存档复现测试。贴图立方体和法线贴图分别在读档后精确复现了 31 帧的取样画面。编译上述桥接测试时，把测试源码换成 `Tests/azahar-pica-state.c`，运行时依次传入 Vulkan 内核、示例 ROM、系统目录、存档目录、MoltenVK 库和倍率 `3`。 [状态测试源码](azahar-pica-state.c) · [devkitPro 公开示例](https://github.com/devkitPro/3ds-examples/tree/be2001fee08cf8ec7d3366e095e83f6f75da8942/graphics/gpu)
@@ -34,17 +45,17 @@ xcrun clang -O2 -std=c11 -Wall -Wextra -Werror \
 
 ## 即时存档复测
 
-0.64.0 使用分块解压，恢复前会读完整个压缩流以检查文件是否截断、校验错误或含非法尾部。解码窗口上限为 128 MiB。两个打包核心仍使用 Azahar 的 CST 格式，游戏和更新标识仍须匹配。 [Azahar 上游实现](https://github.com/azahar-emu/azahar/pull/3007) · [本地补丁](../Scripts/patches/azahar-state-stream.patch)
+0.64.0 使用分块解压，恢复前会读完整个压缩流以检查文件是否截断、校验错误或含非法尾部。解码窗口上限为 128 MiB。统一核心的软件和 Vulkan 模式都使用 Azahar 的 CST 格式，游戏和更新标识仍须匹配。 [Azahar 上游实现](https://github.com/azahar-emu/azahar/pull/3007) · [本地补丁](../Scripts/patches/azahar-state-stream.patch)
 
 在 M2 Max 上，对照 0.63.0 和 0.64.0 的打包核心，使用相同的旧档和两份公开贴图样本。首次读档的额外物理内存取调用期间的进程 `phys_footprint` 峰值减去调用前的值。耗时中位数取同一进程的六次读档。每次恢复均比较 31 帧正在播放的动画。 [测量结果、签名指纹与存档验证](../dist/Verification/3DS-Streaming-States.log)
 
 在 0.63.0 的软件模式和 Vulkan 3× 分别打开 `3DS Stereo Demo`，点下屏不同位置，再用 ⇧⌘1 写即时档。关闭游戏，从 0.64.0 分别用两种渲染模式重新打开，用 ⌘1 恢复旧档。等待游戏继续出帧，再点击另一位置，确认恢复的标记被新触点替换。测试中两份旧档的 SHA-256 均保持一致。 [软件档用 Vulkan 恢复](../dist/Verification/3DS-Streaming-Software-State-in-Vulkan.png) · [Vulkan 档用软件恢复](../dist/Verification/3DS-Streaming-Vulkan-State-in-Software.png)
 
-用打包的软件核心运行 2048 和扫雷的存档回归检查。2048 还会确认读入截断档失败后，现有棋盘可继续运行。
+用打包核心的软件模式运行 2048 和扫雷的存档回归检查。2048 还会确认读入截断档失败后，现有棋盘可继续运行。
 
 ```sh
 ./Scripts/check-azahar-states.sh \
-  "$PWD/dist/Handheld Studio.app/Contents/Resources/Cores/arm64/azahar_states_libretro.dylib"
+  "$PWD/dist/Handheld Studio.app/Contents/Resources/Cores/arm64/azahar_vulkan_libretro.dylib"
 ```
 
 ## 主机日期和时间复测
@@ -76,9 +87,9 @@ source = source.replace("rb_create(args[1], args[2], args[3], args[4], error, si
                         'getenv("HANDHELD_CAMERA_MOLTENVK"), 3, error, sizeof(error))')
 Path(sys.argv[1]).write_text(source)
 PY
-xcrun clang -O2 -std=c11 -Wall -Wextra -Werror \
-  -DHANDHELD_NATIVE_OPENGL -DHANDHELD_NATIVE_VULKAN -I Sources/RetroBridge/include \
-  Sources/RetroBridge/RetroBridge.c Sources/RetroBridge/RetroGL.c \
+Scripts/clang-retro-bridge.sh -O2 -std=c11 -Wall -Wextra -Werror \
+  -DHANDHELD_NATIVE_OPENGL -DHANDHELD_NATIVE_VULKAN \
+  Sources/RetroBridge/RetroGL.c \
   Sources/RetroBridge/RetroVK.c "$work/camera.c" -framework OpenGL -o "$work/check"
 HANDHELD_CAMERA_MOLTENVK="$PWD/dist/Handheld Studio.app/Contents/Frameworks/libMoltenVK.dylib" \
   "$work/check" "$PWD/dist/Handheld Studio.app/Contents/Resources/Cores/arm64/azahar_vulkan_libretro.dylib" \

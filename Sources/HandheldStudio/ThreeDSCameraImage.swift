@@ -2,7 +2,7 @@ import CoreGraphics
 import Foundation
 import ImageIO
 
-enum ThreeDSCameraFraming: Double, CaseIterable, Identifiable {
+enum ThreeDSCameraFraming: Double, CaseIterable, Identifiable, Sendable {
     case fit = 1
     case closer = 1.5
     case close = 2
@@ -17,7 +17,7 @@ enum ThreeDSCameraFraming: Double, CaseIterable, Identifiable {
     }
 }
 
-struct ThreeDSCameraImage {
+struct ThreeDSCameraImage: Sendable {
     static let width = 640
     static let height = 480
     static let stride = width * 4

@@ -118,9 +118,46 @@ func switchSaveTransferLeavesProgressUntouchedWhenRyubingHasMountedIt() throws {
     let slots = try fixture.transfer.slots()
     let edenSlot = try #require(slots.first { $0.engine == .eden })
     let ryuSlot = try #require(slots.first { $0.engine == .ryubing })
-    #expect(throws: StudioError.self) { try fixture.transfer.copy(from: .slot(edenSlot), to: ryuSlot) }
+    #expect(throws: SwitchSaveTransfer.Issue.inUse) { try fixture.transfer.copy(from: .slot(edenSlot), to: ryuSlot) }
     #expect(try Data(contentsOf: target) == Data([6]))
     #expect(try fixture.transfer.backups().isEmpty)
+}
+
+@Test
+func switchSaveTransferRejectsAnEmptyOrUnsafeSourceWithoutChangingProgress() throws {
+    let fixture = try SwitchSaveFixture()
+    let files = FileManager.default
+    defer { try? files.removeItem(at: fixture.root) }
+    let eden = try fixture.makeEdenSlot(newLayout: true)
+    let ryubing = try fixture.makeRyubingSlot(index: "0000000000000001")
+    let target = ryubing.appending(path: "progress.bin")
+    try Data([6]).write(to: target)
+
+    let slots = try fixture.transfer.slots()
+    let edenSlot = try #require(slots.first { $0.engine == .eden })
+    let ryuSlot = try #require(slots.first { $0.engine == .ryubing })
+    #expect(throws: SwitchSaveTransfer.Issue.sameSourceAndDestination) {
+        try fixture.transfer.copy(from: .slot(ryuSlot), to: ryuSlot)
+    }
+    #expect(throws: SwitchSaveTransfer.Issue.sourceEmpty) {
+        try fixture.transfer.copy(from: .slot(edenSlot), to: ryuSlot)
+    }
+    try files.createSymbolicLink(at: eden.appending(path: "linked-save.bin"), withDestinationURL: target)
+    #expect(throws: SwitchSaveTransfer.Issue.unsupportedFile) {
+        try fixture.transfer.copy(from: .slot(edenSlot), to: ryuSlot)
+    }
+    #expect(try Data(contentsOf: target) == Data([6]))
+    #expect(try fixture.transfer.backups().isEmpty)
+}
+
+@Test
+func switchSaveTransferAlertsKeepValidationAndSystemDiagnostics() {
+    let validation: any Error = SwitchSaveTransfer.Issue.destinationLocationChanged
+    let inUse: any Error = SwitchSaveTransfer.Issue.inUse
+    let systemError = POSIXError(.EIO)
+    #expect(RuntimeAlerts.message(for: validation) == "目标存档位置已变化。请刷新存档列表。")
+    #expect(RuntimeAlerts.message(for: inUse) == "这个存档正在使用。请退出模拟器或等另一项复制完成。")
+    #expect(RuntimeAlerts.message(for: systemError) == systemError.localizedDescription)
 }
 
 @Test

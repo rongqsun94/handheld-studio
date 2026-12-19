@@ -16,7 +16,7 @@ enum DeSmuMESave {
 
     static func decode(_ bytes: Data, expectedSize: Int) throws -> Data {
         guard bytes.count >= footerSize, recognizes(bytes) else {
-            throw StudioError("DeSmuME 存档缺少完整的文件尾。")
+            throw MacCartridgeSaveError.deSmuMEIncompleteFooter
         }
         let footerStart = bytes.count - footerSize
         let footer = bytes.withUnsafeBytes { buffer in
@@ -26,29 +26,29 @@ enum DeSmuMESave {
             return (written: Int(written), padded: Int(padded), version: version)
         }
         guard footer.version == 0 else {
-            throw StudioError("暂不支持此 DeSmuME 存档文件版本。")
+            throw MacCartridgeSaveError.deSmuMEUnsupportedVersion
         }
         guard capacities.contains(footer.padded), footer.written <= footer.padded,
               footer.padded <= footerStart else {
-            throw StudioError("DeSmuME 存档记录的文件大小无效。")
+            throw MacCartridgeSaveError.deSmuMEInvalidRecordedSize
         }
         let noteLength = footerStart - footer.padded
         if noteLength != 0 {
             let note = bytes.dropFirst(footer.padded).prefix(noteLength)
             guard noteLength == footerNote.count, note.elementsEqual(footerNote) else {
-                throw StudioError("DeSmuME 存档的文件尾位置与记录不符。")
+                throw MacCartridgeSaveError.deSmuMEFooterPositionMismatch
             }
         }
 
         guard capacities.contains(expectedSize) else {
-            throw StudioError("存档大小与当前游戏不匹配。")
+            throw MacCartridgeSaveError.sizeMismatch
         }
         let payload = bytes.prefix(footer.padded)
         // A smaller auto-detected chip can be expanded using erased bytes. When
         // shrinking, both the written range and the actual bytes must fit.
         guard footer.written <= expectedSize,
               payload.dropFirst(expectedSize).allSatisfy({ $0 == 0xff }) else {
-            throw StudioError("DeSmuME 存档含有超出当前卡带容量的数据。")
+            throw MacCartridgeSaveError.deSmuMEExceedsCapacity
         }
         var raw = Data(payload.prefix(expectedSize))
         if raw.count < expectedSize {

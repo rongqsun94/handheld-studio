@@ -9,12 +9,14 @@ struct IPadGame: Codable, Identifiable, Sendable {
     let fileName: String
 }
 
-struct IPadStudioError: LocalizedError {
-    let message: String
-
-    init(_ message: String) { self.message = message }
-
-    var errorDescription: String? { message }
+enum IPadImportIssue: Error, Equatable, Sendable {
+    case unsupportedROMType
+    case invalidROM
+    case unreadableDuplicate
+    case unsupportedDSFileName
+    case invalidDSImage(DSSystemImages.Kind)
+    case invalidSourceFile
+    case sourceChanged
 }
 
 @MainActor
@@ -108,7 +110,7 @@ private actor IPadLibraryStorage {
     func importROM(_ source: URL) throws -> IPadGame {
         let suffix = source.pathExtension.lowercased()
         guard let hint = ROMPlatform.fromExtension(suffix), let limit = Self.sizeLimit[hint] else {
-            throw IPadStudioError("请选择 .gb、.gbc、.gba 或 .nds 游戏文件。")
+            throw IPadImportIssue.unsupportedROMType
         }
         let stage = try makeStagingFolder()
         defer { try? FileManager.default.removeItem(at: stage) }
@@ -121,7 +123,7 @@ private actor IPadLibraryStorage {
               inspection.header == .valid,
               let hash = inspection.cartridgeSHA1 ?? (inspection.identity?.kind == .sha1 ? inspection.identity?.value : nil)
         else {
-            throw IPadStudioError("无法识别游戏。请检查文件格式和卡带备份是否完整。")
+            throw IPadImportIssue.invalidROM
         }
         let title = catalog?.match(inspection)?.title.name ?? source.deletingPathExtension().lastPathComponent
         let game = IPadGame(id: hash.lowercased(), title: title, platform: inspection.platform, fileName: name)
@@ -130,7 +132,7 @@ private actor IPadLibraryStorage {
             let existing = destination.appending(path: saved.fileName)
             if FileManager.default.isReadableFile(atPath: existing.path) { return saved }
             // Do not replace a folder that no longer matches its library entry.
-            throw IPadStudioError("游戏库中已有这份备份，但原文件无法读取。")
+            throw IPadImportIssue.unreadableDuplicate
         }
         try JSONEncoder().encode(game).write(to: stage.appending(path: "Game.json"), options: .atomic)
         try FileManager.default.createDirectory(at: destination.deletingLastPathComponent(),
@@ -142,14 +144,14 @@ private actor IPadLibraryStorage {
 
     func importDSFile(_ source: URL) throws -> DSSystemImages.Kind {
         guard let kind = DSSystemImages.Kind(rawValue: source.lastPathComponent.lowercased()) else {
-            throw IPadStudioError("请选择 bios7.bin、bios9.bin 或 firmware.bin。")
+            throw IPadImportIssue.unsupportedDSFileName
         }
         let stage = try makeStagingFolder()
         defer { try? FileManager.default.removeItem(at: stage) }
         try copy(source, to: stage.appending(path: kind.rawValue), limit: 512 * 1024)
         let images = DSSystemImages(folder: stage)
         guard let bytes = try images.readAvailable()[kind] else {
-            throw IPadStudioError("\(kind.rawValue) 的大小或格式不正确。")
+            throw IPadImportIssue.invalidDSImage(kind)
         }
         try FileManager.default.createDirectory(at: dsSystemFolder, withIntermediateDirectories: true)
         try bytes.write(to: dsSystemFolder.appending(path: kind.rawValue), options: .atomic)
@@ -189,12 +191,12 @@ private actor IPadLibraryStorage {
         let attributes = try source.resourceValues(forKeys: keys)
         guard attributes.isRegularFile == true, attributes.isSymbolicLink != true,
               let size = attributes.fileSize, size > 0, size <= limit else {
-            throw IPadStudioError("文件为空、过大或无法读取。")
+            throw IPadImportIssue.invalidSourceFile
         }
         try FileManager.default.copyItem(at: source, to: destination)
         let copied = try destination.resourceValues(forKeys: keys)
         guard copied.isRegularFile == true, copied.isSymbolicLink != true, copied.fileSize == size else {
-            throw IPadStudioError("读取时文件发生了变化，请重新导入。")
+            throw IPadImportIssue.sourceChanged
         }
     }
 }

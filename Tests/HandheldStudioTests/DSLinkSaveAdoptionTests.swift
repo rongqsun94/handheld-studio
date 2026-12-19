@@ -145,7 +145,7 @@ func dsLinkCanAdoptANewSaveOnlyAfterTheNativeBatterySizeIsRecorded() throws {
     #expect(try fixture.readSolo(fixture.first) == fixture.originalFirst)
 }
 
-@Test(.enabled(if: (try? StudioPaths().core(Slot2Cartridge.saveCore)) != nil)) @MainActor
+@Test(.enabled(if: (try? StudioPaths().writableSlot2Core()) != nil)) @MainActor
 func dsLinkDoesNotReplaceASelectedManagedSlot2Session() throws {
     let fixture = try DSLinkAdoptionFixture()
     defer { fixture.remove() }

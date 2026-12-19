@@ -33,3 +33,5 @@ HANDHELD_CORES="$PWD/dist/Handheld Studio.app/Contents/Resources/Cores/arm64" \
 ```
 
 此测试读取诊断卡带上屏的时钟字节。它核对即时档恢复、录制期间时钟的推进方式、回放末帧和退出回放后重新同步。 [应用测试](HandheldStudioTests/DSHostClockRuntimeTests.swift)
+
+`Tests/ds-rtc-behavior.py --core software --core opengl --verify-brightness-reset` 用同一张诊断卡带检查两个屏幕的主亮度寄存器。按 A 改变两块屏幕的亮度后，测试验证重置恢复正常亮度，读取即时存档仍能恢复档内设置。 [Nintendo DS 寄存器说明](https://problemkaputt.de/gbatek.htm)

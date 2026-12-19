@@ -136,8 +136,18 @@ struct ThreeDSUpdateSheet: View {
     }
 
     private func packageLabel(_ version: ThreeDSUpdateStore.Version) -> String {
-        guard let number = version.version else { return version.label }
-        return "包版本 \(number >> 10).\((number >> 4) & 63).\(number & 15)（TMD \(number)）"
+        guard let number = version.version else {
+            if version.source == .backup {
+                return String(localized: "runtime.threeDSUpdateStore.unknownBackupVersion",
+                              defaultValue: "未识别版本的备份", table: "RuntimeAlerts")
+            }
+            return String(localized: "runtime.threeDSUpdateStore.installedVersion",
+                          defaultValue: "已安装更新", table: "RuntimeAlerts")
+        }
+        let release = "\(number >> 10).\((number >> 4) & 63).\(number & 15)"
+        let tmd = String(number)
+        return String(localized: "runtime.threeDSUpdateStore.packageVersion",
+                      defaultValue: "包版本 \(release)（TMD \(tmd)）", table: "RuntimeAlerts")
     }
 
     private func refresh() {
@@ -225,6 +235,6 @@ struct ThreeDSUpdateSheet: View {
 
     private func report(_ error: Error) {
         successful = false
-        notice = error.localizedDescription
+        notice = RuntimeAlerts.message(for: error)
     }
 }

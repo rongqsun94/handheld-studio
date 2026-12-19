@@ -17,7 +17,7 @@ func ryubingWirelessContentAppliesVerifiedChoicesAndRestoresEachLocalProfile() t
     let soloDLC = try Data(contentsOf: fixture.soloFile("dlc.json"))
 
     let session = try #require(try fixture.prepare(RyubingWirelessContent(first: true, second: false)))
-    #expect(session.labels == ["\(update.lastPathComponent) · DLC 1 项", nil])
+    #expect(session.selections == [.init(update: .package(update.lastPathComponent), dlc: .entries(1)), nil])
     let selection = try #require(try JSONSerialization.jsonObject(with: Data(contentsOf: first)) as? [String: Any])
     #expect(selection["selected"] as? String == update.path)
     #expect(selection["paths"] as? [String] == [update.path])
@@ -57,6 +57,11 @@ func ryubingWirelessContentRejectsIncorrectOrMissingPackBeforeChangingProfiles()
     let missing = try fixture.registerUpdate([.updateProgram, .updateMeta])
     try FileManager.default.removeItem(at: missing)
     #expect(throws: RyubingWirelessContentOverlay.Issue.missingPackage(missing.lastPathComponent)) {
+        try fixture.prepare(RyubingWirelessContent())
+    }
+    let relative = Data(#"{"selected":"relative/update.nsp","paths":["relative/update.nsp"]}"#.utf8)
+    try fixture.write(relative, to: fixture.soloFile("updates.json"))
+    #expect(throws: RyubingWirelessContentOverlay.Issue.invalidContentPath) {
         try fixture.prepare(RyubingWirelessContent())
     }
     try FileManager.default.removeItem(at: fixture.soloFile("updates.json"))

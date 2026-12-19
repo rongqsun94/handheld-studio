@@ -359,8 +359,6 @@ struct SwitchDLCSheet: View {
             } catch is CancellationError {
                 successful = true
                 notice = "已取消导入。"
-            } catch let error as SwitchContainerInspection.Issue {
-                report(StudioError("无法读取 DLC 包的文件表（\(error.rawValue)）。"))
             } catch { report(error) }
         }
     }
@@ -405,6 +403,6 @@ struct SwitchDLCSheet: View {
 
     private func report(_ error: Error) {
         successful = false
-        notice = error.localizedDescription
+        notice = RuntimeAlerts.message(for: error)
     }
 }

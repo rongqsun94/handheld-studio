@@ -78,11 +78,11 @@ struct CartridgePatchSheet: View {
                     try await apply(patch, expected)
                     dismiss()
                 } catch {
-                    if !Task.isCancelled { message = error.localizedDescription }
+                    if !Task.isCancelled { message = RuntimeAlerts.message(for: error) }
                 }
             }
         } catch {
-            message = error.localizedDescription
+            message = RuntimeAlerts.message(for: error)
         }
     }
 }

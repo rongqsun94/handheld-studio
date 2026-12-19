@@ -41,7 +41,7 @@ extension RuntimeTests {
     @Test(.enabled(if: FileManager.default.fileExists(atPath: updateGame.path) &&
                    FileManager.default.fileExists(atPath: updatePackage.path)))
     @MainActor
-    func azaharCheatsStayWithTheirInstalledGameVersion() throws {
+    func azaharCheatsStayWithTheirInstalledGameVersion() async throws {
         let directory = FileManager.default.temporaryDirectory.appending(path: "handheld-3ds-cheat-version-\(UUID())")
         defer { try? FileManager.default.removeItem(at: directory) }
         let paths = StudioPaths(data: directory)
@@ -49,7 +49,7 @@ extension RuntimeTests {
         let game = try #require(try library.insert([updateGame]))
         let runtime = Runtime(paths: paths)
         runtime.muted = true
-        defer { try? runtime.close() }
+        defer { runtime.terminate() }
 
         let title = try #require(ThreeDSUpdateArchive.baseTitleID(for: game.url))
         let store = ThreeDSUpdateStore(sdCard: paths.azaharBuiltInSDCard(for: game), baseTitleID: title)
@@ -57,25 +57,25 @@ extension RuntimeTests {
         let baseCheat = GameCheat(name: "Base diagnostic", code: "0011A008 00000010", enabled: false)
         let updateCheat = GameCheat(name: "Updated diagnostic", code: "0011A008 00000020", enabled: false)
 
-        try runtime.open(game)
+        try await runtime.openInBackground(game)
         #expect(runtime.supportsCheats)
-        try runtime.saveCheats([baseCheat])
-        try runtime.close()
+        try await runtime.saveCheats([baseCheat], sessionID: #require(runtime.snapshotSessionIdentity))
+        try await runtime.closeInBackground()
 
         let installed = try store.install(package)
-        try runtime.open(game)
+        try await runtime.openInBackground(game)
         #expect(runtime.supportsCheats)
         #expect(runtime.cheats.isEmpty)
-        try runtime.saveCheats([updateCheat])
-        try runtime.close()
+        try await runtime.saveCheats([updateCheat], sessionID: #require(runtime.snapshotSessionIdentity))
+        try await runtime.closeInBackground()
 
         try store.disable()
-        try runtime.open(game)
+        try await runtime.openInBackground(game)
         #expect(runtime.cheats == [baseCheat])
-        try runtime.close()
+        try await runtime.closeInBackground()
 
         try store.activate(#require(installed.available.first))
-        try runtime.open(game)
+        try await runtime.openInBackground(game)
         #expect(runtime.cheats == [updateCheat])
     }
 }

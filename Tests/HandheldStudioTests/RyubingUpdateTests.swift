@@ -64,7 +64,9 @@ func ryubingUpdateStoreRejectsAnOutdatedWrite() throws {
     let native = try JSONSerialization.data(withJSONObject: contents)
     try native.write(to: store.document)
 
-    #expect(throws: StudioError.self) { try store.save(.init(selection: .base), previous: previous) }
+    #expect(throws: RyubingUpdateStore.Issue.configurationChanged) {
+        try store.save(.init(selection: .base), previous: previous)
+    }
     #expect(try Data(contentsOf: store.document) == native)
     #expect(try store.load() == SwitchUpdateChoices(selection: .package(external), packages: [external]))
 }
@@ -85,14 +87,34 @@ func ryubingUpdateStoreRefusesUnreadableOrUnregisteredSelections() throws {
     try native.write(to: store.document)
     let previous = try store.load()
 
-    #expect(throws: StudioError.self) { try store.save(previous, previous: previous) }
+    #expect(throws: RyubingUpdateStore.Issue.selectedPackageUnreadable) {
+        try store.save(previous, previous: previous)
+    }
     let unregistered = SwitchUpdateChoices(selection: .package(existing), packages: previous.packages)
-    #expect(throws: StudioError.self) { try store.save(unregistered, previous: previous) }
+    #expect(throws: RyubingUpdateStore.Issue.selectedPackageUnreadable) {
+        try store.save(unregistered, previous: previous)
+    }
     #expect(try Data(contentsOf: store.document) == native)
 
     let cleared = SwitchUpdateChoices(selection: .base, packages: previous.packages)
     try store.save(cleared, previous: previous)
     #expect(try store.load() == cleared)
+}
+
+@Test
+func ryubingUpdateStoreReportsUnreadableConfigurationAndPreservesItsBytes() throws {
+    let files = FileManager.default
+    let profile = files.temporaryDirectory.appending(path: "Ryubing Update Invalid \(UUID())", directoryHint: .isDirectory)
+    defer { try? files.removeItem(at: profile) }
+    let store = try #require(RyubingUpdateStore(profile: profile, titleID: "0100000012AB4000"))
+    try files.createDirectory(at: store.folder, withIntermediateDirectories: true)
+    let invalid = Data("unreadable configuration".utf8)
+    try invalid.write(to: store.document)
+
+    #expect(throws: RyubingUpdateStore.Issue.configurationUnreadable) { try store.load() }
+    let issue: any Error = RyubingUpdateStore.Issue.configurationUnreadable
+    #expect(RuntimeAlerts.message(for: issue) == "Ryubing 的更新配置无法读取。请在模拟器里检查这个游戏的更新设置。")
+    #expect(try Data(contentsOf: store.document) == invalid)
 }
 
 @Test

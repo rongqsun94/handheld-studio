@@ -3,6 +3,20 @@ import Foundation
 import ModernPlatforms
 import ROMCatalog
 import Testing
+@testable import HandheldStudio
+
+@Test
+func threeDSArchiveIssuesCarryCodesAndDisplayAtTheAppBoundary() {
+    let installIssue = ThreeDSApplicationArchive.Issue.encrypted
+    let updateIssue = ThreeDSUpdateArchive.Issue.hashMismatch
+    let error: Error = installIssue
+
+    #expect(!(error is LocalizedError))
+    #expect(installIssue.rawValue == "encrypted")
+    #expect(updateIssue.rawValue == "hashMismatch")
+    #expect(RuntimeAlerts.message(for: error) == "请选择已完整解密的 3DS CIA。")
+    #expect(RuntimeAlerts.message(for: updateIssue) == "CIA 内容的 SHA-256 校验失败。请检查备份文件。")
+}
 
 @Test
 func threeDSGameInspectionClassifiesCIATitleRolesAndEncryption() throws {

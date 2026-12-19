@@ -108,7 +108,7 @@ if __name__ == "__main__":
         _, _, directory, core, sample, role, start_time = sys.argv
         player(Path(directory), Path(core), Path(sample), int(role), float(start_time))
     elif 2 <= len(sys.argv) <= 3:
-        default_core = ROOT / "Cores" / os.uname().machine / "melondsds_infrared_libretro.dylib"
+        default_core = ROOT / "Cores" / os.uname().machine / "melondsds_unified_libretro.dylib"
         main(Path(sys.argv[1]).resolve(), Path(sys.argv[2]).resolve() if len(sys.argv) == 3 else default_core)
     else:
         sys.exit("Usage: python3 Tests/ds-wifi-bridge-behavior.py MPTEST.nds [DS_LINK_CORE.dylib]")

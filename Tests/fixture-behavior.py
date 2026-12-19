@@ -13,7 +13,7 @@ import time
 
 PROJECT = Path(__file__).resolve().parents[1]
 FIXTURES = PROJECT / ".build" / "fixtures"
-CORES = PROJECT / "Cores" / "arm64"
+CORES = Path(os.environ.get("HANDHELD_CORES", PROJECT / "Cores" / "arm64"))
 MGBA = CORES / "mgba_libretro.dylib"
 MELONDS = CORES / "melondsds_libretro.dylib"
 SAVE_RAM, RTC = 0, 1
@@ -169,9 +169,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix="handheld-fixture-checks-") as directory:
         temporary = Path(directory)
         library = temporary / "RetroBridge.dylib"
-        source = PROJECT / "Sources" / "RetroBridge"
-        subprocess.run(["xcrun", "clang", "-dynamiclib", "-O2", "-I", str(source / "include"),
-                        str(source / "RetroBridge.c"), "-o", str(library)], check=True)
+        subprocess.run([PROJECT / "Scripts/clang-retro-bridge.sh", "-dynamiclib", "-O2",
+                        "-o", str(library)], check=True)
         bridge = Bridge(library, temporary)
         verify_ds_touch(bridge)
         verify_sram(bridge)

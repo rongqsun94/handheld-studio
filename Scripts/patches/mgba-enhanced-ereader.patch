@@ -1,0 +1,88 @@
+diff --git a/src/platform/libretro/libretro.c b/src/platform/libretro/libretro.c
+--- a/src/platform/libretro/libretro.c
++++ b/src/platform/libretro/libretro.c
+@@ -1283,6 +1283,15 @@
+ 	if (!core->loadSave(core, save)) {
+ 		save->close(save);
+ 	}
++#ifdef M_CORE_GBA
++	if (core->platform(core) == mPLATFORM_GBA) {
++		struct GBA* gba = core->board;
++		if (gba->memory.hw.devices & HW_EREADER) {
++			// The frontend save buffer is now attached. Initialize blank calibration pages.
++			GBACartEReaderInit(&gba->memory.ereader);
++		}
++	}
++#endif
+ 	deferredSetup = false;
+ }
+ 
+@@ -2220,12 +2229,68 @@
+ 	}
+ 	mCoreConfigDeinit(&core->config);
+ 	core->deinit(core);
++	core = NULL;
+ 	mappedMemoryFree(data, dataSize);
+ 	data = 0;
+ 	mappedMemoryFree(savedata, GBA_SIZE_FLASH1M);
+ 	savedata = 0;
+ #ifdef M_CORE_GBA
+ 	gbaRTCSnapshot.available = false;
++#endif
++}
++
++#ifdef M_CORE_GBA
++static struct GBA* _eReaderPlayer(unsigned player) {
++	if (player == 0 && core && !deferredSetup && core->platform(core) == mPLATFORM_GBA) {
++		return core->board;
++	}
++	return NULL;
++}
++#endif
++
++RETRO_API bool retro_studio_ereader_cartridge(void) {
++#ifdef M_CORE_GBA
++	if (!core || !savedata || core->platform(core) != mPLATFORM_GBA) {
++		return false;
++	}
++	const struct GBA* gba = core->board;
++	if (!deferredSetup) {
++		return (gba->memory.hw.devices & HW_EREADER) != 0;
++	}
++	// Resolve the cartridge override without triggering reset or attaching save data.
++	const struct GBACartridge* cart = (const struct GBACartridge*) gba->memory.rom;
++	if (!cart || gba->memory.romSize < sizeof(*cart)) {
++		return false;
++	}
++	struct GBACartridgeOverride override;
++	memcpy(override.id, &cart->id, sizeof(override.id));
++	return GBAOverrideFind(mCoreConfigGetOverridesConst(&core->config), &override) &&
++	       (override.hardware & HW_EREADER) != 0;
++#else
++	return false;
++#endif
++}
++
++RETRO_API int retro_studio_ereader_pending(unsigned player) {
++#ifdef M_CORE_GBA
++	return GBACartEReaderPending(_eReaderPlayer(player));
++#else
++	UNUSED(player);
++	return -1;
++#endif
++}
++
++RETRO_API bool retro_studio_ereader_queue(unsigned player, const uint8_t* bytes, size_t byteCount,
++                                         const size_t* stripSizes, size_t stripCount) {
++#ifdef M_CORE_GBA
++	return GBACartEReaderQueueCards(_eReaderPlayer(player), bytes, byteCount, stripSizes, stripCount);
++#else
++	UNUSED(player);
++	UNUSED(bytes);
++	UNUSED(byteCount);
++	UNUSED(stripSizes);
++	UNUSED(stripCount);
++	return false;
+ #endif
+ }
+ 

@@ -181,10 +181,9 @@ def package(output, *, base_name=BASE_NAME, base_title=BASE_TITLE, update_title=
 
 
 def bridge_probe(output):
-    core = ROOT / "dist/Handheld Studio.app/Contents/Resources/Cores" / platform.machine() / "azahar_states_libretro.dylib"
+    core = ROOT / "dist/Handheld Studio.app/Contents/Resources/Cores" / platform.machine() / "azahar_vulkan_libretro.dylib"
     check = output / "check-update"
-    subprocess.run(["xcrun", "clang", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",
-                    f"-I{ROOT / 'Sources/RetroBridge/include'}", ROOT / "Sources/RetroBridge/RetroBridge.c",
+    subprocess.run([ROOT / "Scripts/clang-retro-bridge.sh", "-std=c11", "-Wall", "-Wextra", "-Werror", "-O2",
                     TESTS / "azahar-update-behavior.c", "-o", check], check=True)
     return check, core
 

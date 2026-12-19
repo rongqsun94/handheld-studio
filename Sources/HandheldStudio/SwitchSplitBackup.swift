@@ -7,17 +7,8 @@ struct SwitchSplitBackup {
         let size: UInt64
     }
 
-    private enum Issue: LocalizedError {
+    enum Issue: Error, Equatable {
         case missing(String), duplicate(String), invalidPart(String), tooLarge
-
-        var errorDescription: String? {
-            switch self {
-            case .missing(let file): "缺少游戏分卷「\(file)」。请将同组分卷放在一起。"
-            case .duplicate(let file): "有两个游戏分卷使用同一个编号（包括「\(file)」）。"
-            case .invalidPart(let file): "游戏分卷「\(file)」的编号、文件类型或大小无效。"
-            case .tooLarge: "游戏分卷的总大小超过可合并范围。"
-            }
-        }
     }
 
     private struct Group {

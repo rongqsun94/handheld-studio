@@ -89,7 +89,7 @@ func slot2PairedAdoptionKeepsWorkWhenCommitFailsOrAnotherSessionIsOpen() throws 
 }
 
 @Test @MainActor
-func slot2ManualAttachmentPreservesAClockOnImportAndWhenOpeningAnOlderWorkspace() throws {
+func slot2ManualAttachmentPreservesAClockOnImportAndWhenOpeningAnOlderWorkspace() async throws {
     let fixture = try Slot2PairFixture()
     defer { fixture.remove() }
     let external = fixture.root.appending(path: "Desktop.sav")
@@ -97,7 +97,8 @@ func slot2ManualAttachmentPreservesAClockOnImportAndWhenOpeningAnOlderWorkspace(
     let clock = Data(0..<16)
     let original = flash + clock
     try original.write(to: external)
-    try fixture.library.attachSlot2(rom: fixture.source.url, save: external, to: fixture.host)
+    let coordinator = fixture.coordinator()
+    try await coordinator.updateSlot2(.attach(rom: fixture.source.url, save: external, host: fixture.host))
     let host = try #require(fixture.library.games.first { $0.id == fixture.host.id })
     let cartridge = try #require(host.slot2)
     let working = fixture.paths.slot2Save(host, cartridge: cartridge)
@@ -107,13 +108,105 @@ func slot2ManualAttachmentPreservesAClockOnImportAndWhenOpeningAnOlderWorkspace(
 
     try FileManager.default.removeItem(at: storedClock)
     try original.write(to: working)
-    #expect(try Slot2PairedSaves.exportCartridgeSave(paths: fixture.paths, host: host, cartridge: cartridge) == original)
+    let exported = fixture.root.appending(path: "Slot-2 copy.sav")
+    try await coordinator.exportSlot2Save(for: host, cartridge: cartridge, to: exported)
+    #expect(try Data(contentsOf: exported) == original)
     for _ in 0..<2 {
         try Slot2PairedSaves.prepareCartridgeSave(paths: fixture.paths, host: host, cartridge: cartridge)
     }
     #expect(try Data(contentsOf: working) == flash)
     #expect(try Data(contentsOf: external) == original)
     #expect(try Slot2PairedSaves.exportCartridgeSave(paths: fixture.paths, host: host, cartridge: cartridge) == original)
+}
+
+@Test(arguments: [false, true]) @MainActor
+func slot2AdoptionFromCoordinatorKeepsBothSaveLocksUntilCommit(commit: Bool) async throws {
+    let fixture = try Slot2PairFixture()
+    defer { fixture.remove() }
+    let host = try fixture.attach()
+    let cartridge = try #require(host.slot2)
+    try fixture.writeResults(for: host, cartridge: cartridge)
+    let previousArchive = try Data(contentsOf: fixture.paths.library)
+    let gate = MacCoreWorkerGate(holdsQueue: false)
+    let persistence = LibraryPersistence(paths: fixture.paths) { bytes, url in
+        gate.hold()
+        guard commit else { throw CocoaError(.fileWriteUnknown) }
+        try bytes.write(to: url, options: .atomic)
+    }
+    let library = Library(persistence: persistence)
+    library.selected = fixture.source.id
+    let coordinator = fixture.coordinator(library: library)
+    let probe = MainRunLoopProbe()
+    defer { probe.stop() }
+    let adoption = Task { @MainActor in
+        try await coordinator.updateSlot2(.adopt(host: host, source: fixture.source))
+    }
+    defer { gate.release() }
+    try await waitForMacCoreTestCondition("Slot-2 archive write blocked the main run loop") {
+        gate.isHoldingWorker && probe.ticks >= 4
+    }
+    #expect(coordinator.gameTransitionActivity == .updatingSaves)
+    await #expect(throws: StudioCoordinator.Issue.busy) {
+        try await coordinator.updateSlot2(.eject(host: host))
+    }
+    await #expect(throws: StudioCoordinator.Issue.busy) { try await coordinator.closeGame() }
+    #expect(library.games.first { $0.id == host.id } == host)
+    #expect(try Data(contentsOf: fixture.paths.library) == previousArchive)
+    #expect(throws: StudioError.self) { try SaveProfileAccess(fixture.paths.gameDirectory(host)) }
+    #expect(throws: StudioError.self) { try SaveProfileAccess(fixture.paths.gameDirectory(fixture.source)) }
+    #expect(throws: StudioError.self) { try library.markPlayed(host) }
+
+    if commit { adoption.cancel() }
+    gate.release()
+    if commit {
+        try await adoption.value
+        let adoptedHost = try #require(library.games.first { $0.id == host.id })
+        let adoptedSource = try #require(library.selection)
+        let record = try #require(adoptedHost.slot2SaveAdoptions?.last)
+        #expect(adoptedHost.slot2 == nil)
+        #expect(adoptedHost.dsSaveProfile == record.profile && adoptedSource.classicSaveProfile == record.profile)
+        #expect(try Data(contentsOf: fixture.paths.dsBatteryURL(adoptedHost)).first == 0x5e)
+        #expect(try Data(contentsOf: fixture.paths.classicBatteryURL(adoptedSource)).first == 0x6d)
+    } else {
+        await #expect(throws: CocoaError.self) { try await adoption.value }
+        #expect(try Data(contentsOf: fixture.paths.library) == previousArchive)
+        let dsParent = fixture.paths.dsBatteryDirectory(host).deletingLastPathComponent()
+        let gbaParent = fixture.paths.classicBatteryDirectory(fixture.source).deletingLastPathComponent()
+        #expect(try FileManager.default.contentsOfDirectory(atPath: dsParent.path).count == 1)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: gbaParent.path).count == 1)
+        #expect(library.games.first { $0.id == host.id } == host)
+    }
+    #expect(coordinator.gameTransitionActivity == nil)
+    #expect(library.selected == fixture.source.id)
+    #expect(try Data(contentsOf: fixture.paths.slot2DSSave(host, cartridge: cartridge)).first == 0x5e)
+    #expect(try Data(contentsOf: fixture.paths.slot2Save(host, cartridge: cartridge)).first == 0x6d)
+    _ = try SaveProfileAccess(fixture.paths.gameDirectory(host))
+    _ = try SaveProfileAccess(fixture.paths.gameDirectory(fixture.source))
+}
+
+@Test @MainActor
+func slot2BackgroundEjectPreservesNewerAttachmentAndRefreshesSelection() async throws {
+    let fixture = try Slot2PairFixture()
+    defer { fixture.remove() }
+    let coordinator = fixture.coordinator()
+    try await coordinator.updateSlot2(.attach(rom: fixture.source.url, save: nil, host: fixture.host))
+    let initial = try #require(fixture.library.games.first { $0.id == fixture.host.id })
+    fixture.library.selected = initial.id
+
+    let otherWindow = Library(paths: fixture.paths)
+    try otherWindow.attachSlot2(rom: fixture.source.url, save: nil, to: initial)
+    let replacement = try #require(otherWindow.games.first { $0.id == initial.id })
+    #expect(replacement.slot2 != initial.slot2)
+    await #expect(throws: Slot2Library.StaleSelection.game) {
+        try await coordinator.updateSlot2(.eject(host: initial))
+    }
+    #expect(RuntimeAlerts.message(for: Slot2Library.StaleSelection.game) == "游戏库中的卡带或单人进度已变更，请重新打开双卡设置。")
+    #expect(fixture.library.selection == replacement)
+    #expect(Library(paths: fixture.paths).games == otherWindow.games)
+
+    try await coordinator.updateSlot2(.eject(host: replacement))
+    #expect(fixture.library.selection?.id == initial.id)
+    #expect(fixture.library.selection?.slot2 == nil)
 }
 
 @MainActor
@@ -152,6 +245,11 @@ private struct Slot2PairFixture {
     func attach() throws -> Game {
         try library.attachManagedSlot2(source: source, to: host)
         return try #require(library.games.first { $0.id == host.id })
+    }
+
+    func coordinator(library: Library? = nil) -> StudioCoordinator {
+        StudioCoordinator(library: library ?? self.library, runtime: Runtime(paths: paths),
+                          switchMotion: SwitchMotionSession(), engineOverride: { _ in nil })
     }
 
     func writeResults(for game: Game, cartridge: Slot2Cartridge) throws {

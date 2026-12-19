@@ -5,6 +5,10 @@ import ImageIO
 import ROMCatalog
 
 struct ThreeDSTexturePack: Sendable {
+    enum Issue: Error, Equatable {
+        case unsafePath, invalidConfig, exceedsLimits, invalidImage(String), noTextures
+    }
+
     let titleID: String
     private let appDirectory: URL
     private let gameDirectoryParts: [String]
@@ -41,11 +45,11 @@ struct ThreeDSTexturePack: Sendable {
         defer { if scoped { source.stopAccessingSecurityScopedResource() } }
         let source = try sourceDirectory(source.standardizedFileURL)
         let files = try collectFiles(in: source, installed: false)
-        guard let gameFolder = try checkedDirectory(gameDirectoryParts, create: true) else { throw Self.unsafePath }
+        guard let gameFolder = try checkedDirectory(gameDirectoryParts, create: true) else { throw Issue.unsafePath }
         let access = try SaveProfileAccess(gameFolder)
         defer { withExtendedLifetime(access) {} }
 
-        guard let parent = try checkedDirectory(textureParentParts, create: true) else { throw Self.unsafePath }
+        guard let parent = try checkedDirectory(textureParentParts, create: true) else { throw Issue.unsafePath }
         let destination = parent.appending(path: titleID, directoryHint: .isDirectory)
         let manager = FileManager.default
         let stage = parent.appending(path: ".texture-import-\(UUID().uuidString)", directoryHint: .isDirectory)
@@ -74,9 +78,6 @@ struct ThreeDSTexturePack: Sendable {
         try FileManager.default.removeItem(at: folder)
     }
 
-    private static var unsafePath: StudioError { StudioError("材质包目录包含符号链接或无法识别的文件。") }
-    private static var invalidConfig: StudioError { StudioError("pack.json 的选项或纹理映射无效。") }
-    private static var exceedsLimits: StudioError { StudioError("材质包的文件大小、数量或目录深度超出限制。") }
     private static let imageExtensions: Set<String> = ["png", "dds", "ktx"]
     private static let maxEntries = 65_536
     private static let maxImageBytes: UInt64 = 256 * 1_024 * 1_024
@@ -96,7 +97,7 @@ struct ThreeDSTexturePack: Sendable {
             case nil:
                 guard create else { return nil }
                 try manager.createDirectory(at: current, withIntermediateDirectories: component.isEmpty)
-            default: throw Self.unsafePath
+            default: throw Issue.unsafePath
             }
         }
         return current
@@ -104,7 +105,7 @@ struct ThreeDSTexturePack: Sendable {
 
     private func sourceDirectory(_ source: URL) throws -> URL {
         guard source.isFileURL, try attributes(source)?[.type] as? FileAttributeType == .typeDirectory else {
-            throw Self.unsafePath
+            throw Issue.unsafePath
         }
         // Accept a bare pack and the common extracted Azahar directory layouts.
         for parts in [["load", "textures", titleID], ["textures", titleID], [titleID]] {
@@ -142,10 +143,10 @@ struct ThreeDSTexturePack: Sendable {
 
         func scan(_ folder: URL, prefix: String, depth: Int) throws {
             // Azahar scans up to 64 directory levels and opens replacement files on demand.
-            guard depth < 64 else { throw Self.exceedsLimits }
+            guard depth < 64 else { throw Issue.exceedsLimits }
             for name in try manager.contentsOfDirectory(atPath: folder.path) {
                 entries += 1
-                guard entries <= Self.maxEntries else { throw Self.exceedsLimits }
+                guard entries <= Self.maxEntries else { throw Issue.exceedsLimits }
                 let file = folder.appending(path: name)
                 let relativePath = prefix + name
                 let coreName = (name.hasSuffix(".") ? name.dropLast() : name[...])
@@ -159,31 +160,31 @@ struct ThreeDSTexturePack: Sendable {
                           Self.imageExtensions.contains(String(suffix)) else { continue }
                     // Azahar treats a bare extension as a texture, then underflows its filename parser.
                     if coreName.count == 1 {
-                        if installed { throw Self.unsafePath }
+                        if installed { throw Issue.unsafePath }
                         continue
                     }
                     if name.hasPrefix("._"), !mapped.contains(name) { continue }
                     guard let length = (info?[.size] as? NSNumber)?.uint64Value,
-                          length > 0, length <= Self.maxImageBytes else { throw Self.exceedsLimits }
+                          length > 0, length <= Self.maxImageBytes else { throw Issue.exceedsLimits }
                     guard try Self.hasTextureData(file, suffix: suffix, length: length) else {
-                        throw StudioError("材质包里的文件 \(name) 已损坏或格式不受支持。")
+                        throw Issue.invalidImage(name)
                     }
                     size += length
-                    guard size <= Self.maxPackBytes else { throw Self.exceedsLimits }
+                    guard size <= Self.maxPackBytes else { throw Issue.exceedsLimits }
                     files.append(relativePath)
                     if (!skipMipmaps || suffix != "dds"),
                        mapped.contains(name) || Self.legacyFilename?.firstMatch(
                            in: name, range: NSRange(name.startIndex..., in: name)) != nil {
                         replacements += 1
                     }
-                default: throw Self.unsafePath
+                default: throw Issue.unsafePath
                 }
             }
         }
 
         try scan(root, prefix: "", depth: 0)
         guard replacements > 0 else {
-            throw StudioError("这个目录里没有 Azahar 可以识别的替换材质。请选择包含 tex1_ 文件或 pack.json 映射的材质包。")
+            throw Issue.noTextures
         }
         return files
     }
@@ -244,27 +245,27 @@ struct ThreeDSTexturePack: Sendable {
               String(data: bytes, encoding: .utf8) != nil,
               let unpacked = Self.withoutJSONComments(bytes),
               let json = try? JSONSerialization.jsonObject(with: unpacked) as? [String: Any],
-              let options = json["options"] as? [String: Any] else { throw Self.invalidConfig }
+              let options = json["options"] as? [String: Any] else { throw Issue.invalidConfig }
         for key in ["skip_mipmap", "flip_png_files", "use_new_hash"] {
             guard let value = options[key] as? NSNumber,
-                  CFGetTypeID(value) == CFBooleanGetTypeID() else { throw Self.invalidConfig }
+                  CFGetTypeID(value) == CFBooleanGetTypeID() else { throw Issue.invalidConfig }
         }
         let skipMipmaps = (options["skip_mipmap"] as? NSNumber)?.boolValue ?? true
         guard let rawMapping = json["textures"], !(rawMapping is NSNull) else { return ([], skipMipmaps) }
-        guard let mapping = rawMapping as? [String: Any] else { throw Self.invalidConfig }
+        guard let mapping = rawMapping as? [String: Any] else { throw Issue.invalidConfig }
         var names = Set<String>()
         for (key, value) in mapping {
             let hex = key.lowercased().hasPrefix("0x") ? key.dropFirst(2) : key[...]
             guard !hex.isEmpty, hex.utf8.allSatisfy({ (48...57).contains($0) || (65...70).contains($0) || (97...102).contains($0) }),
-                  UInt64(hex, radix: 16) != nil else { throw Self.invalidConfig }
+                  UInt64(hex, radix: 16) != nil else { throw Issue.invalidConfig }
             let references: [String]
             if let name = value as? String { references = [name] }
             else if let list = value as? [String] { references = list }
-            else { throw Self.invalidConfig }
+            else { throw Issue.invalidConfig }
             for path in references {
                 let parts = path.split(separator: "/", omittingEmptySubsequences: false)
                 guard let name = parts.last, !parts.contains(where: { $0.isEmpty || $0 == "." || $0 == ".." }),
-                      !path.contains("\\"), !path.contains("\0") else { throw Self.invalidConfig }
+                      !path.contains("\\"), !path.contains("\0") else { throw Issue.invalidConfig }
                 names.insert(String(name))
             }
         }

@@ -1,4 +1,5 @@
 import ROMCatalog
+import StudioCoreSupport
 import SwiftUI
 import UIKit
 
@@ -6,7 +7,7 @@ import UIKit
 struct IPadTouchControls: View {
     let platform: ROMPlatform
     var compact = false
-    let setButton: (IPadButton, Bool) -> Void
+    let setButton: (RetroButton, Bool) -> Void
 
     var body: some View {
         HStack(alignment: compact ? .center : .bottom, spacing: 8) {
@@ -59,11 +60,11 @@ struct IPadTouchControls: View {
 
     private var hasShoulders: Bool { platform == .gba || platform == .nds }
 
-    private func shoulder(_ title: String, _ button: IPadButton) -> some View {
+    private func shoulder(_ title: String, _ button: RetroButton) -> some View {
         gameKey(title, button, width: compact ? 52 : 96, height: compact ? 44 : 36)
     }
 
-    private func gameKey(_ title: String, _ button: IPadButton, width: CGFloat = 48, height: CGFloat = 48) -> some View {
+    private func gameKey(_ title: String, _ button: RetroButton, width: CGFloat = 48, height: CGFloat = 48) -> some View {
         GameKey(title: title, width: width, height: height) { setButton(button, $0) }
     }
 }
@@ -129,7 +130,7 @@ private struct Directions: OptionSet {
 
 @MainActor
 private struct DirectionPad: View {
-    let setButton: (IPadButton, Bool) -> Void
+    let setButton: (RetroButton, Bool) -> Void
     @State private var pressed: Directions = []
 
     var body: some View {
@@ -147,11 +148,11 @@ private struct DirectionPad: View {
         }
         .frame(width: 112, height: 112)
         .accessibilityElement()
-        .accessibilityLabel("方向键")
-        .accessibilityAction(named: Text("上")) { tap(.up) }
-        .accessibilityAction(named: Text("下")) { tap(.down) }
-        .accessibilityAction(named: Text("左")) { tap(.left) }
-        .accessibilityAction(named: Text("右")) { tap(.right) }
+        .accessibilityLabel(String(localized: "ipad.controls.directionPad", defaultValue: "方向键", table: "RuntimeAlerts"))
+        .accessibilityAction(named: Text(String(localized: "ipad.controls.up", defaultValue: "上", table: "RuntimeAlerts"))) { tap(.up) }
+        .accessibilityAction(named: Text(String(localized: "ipad.controls.down", defaultValue: "下", table: "RuntimeAlerts"))) { tap(.down) }
+        .accessibilityAction(named: Text(String(localized: "ipad.controls.left", defaultValue: "左", table: "RuntimeAlerts"))) { tap(.left) }
+        .accessibilityAction(named: Text(String(localized: "ipad.controls.right", defaultValue: "右", table: "RuntimeAlerts"))) { tap(.right) }
         .onDisappear { update([]) }
     }
 
@@ -163,7 +164,7 @@ private struct DirectionPad: View {
 
     private func update(_ next: Directions) {
         guard pressed != next else { return }
-        let buttons: [(Directions, IPadButton)] = [(.up, .up), (.down, .down), (.left, .left), (.right, .right)]
+        let buttons: [(Directions, RetroButton)] = [(.up, .up), (.down, .down), (.left, .left), (.right, .right)]
         for (direction, button) in buttons where pressed.contains(direction) != next.contains(direction) {
             setButton(button, next.contains(direction))
         }

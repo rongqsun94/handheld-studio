@@ -18,7 +18,7 @@
 ```sh
 python3 Tests/ds-download-play-behavior.py
 python3 Tests/ds-download-play-behavior.py \
-  "dist/Handheld Studio.app/Contents/Resources/Cores/$(uname -m)/melondsds_infrared_libretro.dylib"
+  "dist/Handheld Studio.app/Contents/Resources/Cores/$(uname -m)/melondsds_unified_libretro.dylib"
 ```
 
 诊断用全新目录生成原创 ARM9、ARM7 程序和合成固件设置。仅在本地测试中使用的 CRC32 填充让原版 melonDS 识别其 BIOS 路径。原生复位的 ARM9 显示绿色，并读出插入的 Slot‑1 卡带编号 `0x000100C2`，读取已有 Flash 字节 `0x47` 并将后一字节写成 `0x5E`。ARM7 通过固件 SPI 读取两个设置块，确认卡带自动启动位都已清除。主机直接进入卡带，显示蓝色并保留 Flash 字节。测试也确认缺少固件时接收端明确报错。 [ARM9 诊断源码](ds-download-play-reset-guest.c) · [ARM7 诊断源码](ds-download-play-settings-guest.c) · [样本生成器](build-ds-download-play-fixture.py)
