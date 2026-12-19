@@ -20,7 +20,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS = ROOT / "Scripts"
 REGISTRY = SCRIPTS / "core-inputs.json"
-SWIFT_STATE_REGISTRY = ROOT / "Sources/HandheldStudio/CoreStateContractRegistry.swift"
+SWIFT_STATE_REGISTRY = ROOT / "Sources/HandheldStudio/Runtime/CoreStateContractRegistry.swift"
 SWIFT_IPAD_STATE_REGISTRY = ROOT / "Sources/StudioCoreSupport/IPadCoreStateRegistry.swift"
 CONFIG = json.loads(REGISTRY.read_text())
 BASELINES = CONFIG["baselines"]
